@@ -4,7 +4,7 @@
 .epoch-battle button:focus-visible{outline:2px solid #f1d993;outline-offset:3px}
 .epoch-battle button:disabled{cursor:default;opacity:.48}
 .epoch-stats{position:relative;z-index:2;background:linear-gradient(115deg,#142a3b,#081521 70%);padding:3px 8px 0;border-bottom:1px solid var(--battle-gold);box-shadow:0 3px 10px #0005}
-.epoch-stats:before,.epoch-stats:after{content:'';position:absolute;top:0;width:23px;height:23px;background:url('../assets/ui/gold-corner.png') center/contain no-repeat;pointer-events:none}
+.epoch-stats:before,.epoch-stats:after{content:'';position:absolute;top:0;width:23px;height:23px;background:url('../assets/shared/ui/gold-corner.png') center/contain no-repeat;pointer-events:none}
 .epoch-stats:before{left:0}.epoch-stats:after{right:0;transform:scaleX(-1)}
 .epoch-titlebar{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;text-align:center;gap:4px;min-height:49px}
 .epoch-titlebar small{display:block;font-size:10px;letter-spacing:.04em;color:#b9bba8}

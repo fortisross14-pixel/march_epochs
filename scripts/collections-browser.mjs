@@ -25,6 +25,7 @@ page.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
 const nav=name=>page.getByRole('navigation').getByRole('button',{name,exact:true}).click()
 const saved=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key)
 async function layout(label){
+  await page.evaluate(()=>Promise.all([...document.images].map(image=>image.decode().catch(()=>{}))))
   const issues=await page.evaluate(()=>{
     const result=[]
     if(document.documentElement.scrollWidth>innerWidth+1)result.push('horizontal overflow')

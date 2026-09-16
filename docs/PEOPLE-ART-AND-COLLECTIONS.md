@@ -40,10 +40,10 @@ The old thumbnail files included empty transparent images, while the rendered al
 - `src/assets/ages/classical/people/`: Cleopatra and Hannibal, including unchanged card variants.
 - `src/assets/ages/revolution/people/`: Napoleon, including unchanged card variants.
 - `src/assets/ages/origins/technology/`: new atlas and generation/cell manifest.
-- `art-source/retired/people/`: superseded portraits/cards/placeholders, retained for comparison.
+- `src/assets/retired/people/`: superseded portraits/cards/placeholders, retained for comparison.
 - `art-packs/`: age-based ZIPs with repository-relative paths, prompts, manifests and contact-sheet HTML previews.
 
-Approved unit PNGs and existing campaign covers were also moved into their canonical age directories. Shared UI and remaining legacy equipment/technology SVGs keep their current paths. `src/assets/ages/README.md` defines the convention for later ages and campaigns.
+Approved unit PNGs and campaign covers also live in their canonical age directories. All active age-specific equipment, technology, battle, command and stat art is now under its age. Shared UI lives under src/assets/shared. `src/assets/ages/README.md` defines the convention for later ages and campaigns.
 
 Rebuild the packages with `powershell -ExecutionPolicy Bypass -File scripts/package-people.ps1`. No image generator or external dependency is needed to package the checked-in files.
 

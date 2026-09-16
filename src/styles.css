@@ -157,7 +157,7 @@ body{background:
   position:relative;
   background:
     linear-gradient(rgba(7,24,39,.96),rgba(5,15,26,.97)),
-    url('./assets/ui/navy-panel.png');
+    url('./assets/shared/ui/navy-panel.png');
   background-size:auto,360px 360px;
   border:1px solid #6f582c;
   border-radius:20px;
@@ -166,7 +166,7 @@ body{background:
 }
 .mobile-first-shell .screen-panel:before,
 .mobile-first-shell .screen-panel:after{
-  content:"";position:absolute;z-index:2;width:70px;height:70px;pointer-events:none;opacity:.62;background:url('./assets/ui/gold-corner.png') center/contain no-repeat;
+  content:"";position:absolute;z-index:2;width:70px;height:70px;pointer-events:none;opacity:.62;background:url('./assets/shared/ui/gold-corner.png') center/contain no-repeat;
 }
 .mobile-first-shell .screen-panel:before{left:-2px;top:-2px}
 .mobile-first-shell .screen-panel:after{right:-2px;top:-2px;transform:scaleX(-1)}
@@ -198,7 +198,7 @@ body{background:
   position:relative;padding:17px 16px 14px;text-align:center;
   background:
     linear-gradient(180deg,rgba(13,38,59,.96),rgba(7,22,36,.94)),
-    url('./assets/ui/navy-panel.png');
+    url('./assets/shared/ui/navy-panel.png');
   border-bottom:1px solid #765b27;
 }
 .mobile-first-shell .campaign-mobile-heading{display:flex;text-align:left}
@@ -248,7 +248,7 @@ body{background:
 .mobile-first-shell .campaign-desc{font-family:Georgia,serif;color:#d8d0b9;font-size:10px;line-height:1.55;text-align:center}
 .mobile-first-shell .campaign-start,
 .mobile-first-shell .primary.big{
-  background:url('./assets/ui/primary-button.png') center/100% 100% no-repeat!important;
+  background:url('./assets/shared/ui/primary-button.png') center/100% 100% no-repeat!important;
   border:0!important;color:#fff3c9!important;border-radius:0!important;
   min-height:48px;text-shadow:0 2px 2px #000b;font-family:Georgia,serif;font-size:15px!important;letter-spacing:.02em;
   box-shadow:0 8px 20px #0008;transition:transform .1s,filter .1s;
@@ -280,11 +280,11 @@ body{background:
 /* Tabs / image-backed controls */
 .mobile-first-shell .subtabs{gap:5px;border-bottom:1px solid #332b1d;padding-bottom:7px}
 .mobile-first-shell .subtabs button{
-  min-height:38px;padding:7px 13px;border:0!important;border-radius:0!important;background:url('./assets/ui/tab.png') center/100% 100% no-repeat!important;
+  min-height:38px;padding:7px 13px;border:0!important;border-radius:0!important;background:url('./assets/shared/ui/tab.png') center/100% 100% no-repeat!important;
   color:#aebdca;font-family:Georgia,serif;font-size:9px;text-shadow:0 1px 2px #000;
 }
 .mobile-first-shell .subtabs button.active{
-  background:url('./assets/ui/tab-selected.png') center/100% 100% no-repeat!important;color:#f7e6b6!important;
+  background:url('./assets/shared/ui/tab-selected.png') center/100% 100% no-repeat!important;color:#f7e6b6!important;
   filter:drop-shadow(0 3px 8px #0007)
 }
 
@@ -315,7 +315,7 @@ body{background:
 .mobile-first-shell .unit-stat span{color:#7891a3}.mobile-first-shell .unit-stat b{color:#d8e6ef}
 .mobile-first-shell .training-footer{border-top:1px solid #45381f;margin-top:7px;padding-top:9px}
 .mobile-first-shell .training-footer button{
-  background:url('./assets/ui/secondary-button.png') center/100% 100% no-repeat;border:0;border-radius:0;color:#f4dd9b;min-width:115px;min-height:40px;font-family:Georgia,serif;
+  background:url('./assets/shared/ui/secondary-button.png') center/100% 100% no-repeat;border:0;border-radius:0;color:#f4dd9b;min-width:115px;min-height:40px;font-family:Georgia,serif;
 }
 
 /* Artifacts */
@@ -602,7 +602,7 @@ body{font-family:var(--ui-font)}
 /* nine-slice-like image-backed chrome */
 .mobile-first-shell .screen-panel{
   border:12px solid transparent!important;
-  border-image:url('./assets/ui-kit/panel-frame.svg') 34 fill / 12px / 0 stretch!important;
+  border-image:url('./assets/shared/ui-kit/panel-frame.svg') 34 fill / 12px / 0 stretch!important;
   border-radius:0!important;
   background:#071521!important;
   box-shadow:0 22px 60px #000b!important;
@@ -614,10 +614,10 @@ body{font-family:var(--ui-font)}
 .mobile-first-shell .collection-person,
 .mobile-first-shell .loadout-slot{
   border:9px solid transparent!important;
-  border-image:url('./assets/ui-kit/panel-frame.svg') 34 fill / 9px / 0 stretch!important;
+  border-image:url('./assets/shared/ui-kit/panel-frame.svg') 34 fill / 9px / 0 stretch!important;
   border-radius:0!important;
 }
-.mobile-first-shell .campaign-showcase{border-image-source:url('./assets/ui-kit/panel-frame-selected.svg')!important}
+.mobile-first-shell .campaign-showcase{border-image-source:url('./assets/shared/ui-kit/panel-frame-selected.svg')!important}
 
 /* currency KPIs are actual UI assets now */
 .mobile-first-shell .header-currencies>span{
@@ -625,9 +625,9 @@ body{font-family:var(--ui-font)}
   border:0!important;border-radius:0!important;background:none!important;background-size:100% 100%!important;background-repeat:no-repeat!important;
   display:grid;grid-template-columns:1fr;align-content:center;justify-items:start
 }
-.mobile-first-shell .header-currencies>span.gold{background-image:url('./assets/ui-kit/kpi-gold.svg')!important}
-.mobile-first-shell .header-currencies>span.xp{background-image:url('./assets/ui-kit/kpi-blue.svg')!important}
-.mobile-first-shell .header-currencies>span.tp{background-image:url('./assets/ui-kit/kpi-purple.svg')!important}
+.mobile-first-shell .header-currencies>span.gold{background-image:url('./assets/shared/ui-kit/kpi-gold.svg')!important}
+.mobile-first-shell .header-currencies>span.xp{background-image:url('./assets/shared/ui-kit/kpi-blue.svg')!important}
+.mobile-first-shell .header-currencies>span.tp{background-image:url('./assets/shared/ui-kit/kpi-purple.svg')!important}
 .mobile-first-shell .header-currencies>span>img{position:absolute;left:8px;top:9px;width:24px;height:24px;object-fit:contain}
 .mobile-first-shell .header-currencies b{font-size:12px;line-height:1}.mobile-first-shell .header-currencies small{margin-top:2px;font-size:6px;line-height:1}
 
@@ -636,7 +636,7 @@ body{font-family:var(--ui-font)}
 .mobile-first-shell .campaign-start,
 .mobile-first-shell .muster-eligible-panel>.primary,
 .mobile-first-shell .store-jump{
-  background:url('./assets/ui-kit/button-primary.svg') center/100% 100% no-repeat!important;
+  background:url('./assets/shared/ui-kit/button-primary.svg') center/100% 100% no-repeat!important;
   border:0!important;border-radius:0!important;color:#fff6d6!important;text-shadow:0 2px 2px #000!important;
   box-shadow:none!important;min-height:46px;font-family:var(--heading-font)!important;font-weight:700!important
 }
@@ -644,32 +644,32 @@ body{font-family:var(--ui-font)}
 .mobile-first-shell .text-reset,
 .mobile-first-shell .artifact-actions button,
 .mobile-first-shell .research-capacity button{
-  background:url('./assets/ui-kit/button-secondary.svg') center/100% 100% no-repeat!important;
+  background:url('./assets/shared/ui-kit/button-secondary.svg') center/100% 100% no-repeat!important;
   border:0!important;border-radius:0!important;color:#f2ddb0!important;text-shadow:0 1px 1px #000;min-height:38px
 }
 .mobile-first-shell .owned-artifact .artifact-actions button:last-child,
 .mobile-first-shell .achievement-card>button:not(:disabled),
 .mobile-first-shell .level-up-panel .primary{
-  background:url('./assets/ui-kit/button-green.svg') center/100% 100% no-repeat!important;
+  background:url('./assets/shared/ui-kit/button-green.svg') center/100% 100% no-repeat!important;
   color:#faffea!important;border:0!important;border-radius:0!important
 }
 
 /* tabs from reusable atlas */
 .mobile-first-shell .subtabs button{
-  background:url('./assets/ui-kit/tab.svg') center/100% 100% no-repeat!important;border:0!important;border-radius:0!important;
+  background:url('./assets/shared/ui-kit/tab.svg') center/100% 100% no-repeat!important;border:0!important;border-radius:0!important;
   min-height:38px;color:#b7c6d1!important
 }
 .mobile-first-shell .subtabs button.active{
-  background:url('./assets/ui-kit/tab-active.svg') center/100% 100% no-repeat!important;color:#072037!important;text-shadow:none!important
+  background:url('./assets/shared/ui-kit/tab-active.svg') center/100% 100% no-repeat!important;color:#072037!important;text-shadow:none!important
 }
 
 /* nav bar and nav active state */
 .mobile-first-shell .progression-nav{
-  background:url('./assets/ui-kit/nav-bar.svg') center/100% 100% no-repeat!important;border:0!important;border-radius:0!important;
+  background:url('./assets/shared/ui-kit/nav-bar.svg') center/100% 100% no-repeat!important;border:0!important;border-radius:0!important;
   padding:7px 8px!important;box-shadow:0 13px 34px #000c!important
 }
 .mobile-first-shell .progression-nav button{background:transparent!important;border:0!important;min-height:58px;padding:4px 2px!important}
-.mobile-first-shell .progression-nav button.active{background:url('./assets/ui-kit/nav-active.svg') center/100% 100% no-repeat!important;box-shadow:none!important}
+.mobile-first-shell .progression-nav button.active{background:url('./assets/shared/ui-kit/nav-active.svg') center/100% 100% no-repeat!important;box-shadow:none!important}
 .mobile-first-shell .progression-nav button>span{display:grid;place-items:center;height:28px}
 .mobile-first-shell .progression-nav button>span img{width:27px;height:27px;object-fit:contain;filter:drop-shadow(0 2px 2px #0008)}
 .mobile-first-shell .progression-nav button>small{font-family:var(--heading-font);font-size:8px!important;letter-spacing:.01em}
@@ -686,34 +686,34 @@ body{font-family:var(--ui-font)}
 .mobile-first-shell .collection-person .mini-card-art,
 .mobile-first-shell .muster-compact-art{
   border:7px solid transparent!important;
-  border-image:url('./assets/ui-kit/slot-rare.svg') 26 fill / 7px / 0 stretch!important;
+  border-image:url('./assets/shared/ui-kit/slot-rare.svg') 26 fill / 7px / 0 stretch!important;
   border-radius:0!important;background:#10263a!important
 }
-.mobile-first-shell .artifact-card.polished .artifact-art{border-image-source:url('./assets/ui-kit/slot-epic.svg')!important}
-.mobile-first-shell .muster-compact-slot.filled{border:8px solid transparent!important;border-image:url('./assets/ui-kit/slot-selected.svg') 26 fill / 8px / 0 stretch!important}
+.mobile-first-shell .artifact-card.polished .artifact-art{border-image-source:url('./assets/shared/ui-kit/slot-epic.svg')!important}
+.mobile-first-shell .muster-compact-slot.filled{border:8px solid transparent!important;border-image:url('./assets/shared/ui-kit/slot-selected.svg') 26 fill / 8px / 0 stretch!important}
 
 /* modal chrome */
 .mobile-first-shell .modal-card{
-  border:14px solid transparent!important;border-image:url('./assets/ui-kit/modal-frame.svg') 38 fill / 14px / 0 stretch!important;
+  border:14px solid transparent!important;border-image:url('./assets/shared/ui-kit/modal-frame.svg') 38 fill / 14px / 0 stretch!important;
   border-radius:0!important;background:#071521!important;box-shadow:0 30px 90px #000e!important
 }
 .mobile-first-shell .modal-header{background:linear-gradient(180deg,#102e47,#081724)!important;border-bottom:1px solid #8a6a31!important}
 .mobile-first-shell .modal-header h2{font-family:var(--heading-font);color:#f3dfad!important}
-.mobile-first-shell .modal-header button{font-size:0!important;width:36px;height:36px;background:url('./assets/ui-kit/icon-close.svg') center/24px 24px no-repeat!important;border:1px solid #8c6d32!important;border-radius:50%!important}
+.mobile-first-shell .modal-header button{font-size:0!important;width:36px;height:36px;background:url('./assets/shared/ui-kit/icon-close.svg') center/24px 24px no-repeat!important;border:1px solid #8c6d32!important;border-radius:50%!important}
 
 /* pack/store gets chest artwork rather than icon geometry */
-.mobile-first-shell .pack-box{position:relative;padding-top:116px!important;overflow:hidden;border:9px solid transparent!important;border-image:url('./assets/ui-kit/panel-frame.svg') 34 fill / 9px / 0 stretch!important;border-radius:0!important}
-.mobile-first-shell .pack-box:before{content:"";position:absolute;left:50%;top:8px;transform:translateX(-50%);width:142px;height:105px;background:url('./assets/ui-kit/chest-bronze.svg') center/contain no-repeat!important}
-.mobile-first-shell .pack-box.great:before{background-image:url('./assets/ui-kit/chest-purple.svg')!important}
-.mobile-first-shell .pack-box.artifact-pack:before{background-image:url('./assets/ui-kit/chest-blue.svg')!important}
-.mobile-first-shell .pack-box.artifact-pack.great:before{background-image:url('./assets/ui-kit/chest-gold.svg')!important}
+.mobile-first-shell .pack-box{position:relative;padding-top:116px!important;overflow:hidden;border:9px solid transparent!important;border-image:url('./assets/shared/ui-kit/panel-frame.svg') 34 fill / 9px / 0 stretch!important;border-radius:0!important}
+.mobile-first-shell .pack-box:before{content:"";position:absolute;left:50%;top:8px;transform:translateX(-50%);width:142px;height:105px;background:url('./assets/shared/ui-kit/chest-bronze.svg') center/contain no-repeat!important}
+.mobile-first-shell .pack-box.great:before{background-image:url('./assets/shared/ui-kit/chest-purple.svg')!important}
+.mobile-first-shell .pack-box.artifact-pack:before{background-image:url('./assets/shared/ui-kit/chest-blue.svg')!important}
+.mobile-first-shell .pack-box.artifact-pack.great:before{background-image:url('./assets/shared/ui-kit/chest-gold.svg')!important}
 .mobile-first-shell .pack-seal{display:none!important}
 .mobile-first-shell .pack-box h3{text-align:center;font-family:var(--heading-font);font-size:17px!important;color:#f2dba3!important;margin:5px 0!important}
 .mobile-first-shell .pack-box p{text-align:center;min-height:48px;margin:0 auto 8px;max-width:260px}
 .mobile-first-shell .pack-box>b{display:block;text-align:center;font-size:12px}
 
 /* visual dividers from asset */
-.mobile-first-shell .section-head{border:0!important;padding-bottom:12px!important;background:url('./assets/ui-kit/divider.svg') left bottom/100% 12px no-repeat!important}
+.mobile-first-shell .section-head{border:0!important;padding-bottom:12px!important;background:url('./assets/shared/ui-kit/divider.svg') left bottom/100% 12px no-repeat!important}
 .mobile-first-shell .section-head:after{display:none!important}
 
 /* less 'database', more collectible card wall */
@@ -729,8 +729,8 @@ body{font-family:var(--ui-font)}
 /* technology nodes feel like research cards rather than list rows */
 .mobile-first-shell .tech-tree{grid-template-columns:repeat(2,minmax(0,1fr))!important}
 .mobile-first-shell .tech-node{display:grid!important;grid-template-columns:58px 1fr;min-height:88px!important;padding:7px!important}
-.mobile-first-shell .tech-icon{width:54px!important;height:54px!important;flex-basis:54px!important;border:6px solid transparent!important;border-image:url('./assets/ui-kit/slot-rare.svg') 26 fill / 6px / 0 stretch!important;border-radius:0!important}
-.mobile-first-shell .tech-node.owned .tech-icon{border-image-source:url('./assets/ui-kit/slot-uncommon.svg')!important}
+.mobile-first-shell .tech-icon{width:54px!important;height:54px!important;flex-basis:54px!important;border:6px solid transparent!important;border-image:url('./assets/shared/ui-kit/slot-rare.svg') 26 fill / 6px / 0 stretch!important;border-radius:0!important}
+.mobile-first-shell .tech-node.owned .tech-icon{border-image-source:url('./assets/shared/ui-kit/slot-uncommon.svg')!important}
 
 @media(max-width:640px){
   .mobile-first-shell .header-currencies>span{min-width:62px;height:37px;padding-left:27px!important}
@@ -745,11 +745,11 @@ body{font-family:var(--ui-font)}
 
 /* final mockup palette override: achievements stay navy/gold, reference screenshot only informed layout */
 .mobile-first-shell .achievement-card{
-  border:8px solid transparent!important;border-image:url('./assets/ui-kit/panel-frame.svg') 34 fill / 8px / 0 stretch!important;
+  border:8px solid transparent!important;border-image:url('./assets/shared/ui-kit/panel-frame.svg') 34 fill / 8px / 0 stretch!important;
   border-radius:0!important;background:#081722!important;box-shadow:0 8px 20px #0006!important;color:#f5ecd5
 }
-.mobile-first-shell .achievement-card.ready{border-image-source:url('./assets/ui-kit/panel-frame-selected.svg')!important}
-.mobile-first-shell .achievement-icon{background:url('./assets/ui-kit/slot-legend.svg') center/100% 100% no-repeat!important;border:0!important;border-radius:0!important;color:#f6d76f}
+.mobile-first-shell .achievement-card.ready{border-image-source:url('./assets/shared/ui-kit/panel-frame-selected.svg')!important}
+.mobile-first-shell .achievement-icon{background:url('./assets/shared/ui-kit/slot-legend.svg') center/100% 100% no-repeat!important;border:0!important;border-radius:0!important;color:#f6d76f}
 .mobile-first-shell .achievement-card h3{color:#f2dda7!important}
 .mobile-first-shell .achievement-card p{color:#9fb2c0!important}
 .mobile-first-shell .achievement-card small{color:#d5b66b!important}
@@ -761,13 +761,13 @@ body{font-family:var(--ui-font)}
 .mobile-first-shell .battle-shell-list{display:flex!important;gap:8px!important;overflow-x:auto!important;max-height:none!important;padding:4px 2px 10px!important;scroll-snap-type:x proximity}
 .mobile-first-shell .battle-shell-list>div{
   min-width:78px!important;height:72px;display:grid!important;place-items:center;gap:2px!important;text-align:center;
-  border:7px solid transparent!important;border-image:url('./assets/ui-kit/slot-common.svg') 26 fill / 7px / 0 stretch!important;border-radius:0!important;
+  border:7px solid transparent!important;border-image:url('./assets/shared/ui-kit/slot-common.svg') 26 fill / 7px / 0 stretch!important;border-radius:0!important;
   background:#08151f!important;scroll-snap-align:start;padding:4px!important
 }
 .mobile-first-shell .battle-shell-list>div b{width:28px!important;height:28px!important;background:none!important;color:#f2d37b!important;font-family:var(--heading-font);font-size:11px!important}
 .mobile-first-shell .battle-shell-list>div span{max-width:68px;font-size:6.5px!important;white-space:normal!important;line-height:1.15;color:#a9bac6!important}
-.mobile-first-shell .battle-shell-list>div.cleared{border-image-source:url('./assets/ui-kit/slot-uncommon.svg')!important}
-.mobile-first-shell .battle-shell-list>div.next{border-image-source:url('./assets/ui-kit/slot-selected.svg')!important}
+.mobile-first-shell .battle-shell-list>div.cleared{border-image-source:url('./assets/shared/ui-kit/slot-uncommon.svg')!important}
+.mobile-first-shell .battle-shell-list>div.next{border-image-source:url('./assets/shared/ui-kit/slot-selected.svg')!important}
 
 /* age/catalog shells become compact secondary info rather than dominating the page */
 .mobile-first-shell .campaign-roadmap-strip>div,
@@ -775,7 +775,7 @@ body{font-family:var(--ui-font)}
 .mobile-first-shell .technology-age-shell>div,
 .mobile-first-shell .artifact-age-shell>div,
 .mobile-first-shell .army-age-group{
-  border:7px solid transparent!important;border-image:url('./assets/ui-kit/panel-frame.svg') 34 fill / 7px / 0 stretch!important;border-radius:0!important;background:#071521!important
+  border:7px solid transparent!important;border-image:url('./assets/shared/ui-kit/panel-frame.svg') 34 fill / 7px / 0 stretch!important;border-radius:0!important;background:#071521!important
 }
 
 /* v0.14 visual / flow pass */
@@ -1019,10 +1019,10 @@ body{background:radial-gradient(circle at top,#17314b,#060d16 62%,#04080d)}
 .mobile-command-overlay .general-mini span{display:none}
 .mobile-command-overlay .battle-actions-grid{gap:6px!important}
 .mobile-command-overlay .battle-actions-grid button{min-height:58px!important;padding:0!important;border:none!important;background:transparent!important;position:relative;overflow:hidden;border-radius:12px}
-.mobile-command-overlay .battle-actions-grid button:before{content:"";position:absolute;inset:0;background:url('./assets/ui-kit/button-secondary.svg') center/100% 100% no-repeat;opacity:1}
-.mobile-command-overlay .battle-actions-grid button.action-primary:before{background-image:url('./assets/ui-kit/button-primary.svg')}
-.mobile-command-overlay .battle-actions-grid button.action-green:before{background-image:url('./assets/ui-kit/button-green.svg')}
-.mobile-command-overlay .battle-actions-grid button.action-red:before{background-image:url('./assets/ui-kit/button-red.svg')}
+.mobile-command-overlay .battle-actions-grid button:before{content:"";position:absolute;inset:0;background:url('./assets/shared/ui-kit/button-secondary.svg') center/100% 100% no-repeat;opacity:1}
+.mobile-command-overlay .battle-actions-grid button.action-primary:before{background-image:url('./assets/shared/ui-kit/button-primary.svg')}
+.mobile-command-overlay .battle-actions-grid button.action-green:before{background-image:url('./assets/shared/ui-kit/button-green.svg')}
+.mobile-command-overlay .battle-actions-grid button.action-red:before{background-image:url('./assets/shared/ui-kit/button-red.svg')}
 .mobile-command-overlay .battle-actions-grid button.selected{box-shadow:0 0 0 2px rgba(143,255,179,.58),0 0 20px rgba(97,214,128,.25)!important}
 .mobile-command-overlay .battle-actions-grid button>strong,
 .mobile-command-overlay .battle-actions-grid button>b,

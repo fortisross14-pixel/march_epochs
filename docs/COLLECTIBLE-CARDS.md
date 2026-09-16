@@ -14,7 +14,7 @@ All six Age I People and Thutmose, Ramesses and Cyrus were regenerated using bui
 4. Live SVG role crest, star progression, copy count, laurel-framed name, role, current-level ability and rarity label.
 5. A reveal-only light sweep.
 
-The master frame lives in `src/assets/ui-kit/cards/person-frame.png`, with its built-in generation prompt in the adjacent manifest. No text, star counts or statistics are baked into it. This keeps promotions, rarity and localization independent from the art. Biography, all unlocked abilities and promotion controls remain below the card.
+The master frame lives in `src/assets/shared/ui-kit/cards/person-frame.png`, with its built-in generation prompt in the adjacent manifest. No text, star counts or statistics are baked into it. This keeps promotions, rarity and localization independent from the art. Biography, all unlocked abilities and promotion controls remain below the card.
 
 ## Discoveries
 

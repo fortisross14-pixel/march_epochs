@@ -20,7 +20,7 @@ foreach ($batch in $batches) {
   }
   Copy-Item -LiteralPath (Join-Path $packageRoot 'docs/PEOPLE-ART-AND-COLLECTIONS.md') -Destination (Join-Path $batchStaging 'README.md')
   Copy-Item -LiteralPath (Join-Path $packageRoot 'docs/COLLECTIBLE-CARDS.md') -Destination (Join-Path $batchStaging 'COLLECTIBLE-CARDS.md')
-  foreach ($relativeShared in @('src/components/PersonCard.jsx','src/components/PeopleReveal.jsx','src/person-card.css','src/assets/ui-kit/cards/person-frame.png','src/assets/ui-kit/cards/manifest.json','docs/COLLECTIBLE-CARDS.md')) {
+  foreach ($relativeShared in @('src/components/PersonCard.jsx','src/components/PeopleReveal.jsx','src/person-card.css','src/assets/shared/ui-kit/cards/person-frame.png','src/assets/shared/ui-kit/cards/manifest.json','docs/COLLECTIBLE-CARDS.md')) {
     $sharedDestination = Join-Path $batchStaging $relativeShared
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $sharedDestination) | Out-Null
     Copy-Item -LiteralPath (Join-Path $packageRoot $relativeShared) -Destination $sharedDestination

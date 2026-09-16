@@ -1,25 +1,22 @@
-# Age-based game art
+# Active age-specific artwork
 
-Use canonical `AGES[*].id` values from `src/data.js` as folder names. Age numbers are display/order metadata, not keys: `origins`, `bronzeIron`, `classical`, …, `industrialAge`, `worldWars`, `modernAge`.
+All age-related runtime art belongs here. Use canonical AGES IDs, not display numbers or another parallel *_age1 folder.
 
-```text
-ages/<ageId>/
-  people/                 Portraits, existing card variants, index.js, manifest.json, preview.html
-  units/<unitId>.png       Approved battlefield miniatures
-  technology/             Illustration atlas and cell manifest
-  artifacts/              Equipment illustrations (for subsequent migrations)
-  campaigns/<campaignId>/
-    cover.png             Campaign-specific artwork
-```
+- ages/<ageId>/people: portraits, card variants, registry, prompts and previews.
+- ages/<ageId>/units: approved unit miniatures.
+- ages/<ageId>/artifacts/illustrations: equipment cutouts.
+- ages/<ageId>/artifacts/icons: SVG fallbacks and relic icons.
+- ages/<ageId>/artifacts/cards: card/atlas sources still used by the renderer.
+- ages/<ageId>/technology: icons, atlas and manifest.
+- ages/<ageId>/battle: terrain/soldier sheets and frame metadata.
+- ages/<ageId>/commands: age-specific command artwork.
+- ages/<ageId>/ui: age-specific stat artwork.
+- ages/<ageId>/campaigns/<campaignId>: cover and generation manifest.
 
-`people.js` assembles age-specific People registries. `src/assets.js` remains the public asset interface. Register future People in their age module and add their `ageId` to the content definition; filters then work without a new switch or screen. Add new ages to `AGES`, and new campaigns to their age's `campaigns` directory. Shared UI remains outside age folders.
+Shared branding, controls, textures and collectible frames live in ../shared. Unused sources live in ../retired and are never imported at runtime.
 
-The active People assets, approved unit PNGs and campaign covers are organized here. Existing shared SVG technology/item icons, artifact cutouts, battlefield textures and UI art retain their current paths. New work should use this structure; avoid another `people_age2`/`cards_age3` directory parallel to it.
+Artifact age follows the collection's historical age, independently of pack availability. Bronze equipment belongs to bronzeIron even when available during Origins. Technology art follows the content catalogue's age families. Reused art remains at its original age rather than being duplicated.
 
-People images contain character art, not baked progression text or rarity badges. Existing UI renders live rarity, stars, level and copies. The three retained premium characters also retain their original front/back card variants.
+src/assets.js remains the public asset interface; people.js assembles the age registries. Add new People with their canonical ageId and an illustration import in that age's registry. Campaign illustrations belong under the campaign ID, allowing several campaigns per age.
 
-Superseded People images are preserved under `art-source/retired/people/` for comparison, outside runtime assets. Do not import those files into the game.
-
-The Age I technology atlas uses a regular four-column, two-row grid. `TechnologyArtwork.jsx` selects one complete cell with an SVG viewBox. No guessed CSS scaling of old card screenshots is required.
-
-See `docs/PEOPLE-ART-AND-COLLECTIONS.md` for the audit and `scripts/package-people.ps1` for reproducible age packages.
+See docs/ASSET-ORGANIZATION.md and docs/ASSET-MIGRATION.json for the migration record. Runtime asset tests check missing references, retired imports and the three-root convention. Rebuild People ZIPs with scripts/package-people.ps1 after changing their artwork or shared frame paths.

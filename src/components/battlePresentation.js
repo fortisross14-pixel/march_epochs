@@ -1,8 +1,8 @@
-import groundUrl from '../assets/battle_age1/ground.webp'
-import soldiersUrl from '../assets/battle_age1/soldiers.webp'
-import cliffUrl from '../assets/battle_age1/cliff.webp'
-import riverUrl from '../assets/battle_age1/river.webp'
-import soldierFrames from '../assets/battle_age1/soldier-frames.json'
+import groundUrl from '../assets/ages/origins/battle/ground.webp'
+import soldiersUrl from '../assets/ages/origins/battle/soldiers.webp'
+import cliffUrl from '../assets/ages/origins/battle/cliff.webp'
+import riverUrl from '../assets/ages/origins/battle/river.webp'
+import soldierFrames from '../assets/ages/origins/battle/soldier-frames.json'
 import { ASSETS } from '../assets'
 import {W,H,DEPLOY_TOP} from '../game/combat.js'
 

@@ -1,5 +1,5 @@
 import {useState} from 'react'
-import frame from '../assets/ui-kit/cards/person-frame.png'
+import frame from '../assets/shared/ui-kit/cards/person-frame.png'
 import {ASSETS} from '../assets'
 import {PEOPLE,RARITIES,COPY_THRESHOLDS} from '../data'
 

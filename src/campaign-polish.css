@@ -1,0 +1,21 @@
+/* Campaign title and illustration use the same warm metal and cartoon art as People. */
+.app-shell.menu-shell .campaign-mobile-heading {position:relative;display:flex;align-items:center;justify-content:space-between;padding:21px 12px 18px !important;margin:0;gap:10px;background:radial-gradient(ellipse at 10% 20%,#b48c3923,transparent 70%)}
+.app-shell.menu-shell .campaign-mobile-heading:after {content:'';position:absolute;bottom:0;left:16px;right:16px;height:1px;background:linear-gradient(90deg,transparent,#c7a66477,transparent)}
+.campaign-title-block {display:flex;align-items:center;gap:9px;min-width:0}
+.campaign-title-block>div:last-child {min-width:0}
+.app-shell.menu-shell .campaign-title-block span {font:650 9px/1.4 system-ui,sans-serif;letter-spacing:.14em;color:#d5b978}
+.app-shell.menu-shell .campaign-mobile-heading h1 {font:700 28px/1.08 Georgia,serif !important;margin:5px 0 0;color:#f7e6ba;text-shadow:0 2px 2px #0007}
+.campaign-seal {position:relative;flex:0 0 44px;height:54px;color:#cda858;filter:drop-shadow(0 2px 2px #0008)}
+.campaign-seal svg {position:absolute;inset:0;width:100%;height:100%}
+.campaign-seal b {position:absolute;inset:17px 0 auto;text-align:center;font:700 23px/1 Georgia,serif;color:#f2d894}
+.app-shell.menu-shell .campaign-mobile-heading .achievement-pill {flex-shrink:0;border:1px solid #a98c5366;background:linear-gradient(135deg,#35413e,#142632);color:#e4d6b6;box-shadow:inset 0 1px #fff1c32b,0 3px 8px #0004}
+.app-shell.menu-shell .campaign-selector {margin-top:12px}
+.app-shell.menu-shell .campaign-showcase {border:2px solid #c0a062 !important;border-radius:17px 7px !important;box-shadow:inset 0 0 0 2px #f7e7b52b,0 9px 22px #0007 !important}
+.app-shell.menu-shell .campaign-art-img {position:relative;aspect-ratio:1.62;border-bottom:2px solid #b3955d;isolation:isolate}
+.app-shell.menu-shell .campaign-art-img:after {content:'';position:absolute;inset:5px;pointer-events:none;border:1px solid #ffe9a866;border-radius:9px 2px}
+.app-shell.menu-shell .campaign-art-img>img {object-position:50% 45%}
+.app-shell.menu-shell .campaign-art-img>div {padding:35px 14px 14px !important;background:linear-gradient(transparent,#0a1a2be8) !important}
+.app-shell.menu-shell .campaign-art-img>div>span {font-size:11px;color:#f1dab0;letter-spacing:.05em;text-shadow:0 1px 3px #000}
+.app-shell.menu-shell .campaign-art-img b {font:700 24px/1.1 Georgia,serif !important;text-shadow:0 2px 3px #0009}
+.app-shell.menu-shell .campaign-showcase-body {background:radial-gradient(ellipse at top,#a58f5420,transparent 75%),linear-gradient(#172e3e,#0d2030)}
+@media(max-width:359px){.campaign-seal{flex-basis:32px;height:46px}.campaign-seal b{font-size:19px;top:15px}.campaign-title-block{gap:5px}.app-shell.menu-shell .campaign-mobile-heading h1{font-size:24px!important}.app-shell.menu-shell .campaign-mobile-heading .achievement-pill{max-width:94px;font-size:10px!important}}
