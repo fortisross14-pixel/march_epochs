@@ -646,7 +646,7 @@ export class Game {
   capitalsHeld(n: number) { let k = 0; for (const c of this.cities.values()) if (c.cap && c.n === n) k++; return k; }
   capitalsNeeded() { return Math.floor(this.count / 2) + 1; }
   gdpShare(n: number) { let s = 0; for (const x of this.nations) if (x.alive) s += x.gdp; return s ? this.nations[n].gdp / s : 0; }
-  gdpNeeded() { return { small: 0.45, medium: 0.33, large: 0.27 }[this.s.size]; }
+  gdpNeeded() { return { small: 0.38, medium: 0.26, large: 0.2 }[this.s.size]; }
   partners(n: number) { let k = 0; for (let o = 0; o < this.count; o++) if (o !== n && this.nations[o].alive && this.pair(n, o).trade) k++; return k; }
   partnersNeeded() { let k = 0; for (let o = 0; o < this.count; o++) if (this.nations[o].alive) k++; return Math.max(1, Math.min(3, Math.floor((k - 1) / 2))); }
   private victory() {

@@ -61,12 +61,12 @@ export function ballot(g: Game): { cand: number[]; votes: number[]; by: number[]
     const v = votesOf(g, o); total += v;
     if (cand.includes(o)) { by[o] = o; votes[cand.indexOf(o)] += v; continue; }
     const s = cand.map((c) => (g.pair(o, c).met ? g.op[o][c] + (g.pair(o, c).ally ? 30 : 0) - (g.pair(o, c).war ? 100 : 0) : -20));
-    const b = cand.length > 1 && s[1] > s[0] ? 1 : 0; if (s[b] >= 25) { by[o] = cand[b]; votes[b] += v; }
+    const b = cand.length > 1 && s[1] > s[0] ? 1 : 0; if (s[b] >= 34) { by[o] = cand[b]; votes[b] += v; }
   }
-  return { cand, votes, by, need: Math.ceil(total * 0.55) };
+  return { cand, votes, by, need: Math.ceil(total * 0.6) };
 }
 function vote(g: Game) {
-  const un = g.un!, r = ballot(g); un.round++; un.next = g.t + 210; un.last = { cand: r.cand, votes: r.votes, by: r.by };
+  const un = g.un!, r = ballot(g); un.round++; un.next = g.t + 240; un.last = { cand: r.cand, votes: r.votes, by: r.by };
   g.ev.push({ k: 'vote', un: { ...un } });
   const w = r.votes.findIndex((v) => v >= r.need); if (w >= 0 && un.round >= 2) g.finish(r.cand[w], 'diplomacy');
 }

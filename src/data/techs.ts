@@ -9,10 +9,10 @@ export interface TechDef {
 const W = 'war', C = 'civics', E = 'economy', S = 'science';
 // Cost of an average tech in each age: food, wood, stone, knowledge, iron, oil.
 const COST: Bag[] = [
-  [], [75, 65, 15, 0, 0, 0], [140, 110, 45, 50, 0, 0], [230, 170, 90, 150, 50, 0], [380, 240, 150, 330, 170, 0],
-  [600, 340, 220, 680, 330, 0], [900, 470, 320, 1250, 600, 110], [1250, 500, 430, 2100, 950, 480], [1600, 500, 600, 3300, 1400, 950],
+  [], [75, 65, 15, 0, 0, 0], [140, 110, 45, 50, 0, 0], [230, 170, 90, 150, 50, 0], [430, 280, 170, 390, 200, 0],
+  [940, 540, 350, 1080, 520, 0], [1650, 860, 590, 2300, 1100, 200], [2400, 1000, 850, 4000, 1850, 900], [3200, 1050, 1200, 6200, 2700, 1800],
 ];
-const TIME = [0, 18, 24, 30, 34, 38, 42, 46, 50];
+const TIME = [0, 18, 24, 30, 36, 44, 52, 58, 62];
 type Row = [id: string, name: string, branch: Branch, icon: string, line: string, k: number, eff: Eff, extra?: { tiers?: Line[]; unlock?: string[]; req?: string }];
 const T: Row[][] = [
   [],

@@ -21,10 +21,10 @@ export const AGES: AgeDef[] = [
   { n: 2, name: 'Bronze Age', title: 'First Cities', line: 'Writing arrives. Knowledge can now be gathered.', cost: bag({ food: 280, wood: 220, stone: 60 }), time: 32, year: [-3300, -900] },
   { n: 3, name: 'Classical Age', title: 'Laws and Legions', line: 'Iron is worked, and ships hug the coast.', cost: bag({ food: 750, wood: 520, stone: 260, know: 220 }), time: 40, year: [-900, 500] },
   { n: 4, name: 'Medieval Age', title: 'Crowns and Faith', line: 'Castles, guilds and heavy horse.', cost: bag({ food: 1500, wood: 950, stone: 600, know: 650, iron: 420 }), time: 46, year: [500, 1450] },
-  { n: 5, name: 'Renaissance', title: 'New Worlds', line: 'Gunpowder, printing, and the open ocean.', cost: bag({ food: 2700, wood: 1600, stone: 1000, know: 1500, iron: 1000 }), time: 52, year: [1450, 1780] },
-  { n: 6, name: 'Industrial Age', title: 'Steam and Steel', line: 'Oil begins to flow. Everything speeds up.', cost: bag({ food: 4300, wood: 2500, stone: 1600, know: 2900, iron: 2000 }), time: 58, year: [1780, 1914] },
-  { n: 7, name: 'Modern Age', title: 'One Small World', line: 'Aircraft, atoms and assemblies.', cost: bag({ food: 6400, wood: 3000, stone: 2300, know: 4800, iron: 3300, oil: 1500 }), time: 64, year: [1914, 2030] },
-  { n: 8, name: 'Future Age', title: 'Beyond', line: 'The next planet is close enough to touch.', cost: bag({ food: 8800, stone: 3600, know: 7500, iron: 5000, oil: 3400 }), time: 72, year: [2030, 2150] },
+  { n: 5, name: 'Renaissance', title: 'New Worlds', line: 'Gunpowder, printing, and the open ocean.', cost: bag({ food: 3400, wood: 2000, stone: 1200, know: 1900, iron: 1200 }), time: 52, year: [1450, 1780] },
+  { n: 6, name: 'Industrial Age', title: 'Steam and Steel', line: 'Oil begins to flow. Everything speeds up.', cost: bag({ food: 6700, wood: 3900, stone: 2500, know: 4500, iron: 3100 }), time: 58, year: [1780, 1914] },
+  { n: 7, name: 'Modern Age', title: 'One Small World', line: 'Aircraft, atoms and assemblies.', cost: bag({ food: 11200, wood: 5200, stone: 4000, know: 8400, iron: 5800, oil: 2600 }), time: 64, year: [1914, 2030] },
+  { n: 8, name: 'Future Age', title: 'Beyond', line: 'The next planet is close enough to touch.', cost: bag({ food: 16300, stone: 6700, know: 13900, iron: 9200, oil: 6300 }), time: 72, year: [2030, 2150] },
 ];
 
 export type ModKey =

@@ -72,5 +72,5 @@ export interface DiffDef { name: string; line: string; aiRate: number; aiCost: n
 export const DIFF: Record<Difficulty, DiffDef> = {
   easy: { name: 'Settler', line: 'Relaxed. Rivals are slow and forgiving.', aiRate: 0.62, aiCost: 1.15, aiThink: 5, aiArmy: 0.55, warStart: 1080, youRate: 1.2, youHp: 1.15, mercy: 25 },
   medium: { name: 'Ruler', line: 'A fair fight. Plan well and you win.', aiRate: 0.95, aiCost: 1, aiThink: 2.4, aiArmy: 0.9, warStart: 660, youRate: 1, youHp: 1, mercy: 6 },
-  hard: { name: 'Legend', line: 'Rivals are richer and watch for weakness.', aiRate: 1.32, aiCost: 0.86, aiThink: 1.3, aiArmy: 1.25, warStart: 420, youRate: 1, youHp: 1, mercy: -10 },
+  hard: { name: 'Legend', line: 'Rivals are richer and watch for weakness.', aiRate: 1.09, aiCost: 0.94, aiThink: 1.5, aiArmy: 1.1, warStart: 510, youRate: 1, youHp: 1, mercy: -4 },
 };

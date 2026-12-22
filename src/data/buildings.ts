@@ -50,9 +50,9 @@ const B: BuildingDef[] = [
 export const BUILDINGS = B;
 export const BLD: Record<string, BuildingDef> = Object.fromEntries(B.map((b) => [b.id, b]));
 export const SPACE_PARTS = [
-  { name: 'Launch Engines', cost: bag({ know: 1200, iron: 1200, oil: 1200 }), time: 50, icon: 'rocket-thruster' },
-  { name: 'Habitat Ring', cost: bag({ know: 1400, iron: 1600, stone: 800 }), time: 50, icon: 'habitat-dome' },
-  { name: 'Living Garden', cost: bag({ know: 1600, food: 2600, wood: 900 }), time: 50, icon: 'greenhouse' },
-  { name: 'Colony Crew', cost: bag({ know: 1800, food: 2200, oil: 1000 }), time: 50, icon: 'astronaut-helmet' },
+  { name: 'Launch Engines', cost: bag({ know: 2100, iron: 2100, oil: 2100 }), time: 60, icon: 'rocket-thruster' },
+  { name: 'Habitat Ring', cost: bag({ know: 2500, iron: 2800, stone: 1400 }), time: 60, icon: 'habitat-dome' },
+  { name: 'Living Garden', cost: bag({ know: 2800, food: 4600, wood: 1600 }), time: 60, icon: 'greenhouse' },
+  { name: 'Colony Crew', cost: bag({ know: 3200, food: 3900, oil: 1800 }), time: 60, icon: 'astronaut-helmet' },
 ];
 export const SPACE_FLIGHT = 100;
