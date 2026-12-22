@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'preact/hooks';
 import { ADMIN, AGES, RARES, RES_DEFS, effText } from '../data/base';
 import { AIR_ROOM, BLD, BUILDINGS, LEVELS, SPACE_PARTS, type BCat, type BuildingDef } from '../data/buildings';
 import { TECHS, TECHS_PER_AGE } from '../data/techs';
-import { PROJ, projectsAt, type ProjectDef } from '../data/policy';
+import { PROJ, PROJECTS, projectsAt, type ProjectDef } from '../data/policy';
 import { AIR_REACH, LINES, UPGRADABLE, matchups, type Line } from '../data/units';
 import { YEAR } from '../sim/game';
 import { answer, TREATY_NAME } from '../sim/diplomacy';
@@ -12,7 +12,7 @@ import { Minimap } from '../app/minimap';
 import { bldPic, unitPic } from '../app/portrait';
 import { audio } from '../audio/audio';
 import { Advisor } from './advisor';
-import { Art, Bar, Btn, Cost, Emblem, Icon, Res, Ring, Tip, fmt, mid, withTip } from './bits';
+import { Leader, POWER, WORLD, Art, Bar, Btn, Cost, Emblem, Icon, Res, Ring, Tip, fmt, mid, withTip } from './bits';
 type P = { s: Session };
 const SEASON = ['Spring', 'Summer', 'Autumn', 'Winter'];
 export const yearOf = (s: Session) => { const a = AGES[s.n.age - 1], k = Math.min(1, s.g.techsInAge(s.g.me) / 8 * 0.8 + Math.max(0, s.n.ageP) * 0.2), y = Math.round((a.year[0] + (a.year[1] - a.year[0]) * k) / 10) * 10; return y < 0 ? `${-y} BC` : `${y} AD`; };
@@ -47,9 +47,9 @@ function Research({ s }: P) { void s.tick.value;
 function Offers({ s }: P) { void s.tick.value;
   const g = s.g, list = g.offers.filter((o) => o.to === g.me); if (!list.length) return null;
   const T: Record<string, [string, string]> = { peace: ['Peace offer from', 'The fighting stops for at least four minutes.'], open: ['Open borders with', 'Both armies may pass freely.'], trade: ['Trade proposal from', 'Your markets can send caravans to their cities.'], pact: ['Research pact with', 'Techs they know get cheaper for you.'], ally: ['Alliance offer from', 'You share sight and defend each other.'], demand: ['Tribute demanded by', 'A third of your stock, or their anger.'] };
-  return <div class="offers">{list.slice(0, 2).map((o) => <div class="offer" key={o.id}><Emblem civ={g.nations[o.from].civ} s={38} /><div><b>{T[o.kind]?.[0]} {mid(g.civ(o.from).name)}</b><p>{T[o.kind]?.[1]}</p><div class="row"><Btn class="small gold" onClick={() => { answer(g, o.id, true); audio.play('click'); s.bump(); }}>{o.kind === 'demand' ? 'Pay' : 'Accept'}</Btn><Btn class="small" onClick={() => { answer(g, o.id, false); audio.play('click'); s.bump(); }}>Refuse</Btn></div></div><Bar k={1 - (g.t - o.t) / 60} h={3} /></div>)}</div>;
+  return <div class="offers">{list.slice(0, 2).map((o) => <div class="offer" key={o.id}><Leader civ={g.nations[o.from].civ} s={50} /><div><b>{T[o.kind]?.[0]} {mid(g.civ(o.from).name)}</b><p>{T[o.kind]?.[1]}</p><div class="row"><Btn class="small gold" onClick={() => { answer(g, o.id, true); audio.play('click'); s.bump(); }}>{o.kind === 'demand' ? 'Pay' : 'Accept'}</Btn><Btn class="small" onClick={() => { answer(g, o.id, false); audio.play('click'); s.bump(); }}>Refuse</Btn></div></div><Bar k={1 - (g.t - o.t) / 60} h={3} /></div>)}</div>;
 }
-const Toasts = ({ s }: P) => <div class="toasts" aria-live="polite">{s.toasts.value.map((t) => <button type="button" key={t.id} class={`toast t-${t.tone}`} onClick={() => { if (t.c >= 0) s.go(t.c, 15); else if (t.n !== undefined && t.n !== s.g.me) { s.focusN.value = t.n; s.panel.value = 'nations'; } s.toasts.value = s.toasts.value.filter((x) => x.id !== t.id); }}><Icon n={t.icon} s={20} /><span>{t.text}</span></button>)}</div>;
+const Toasts = ({ s }: P) => <div class="toasts" aria-live="polite">{s.toasts.value.map((t) => <button type="button" key={t.id} class={`toast t-${t.tone}`} onClick={() => { if (t.c >= 0) s.go(t.c, 15); else if (t.n !== undefined && t.n !== s.g.me) { s.focusN.value = t.n; s.panel.value = 'nations'; } s.toasts.value = s.toasts.value.filter((x) => x.id !== t.id); }}>{t.n !== undefined && t.icon === s.g.civ(t.n).emblem ? <Emblem civ={s.g.nations[t.n].civ} s={26} /> : <Icon n={t.icon} s={20} />}<span>{t.text}</span></button>)}</div>;
 function Mini({ s }: P) { void s.tick.value;
   const ref = useRef<HTMLCanvasElement>(null), m = useRef<Minimap | null>(null);
   useEffect(() => { m.current = new Minimap(s, ref.current!); const t = setInterval(() => m.current?.draw(), 140); m.current.draw(); return () => clearInterval(t); }, [s]);
@@ -105,11 +105,11 @@ function TrainB({ s, b, l }: { s: Session; b: Building; l: Line }) { void s.tick
 }
 function StudyB({ s, b, p }: { s: Session; b: Building; p: ProjectDef }) { void s.tick.value;
   const { g, n } = s, c = g.projCost(g.me, p), why = g.whyNotProject(g.me, p), poor = why === 'Not enough resources';
-  return <Btn class={`card study ${poor ? 'poor' : ''}`} disabled={!!why || !!b.pj} onClick={() => { if (g.study(b, p.id)) audio.play('order'); s.bump(); }} tip={() => <Tip t={p.name} line={p.line}><ul>{effText(p.eff).map((x) => <li key={x}>{x}</li>)}{p.units?.map((l) => <li key={l}>{LINES[l].name}: {LINES[l].role}</li>)}{p.opens && <li>Opens the {BLD[p.opens].name}</li>}</ul><Cost c={c} have={n.res} />{why && <p class="bad">{why}</p>}{!why && b.pj && <p class="dim">One study at a time here.</p>}</Tip>}><span class="pic"><Icon n={p.icon} s={34} /></span><b>{p.name}</b><Cost c={c} have={n.res} s={14} /></Btn>;
+  return <Btn class={`card study ${poor ? 'poor' : ''}`} disabled={!!why || !!b.pj} onClick={() => { if (g.study(b, p.id)) audio.play('order'); s.bump(); }} tip={() => <Tip t={p.name} line={p.line}><ul>{effText(p.eff).map((x) => <li key={x}>{x}</li>)}{p.units?.map((l) => <li key={l}>{LINES[l].name}: {LINES[l].role}</li>)}{p.opens && <li>Opens the {BLD[p.opens].name}</li>}</ul><Cost c={c} have={n.res} />{why && <p class="bad">{why}</p>}{!why && b.pj && <p class="dim">One study at a time here.</p>}</Tip>}><span class="pic"><Art sheet="studies" i={PROJECTS.indexOf(p)} s={68} /></span><b>{p.name}</b><Cost c={c} have={n.res} s={14} /></Btn>;
 }
 function UpB({ s, b }: { s: Session; b: Building }) { void s.tick.value;
   const { g, n } = s, city = b.type === 'city' ? g.cities.get(b.id) : null;
-  if (city) { const L = LEVELS[city.lvl]; if (!L) return null; if (city.up >= 0) return <div class="spacep"><b>Becoming a {L.name}</b><Bar k={city.up} c="var(--gold)" /></div>; const why = g.whyNotLevel(city), c = g.levelCost(g.me, city)!; return <Btn class="small gold big" disabled={!!why} onClick={() => { if (g.levelUp(city)) audio.play('place'); s.bump(); }} tip={() => <Tip t={`Grow into a ${L.name}`} line={L.line}><Cost c={c} have={n.res} /><p class="kv"><span>Citizens</span><b>{city.pop} / {L.pop}</b></p>{why && <p class="bad">{why}</p>}</Tip>}><Icon n="village" s={20} /> Make it a {L.name}</Btn>; }
+  if (city) { const L = LEVELS[city.lvl]; if (!L) return null; if (city.up >= 0) return <div class="spacep"><b>Becoming a {L.name}</b><Bar k={city.up} c="var(--gold)" /></div>; const why = g.whyNotLevel(city), c = g.levelCost(g.me, city)!; return <Btn class="small gold big" disabled={!!why} onClick={() => { if (g.levelUp(city)) audio.play('place'); s.bump(); }} tip={() => <Tip t={`Grow into a ${L.name}`} line={L.line}><Art sheet="worlds" i={WORLD.lvl + city.lvl} s={250} class="tipart" /><Cost c={c} have={n.res} /><p class="kv"><span>Citizens</span><b>{city.pop} / {L.pop}</b></p>{why && <p class="bad">{why}</p>}</Tip>}><Art sheet="worlds" i={WORLD.lvl + city.lvl} s={34} round /> Make it a {L.name}</Btn>; }
   if (g.maxLv(b) < 2 || b.lv >= g.maxLv(b) || b.prog < 1) return null; if (b.up >= 0) return <div class="spacep"><b>Level {b.lv + 1}</b><Bar k={b.up} c="var(--gold)" /></div>;
   const why = g.whyNotUp(b), c = g.upCost(b), d = BLD[b.type], what = [d.slots ? 'One more worker, 18% more output' : '', d.trains ? 'Trains 25% faster' : '', projectsAt(b.type).length ? 'Studies 25% faster' : '', b.type === 'airbase' ? 'Two more aircraft' : '', d.popCap ? '40% more room' : ''].filter(Boolean);
   return <Btn class="small gold big" disabled={!!why} onClick={() => { if (g.upgrade(b)) audio.play('place'); s.bump(); }} tip={() => <Tip t={`Improve to level ${b.lv + 1}`} line="Sturdier, and better at its work."><ul>{what.map((x) => <li key={x}>{x}</li>)}</ul><Cost c={c} have={n.res} />{why && <p class="bad">{why}</p>}</Tip>}><Icon n="hammer-nails" s={20} /> Improve</Btn>;
@@ -125,7 +125,7 @@ function BuildingDeck({ s, b }: { s: Session; b: Building }) { void s.tick.value
       {b.type === 'silo' && <Btn class="order" disabled={b.workers < 1} onClick={() => s.setMode({ k: 'nuke', b: b.id })} tip={() => <Tip t="Launch the atomic missile" line="Everyone will hate you for it." />}><Icon n="nuclear-bomb" s={34} /></Btn>}
       {b.type === 'palace' && b.prog >= 1 && <Btn class="small gold big" onClick={() => (s.panel.value = 'court')}><Icon n="throne-king" s={20} /> Open the Court</Btn>}{b.type === 'market' && b.prog >= 1 && <Btn class="small gold" onClick={() => (s.panel.value = 'economy')}>Open the exchange</Btn>}{(b.type === 'un' || b.type === 'stock') && b.prog >= 1 && <Btn class="small gold" onClick={() => (s.panel.value = 'victory')}>See progress</Btn>}
       {b.type === 'space' && b.prog >= 1 && <SpaceB s={s} />}</div>
-    <div class="ups"><UpB s={s} b={b} />{b.pj && <div class="spacep"><b>{PROJ[b.pj].name}</b><Bar k={b.pp} c="var(--mint)" /></div>}</div>
+    <div class="ups"><UpB s={s} b={b} />{b.pj && <div class="spacep stu"><Art sheet="studies" i={PROJECTS.indexOf(PROJ[b.pj])} s={40} /><b>{PROJ[b.pj].name}</b><Bar k={b.pp} c="var(--mint)" /></div>}</div>
     {b.q.length > 0 && <div class="queue">{b.q.map((q, i) => { const t = Math.max(1, g.tierOf(g.me, q.line)); return <Btn key={i} class="qi" onClick={() => { g.cancelTrain(b, i); s.bump(); }} tip={() => <Tip t={g.unitName(g.me, q.line, t)} line={q.p >= 1 ? 'Waiting for room. Build homes.' : 'Click to cancel and get the cost back.'} />}><img src={unitPic(n.civ, q.line, t, g.uniqueFor(g.me, q.line, t))} alt="" />{i === 0 && <Bar k={q.p} h={4} c={q.p >= 1 ? '#ff8a6a' : undefined} />}</Btn>; })}</div>}
     {b.type !== 'city' && <OrderB i={14} name="Tear down" line="You get a third of the cost back." k="Del" onClick={() => { g.demolish(b.id); s.selB = 0; s.bump(); }} />}</section>;
 }
@@ -142,8 +142,8 @@ function Deck({ s }: P) { void s.tick.value; const us = s.units(); if (us.length
 function Banner({ s }: P) { void s.tick.value;
   const b = s.banner.value; if (!b) return null; const g = s.g;
   if (b.kind === 'age') { const a = AGES[b.a - 1], nw = BUILDINGS.filter((d) => d.age === b.a && !d.tech && d.id !== 'city'), rs = RES_DEFS.filter((r) => r.age === b.a); return <div class="banner agebanner" key={b.t} onClick={() => (s.banner.value = null)}><Art sheet="ages" i={b.a - 1} s={210} /><div><em>{a.title}</em><h2>{a.name}</h2><p>{a.line}</p><div class="news">{rs.map((r) => <span key={r.id}><Res r={RES_DEFS.indexOf(r)} s={24} />{r.name}</span>)}{nw.slice(0, 4).map((d) => <span key={d.id}><Icon n={d.icon} s={20} />{d.name}</span>)}</div></div></div>; }
-  if (b.kind === 'war') { const o = b.a === g.me ? b.b! : b.a; return <div class="banner war" key={b.t} onClick={() => (s.banner.value = null)}><Emblem civ={g.nations[b.a].civ} s={64} /><div><h2>War</h2><p>{b.a === g.me ? `You declared war on ${mid(g.civ(o).name)}` : `${g.civ(o).leader} of ${mid(g.civ(o).name)} declared war on you`}</p></div><Emblem civ={g.nations[b.b!].civ} s={64} /></div>; }
-  const u = g.un?.last; if (!u) return null; return <div class="banner vote" key={b.t} onClick={() => (s.panel.value = 'victory')}><Icon n="peace-dove" s={48} /><div><h2>The planet voted</h2><p>{u.cand.map((c, i) => `${s.name(c)} ${u.votes[i]}`).join(' · ')}</p></div></div>;
+  if (b.kind === 'war') { const o = b.a === g.me ? b.b! : b.a; return <div class="banner war" key={b.t} onClick={() => (s.banner.value = null)}><Leader civ={g.nations[b.a].civ} s={104} /><div><h2>War</h2><p>{b.a === g.me ? `You declared war on ${mid(g.civ(o).name)}` : `${g.civ(o).leader} of ${mid(g.civ(o).name)} declared war on you`}</p></div><Leader civ={g.nations[b.b!].civ} s={104} /></div>; }
+  const u = g.un?.last; if (!u) return null; return <div class="banner vote" key={b.t} onClick={() => (s.panel.value = 'victory')}><Art sheet="power" i={POWER.council} s={84} /><div><h2>The planet voted</h2><p>{u.cand.map((c, i) => `${s.name(c)} ${u.votes[i]}`).join(' · ')}</p></div></div>;
 }
 export function Hud({ s }: P) { void s.tick.value;
   void s.tick.value; const n = s.n; if (s.over.value) return null;

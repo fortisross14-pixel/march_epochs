@@ -9,6 +9,7 @@ const P2 = new Map<string, Path2D>();
 export function iconPath(n: string): Path2D { let p = P2.get(n); if (!p) { p = new Path2D(); const s = ICONS[n] ?? ICONS['person'] ?? ''; for (const m of s.matchAll(/ d="([^"]+)"/g)) p.addPath(new Path2D(m[1])); P2.set(n, p); } return p; }
 interface Float { c: number; text: string; col: string; t: number; }
 const F = '"Alegreya Sans", sans-serif';
+const SHEET = new Image(); SHEET.src = './art/emblems.webp';
 export class Overlay {
   x: CanvasRenderingContext2D; floats: Float[] = []; pulses: { c: number; t: number }[] = []; private msg = ''; private msgT = 0; private rects: { id: number; x: number; y: number; w: number; h: number }[] = []; private t = 0;
   constructor(private s: Session, private cv: HTMLCanvasElement) { this.x = cv.getContext('2d')!; }
@@ -16,6 +17,11 @@ export class Overlay {
   pulse(c: number) { this.pulses.push({ c, t: 0 }); }
   note(text: string) { this.msg = text; this.msgT = 1.9; }
   hit(x: number, y: number) { for (let i = this.rects.length - 1; i >= 0; i--) { const r = this.rects[i]; if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return r.id; } return 0; }
+  /** The painted emblem once its sheet has loaded, the plain symbol before that. */
+  private emblem(civ: number, n: string, x: number, y: number, s: number) {
+    const im = SHEET; if (!im.complete || !im.naturalWidth) return this.icon(n, x, y, s * 0.74, '#fff8e6'); const c = this.x, w = im.naturalWidth / 5;
+    c.save(); c.beginPath(); c.arc(x, y, s / 2, 0, 7); c.clip(); c.imageSmoothingQuality = 'high'; c.drawImage(im, (civ % 5) * w + w * 0.06, Math.floor(civ / 5) * w + w * 0.06, w * 0.88, w * 0.88, x - s / 2, y - s / 2, s, s); c.restore();
+  }
   private icon(n: string, x: number, y: number, s: number, col: string) { const c = this.x; c.save(); c.translate(x - s / 2, y - s / 2); c.scale(s / 512, s / 512); c.fillStyle = col; c.fill(iconPath(n)); c.restore(); }
   private bar(x: number, y: number, w: number, k: number, col: string, h = 4) { const c = this.x; c.fillStyle = 'rgba(20,18,20,.78)'; c.beginPath(); c.roundRect(x - 1, y - 1, w + 2, h + 2, 3); c.fill(); c.fillStyle = col; c.beginPath(); c.roundRect(x, y, Math.max(2, w * Math.min(1, Math.max(0, k))), h, 2); c.fill(); }
   draw(dt: number) {
@@ -41,7 +47,7 @@ export class Overlay {
       if (!v.all && !g.explored[me][x.c]) continue; const p = v.project(v.cellPos(x.c, far ? 0.9 : g.nations[x.n].age >= 7 ? 2.1 : 1.75)); if (!p || p.x < -90 || p.x > W + 90 || p.y < -30 || p.y > H + 30) continue; const civ = g.civ(x.n), b = g.blds.get(x.b), k = far ? 0.88 : 1;
       c.font = `700 ${Math.round(15 * k)}px ${F}`; const tw = c.measureText(x.name).width, w = tw + 62 * k, h = 24 * k, X = p.x - w / 2, Y = p.y - h / 2; const on = s.selB === x.b || s.look === x.b; this.rects.push({ id: x.id, x: X, y: Y, w, h });
       c.globalAlpha = v.all || g.seen[x.c] || x.n === me ? 1 : 0.72; c.fillStyle = 'rgba(16,14,16,.4)'; c.beginPath(); c.roundRect(X, Y + 3, w, h, h / 2); c.fill(); c.fillStyle = on ? '#4a3d2c' : 'rgba(35,38,40,.94)'; c.beginPath(); c.roundRect(X, Y, w, h, h / 2); c.fill(); c.strokeStyle = on ? '#ffdf94' : civ.color; c.lineWidth = 1.6; c.stroke();
-      c.fillStyle = civ.color; c.beginPath(); c.arc(X + h / 2, p.y, h / 2 - 1, 0, 7); c.fill(); this.icon(civ.emblem, X + h / 2, p.y, h * 0.68, '#fff8e6'); c.fillStyle = '#fbf0d8'; c.textAlign = 'left'; c.fillText(x.name, X + h + 5, p.y + 0.5); if (x.cap) this.icon('crown', X + h / 2, Y - 5, 12, '#ffd36b');
+      c.fillStyle = civ.color; c.beginPath(); c.arc(X + h / 2, p.y, h / 2 - 1, 0, 7); c.fill(); this.emblem(g.nations[x.n].civ, civ.emblem, X + h / 2, p.y, h - 3); c.fillStyle = '#fbf0d8'; c.textAlign = 'left'; c.fillText(x.name, X + h + 5, p.y + 0.5); if (x.cap) this.icon('crown', X + h / 2, Y - 5, 12, '#ffd36b');
       c.fillStyle = '#ffd36b'; c.textAlign = 'right'; c.fillText(String(x.pop), X + w - 10 * k, p.y + 0.5); if (b && b.hp < b.mhp * 0.99) this.bar(p.x - 34, Y + h + 4, 68, b.hp / b.mhp, x.n === me ? '#9fe07a' : '#ff7a5c', 5);
       if (x.n === me && b?.q[0] && !far) this.ring(X + w + 15, p.y, 10, b.q[0].p, '#8fe3c4', LINES[b.q[0].line].icon); if (x.unrest > 0 && x.n === me) this.icon('uprising', X + w + (b?.q[0] ? 38 : 14), p.y, 16, '#ffb08a'); c.globalAlpha = 1;
     }

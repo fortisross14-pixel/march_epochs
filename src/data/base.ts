@@ -51,7 +51,7 @@ const LABEL: Record<ModKey, string> = {
   speed_all: 'unit speed', speed_cav: 'cavalry speed', speed_ship: 'ship speed', pop_growth: 'population growth', pop_cap: 'population limit',
   city_limit: 'city limit', border: 'border range', city_hp: 'city and fort strength', city_atk: 'city and tower fire', trade: 'trade income', routes: 'trade routes',
   exchange: 'market rates', relations: 'opinion of you', sight: 'sight', attrition: 'wear on invaders', resist: 'less wear abroad', heal: 'healing', morale: 'morale',
-  winter: 'less winter hardship', space_cost: 'space program cost', votes: 'council votes', upkeep: 'food for the army', nuke_shield: 'of a missile’s harm stopped at home', air_range: 'aircraft reach', upgrade_cost: 'upgrade cost',
+  winter: 'winter food', space_cost: 'space program cost', votes: 'council votes', upkeep: 'food for the army', nuke_shield: 'of a missile’s harm stopped at home', air_range: 'aircraft reach', upgrade_cost: 'upgrade cost',
 };
 export function effText(e: Eff): string[] {
   return (Object.keys(e) as ModKey[]).map((k) => {
