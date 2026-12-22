@@ -4,10 +4,18 @@ import { buildGeo, disc, dist, type Geo } from './geo';
 import { Rng } from './rng';
 
 export type SizeId = 'small' | 'medium' | 'large';
+export type MapId = 'pangaea' | 'continents' | 'islands' | 'ring' | 'lakes';
+export const MAPS: Record<MapId, { name: string; line: string; land: number }> = {
+  pangaea: { name: 'Pangaea', line: 'One great land. Everyone is a neighbour, and early conquest is possible.', land: 0.42 },
+  continents: { name: 'Continents', line: 'Two, three or four lands, depending on the planet. Oceans keep rivals apart.', land: 0 },
+  islands: { name: 'Archipelago', line: 'An island each. Ships decide everything.', land: 0.35 },
+  ring: { name: 'Inland Sea', line: 'A ring of land around one shared sea.', land: 0.45 },
+  lakes: { name: 'Lakes', line: 'Land nearly everywhere, broken by lakes and passes.', land: 0.7 },
+};
 export const SIZES: Record<SizeId, { name: string; f: number; nations: number; conts: number; land: number; line: string }> = {
-  small: { name: 'Small', f: 42, nations: 5, conts: 2, land: 0.43, line: '5 colonies. Elbows out, war is likely.' },
-  medium: { name: 'Medium', f: 54, nations: 8, conts: 3, land: 0.41, line: '8 colonies on three continents.' },
-  large: { name: 'Large', f: 68, nations: 12, conts: 5, land: 0.39, line: '12 colonies, wide oceans, long voyages.' },
+  small: { name: 'Small', f: 42, nations: 5, conts: 2, land: 0.43, line: '5 nations, close together.' },
+  medium: { name: 'Medium', f: 54, nations: 8, conts: 3, land: 0.41, line: '8 nations, room to breathe.' },
+  large: { name: 'Large', f: 68, nations: 12, conts: 4, land: 0.39, line: '12 nations and long voyages.' },
 };
 export const OCEAN = 0, SHALLOW = 1, GRASS = 2, WOODS = 3, JUNGLE = 4, SAVANNA = 5, STEPPE = 6, DESERT = 7, TAIGA = 8, TUNDRA = 9, ICE = 10;
 export const BIOME_NAME = ['Ocean', 'Coastal waters', 'Grassland', 'Woodland', 'Jungle', 'Savanna', 'Steppe', 'Desert', 'Taiga', 'Tundra', 'Ice'];
@@ -16,7 +24,7 @@ const LETTER = 'oogfjvsdtni';
 export const F_NONE = 0, F_TREES = 1, F_ROCK = 2, F_ORE = 3, F_OIL = 4, F_GAME = 5, F_RUIN = 6;
 
 export interface World {
-  seed: number; size: SizeId; geo: Geo; n: number; R: number;
+  seed: number; size: SizeId; map: MapId; geo: Geo; n: number; R: number;
   elev: Float32Array;     // height above the sea in units; negative under water
   biome: Uint8Array; rough: Uint8Array; // 0 flat, 1 hills, 2 mountains (impassable)
   moist: Float32Array; feat: Uint8Array; rare: Int8Array;
@@ -24,6 +32,7 @@ export interface World {
   sea: Int32Array;        // body of water id, -1 on land
   coast: Uint8Array;      // land cell next to water
   landSize: number[];
+  net: Int32Array;        // places joined by land and coastal waters share a number
   starts: number[];
   lairs: number[];
   landCells: number;
@@ -31,12 +40,14 @@ export interface World {
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 const smooth = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
-export function makeWorld(seed: number, size: SizeId, nations: number): World {
-  for (let k = 0; k < 12; k++) { const w = tryWorld(seed + k * 7919, size, nations); if (w) { w.seed = seed; return w; } }
+/** map undefined: a planet from before maps could be chosen. */
+export function makeWorld(seed: number, size: SizeId, nations: number, map?: MapId): World {
+  for (let k = 0; k < 24; k++) { const w = tryWorld(seed + k * 7919, size, nations, map ?? 'continents', !map); if (w) { w.seed = seed; return w; } }
   throw new Error('No fair planet found for this seed');
 }
-function tryWorld(seed: number, size: SizeId, nations: number): World | null {
-  const S = SIZES[size], rng = new Rng(seed), geo = buildGeo(S.f), { n, R, p, nb } = geo;
+function tryWorld(seed: number, size: SizeId, nations: number, map: MapId, old: boolean): World | null {
+  const S = { ...SIZES[size] }; if (old && size === 'large') S.conts = 5; if (map === 'pangaea' || map === 'ring') S.conts = 1; if (map === 'islands') S.conts = Math.round(nations * 1.5) + 2; if (map === 'lakes') S.conts = 3; if (MAPS[map].land) S.land = MAPS[map].land;
+  const rng = new Rng(seed), geo = buildGeo(S.f), { n, R, p, nb } = geo;
   const r = () => rng.next();
   const n1 = createNoise3D(r), n2 = createNoise3D(r), n3 = createNoise3D(r), n4 = createNoise3D(r);
   const fbm = (f: typeof n1, x: number, y: number, z: number, o: number) => { let a = 1, s = 0, m = 0, q = 1; for (let i = 0; i < o; i++) { s += f(x * q, y * q, z * q) * a; m += a; a *= 0.5; q *= 2; } return s / m; };
@@ -46,7 +57,7 @@ function tryWorld(seed: number, size: SizeId, nations: number): World | null {
   for (let i = 0; i < S.conts; i++) {
     let best: number[] = [], bd = -1;
     for (let t = 0; t < 40; t++) {
-      const y = rng.range(-0.62, 0.62), a = rng.range(0, Math.PI * 2), q = Math.sqrt(1 - y * y), c = [Math.cos(a) * q, y, Math.sin(a) * q];
+      const y = map === 'ring' ? rng.range(-0.25, 0.25) : map === 'islands' ? rng.range(-0.78, 0.78) : rng.range(-0.62, 0.62), a = rng.range(0, Math.PI * 2), q = Math.sqrt(1 - y * y), c = [Math.cos(a) * q, y, Math.sin(a) * q];
       let d = 9; for (const o of C) d = Math.min(d, Math.acos(clamp(o[0] * c[0] + o[1] * c[1] + o[2] * c[2], -1, 1)));
       if (d > bd) { bd = d; best = c; }
     }
@@ -60,9 +71,10 @@ function tryWorld(seed: number, size: SizeId, nations: number): World | null {
     const l = Math.hypot(wx, wy, wz);
     let d1 = 9, d2 = 9;
     for (const c of C) { const d = Math.acos(clamp((c[0] * wx + c[1] * wy + c[2] * wz) / l, -1, 1)); if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
-    let h = 1 - Math.pow(d1 / reach, 1.7);
-    h = Math.max(h, -0.9) + fbm(n1, x * 2.1, y * 2.1, z * 2.1, 5) * 0.62;
-    h -= (1 - smooth(0.04, 0.34, d2 - d1)) * 0.85;   // channels between continents
+    let h = map === 'ring' ? 1.1 - Math.pow(Math.abs(d1 - 1.2) / 0.5, 1.6) : map === 'lakes' ? 0.3 : 1 - Math.pow(d1 / reach, 1.7);
+    h = Math.max(h, -0.9) + fbm(n1, x * 2.1 * (map === 'lakes' ? 1.5 : 1), y * 2.1 * (map === 'lakes' ? 1.5 : 1), z * 2.1 * (map === 'lakes' ? 1.5 : 1), 5) * (map === 'ring' ? 0.42 : map === 'islands' ? 0.45 : 0.62);
+    if (map === 'continents') h -= (1 - smooth(0.04, 0.34, d2 - d1)) * 0.85;   // channels between continents
+    if (map === 'islands') h -= (1 - smooth(0.02, 0.16, d2 - d1)) * 0.7;
     h -= smooth(0.86, 1, Math.abs(y)) * 0.6;
     raw[i] = h;
   }
@@ -132,10 +144,10 @@ function tryWorld(seed: number, size: SizeId, nations: number): World | null {
 
   // Starting places. Share colonies between continents by size, then spread them out.
   const big = L.sizes.map((s, id) => ({ s, id })).filter((c) => c.s > landCells / (nations * 3)).sort((a, b) => b.s - a.s);
-  if (big.length < 2) return null;
+  const apart = map === 'continents' || map === 'islands'; if (big.length < (apart ? 2 : 1)) return null;
   const quota = big.map(() => 0);
   for (let k = 0; k < nations; k++) { let b = 0; big.forEach((c, i) => { if (c.s / (quota[i] + 1) > big[b].s / (quota[b] + 1)) b = i; }); quota[b]++; }
-  if (quota.filter((v) => v > 0).length < 2) return null;
+  if (apart && quota.filter((v) => v > 0).length < 2) return null;
   const starts: number[] = [];
   for (let bi = 0; bi < big.length; bi++) {
     if (!quota[bi]) continue;
@@ -216,5 +228,7 @@ function tryWorld(seed: number, size: SizeId, nations: number): World | null {
     else if (ruins <= 0 && lairs.length >= nations * 2) break;
   }
   rng.shuffle(starts);
-  return { seed, size, geo, n, R, elev, biome, rough, moist, feat, rare, land: L.id.map((v, i) => (isLand[i] ? v : -1)), sea: sea.map((v, i) => (isLand[i] ? -1 : v)), coast, landSize: L.sizes, starts, lairs, landCells };
+  const net = new Int32Array(n).fill(-1); let nets = 0;
+  for (let i = 0; i < n; i++) if (net[i] < 0 && (isLand[i] ? rough[i] < 2 : biome[i] === SHALLOW)) { const Q2 = [i]; net[i] = nets; for (let a = 0; a < Q2.length; a++) for (let e = 0; e < 6; e++) { const m = nb[Q2[a] * 6 + e]; if (m >= 0 && net[m] < 0 && (isLand[m] ? rough[m] < 2 : biome[m] === SHALLOW)) { net[m] = nets; Q2.push(m); } } nets++; }
+  return { seed, size, map, net, geo, n, R, elev, biome, rough, moist, feat, rare, land: L.id.map((v, i) => (isLand[i] ? v : -1)), sea: sea.map((v, i) => (isLand[i] ? -1 : v)), coast, landSize: L.sizes, starts, lairs, landCells };
 }

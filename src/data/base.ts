@@ -1,7 +1,9 @@
 // Ages, resources, rare goods and the vocabulary of modifiers used by techs, civs and wonders.
-export const RES = ['food', 'wood', 'stone', 'know', 'iron', 'oil'] as const;
+export const RES = ['food', 'wood', 'stone', 'know', 'iron', 'oil', 'admin'] as const;
 export type ResId = (typeof RES)[number];
-export const FOOD = 0, WOOD = 1, STONE = 2, KNOW = 3, IRON = 4, OIL = 5;
+export const FOOD = 0, WOOD = 1, STONE = 2, KNOW = 3, IRON = 4, OIL = 5, ADMIN = 6;
+export const NRES = 7;
+export const zeros = (): number[] => [0, 0, 0, 0, 0, 0, 0];
 export interface ResDef { id: ResId; name: string; icon: string; color: string; age: number; value: number; verb: string; }
 export const RES_DEFS: ResDef[] = [
   { id: 'food', name: 'Food', icon: 'wheat', color: '#f2b84b', age: 1, value: 1, verb: 'Farmers and hunters' },
@@ -10,6 +12,7 @@ export const RES_DEFS: ResDef[] = [
   { id: 'know', name: 'Knowledge', icon: 'open-book', color: '#7cc7e8', age: 2, value: 1.6, verb: 'Scholars' },
   { id: 'iron', name: 'Iron', icon: 'metal-bar', color: '#e08a6a', age: 3, value: 1.5, verb: 'Miners' },
   { id: 'oil', name: 'Oil', icon: 'oil-drum', color: '#b69be0', age: 6, value: 2, verb: 'Oil crews' },
+  { id: 'admin', name: 'Administration', icon: 'quill-ink', color: '#e9d8a6', age: 1, value: 1.4, verb: 'Officials' },
 ];
 /** A cost or a stock: numbers in RES order. */
 export type Bag = number[];
@@ -28,18 +31,18 @@ export const AGES: AgeDef[] = [
 ];
 
 export type ModKey =
-  | 'rate_food' | 'rate_wood' | 'rate_stone' | 'rate_know' | 'rate_iron' | 'rate_oil' | 'rate_all'
+  | 'rate_food' | 'rate_wood' | 'rate_stone' | 'rate_know' | 'rate_iron' | 'rate_oil' | 'rate_admin' | 'rate_all'
   | 'build_speed' | 'build_cost' | 'train_speed' | 'unit_cost' | 'research_cost' | 'research_speed' | 'age_cost'
   | 'hp_all' | 'atk_all' | 'hp_inf' | 'atk_inf' | 'hp_ranged' | 'atk_ranged' | 'hp_cav' | 'atk_cav' | 'hp_siege' | 'atk_siege'
   | 'hp_ship' | 'atk_ship' | 'hp_air' | 'atk_air'
   | 'speed_all' | 'speed_cav' | 'speed_ship' | 'pop_growth' | 'pop_cap' | 'city_limit' | 'border' | 'city_hp' | 'city_atk'
-  | 'trade' | 'routes' | 'exchange' | 'relations' | 'sight' | 'attrition' | 'resist' | 'heal' | 'morale' | 'winter' | 'space_cost' | 'votes';
+  | 'trade' | 'routes' | 'exchange' | 'relations' | 'sight' | 'attrition' | 'resist' | 'heal' | 'morale' | 'winter' | 'space_cost' | 'votes' | 'upkeep' | 'nuke_shield' | 'air_range' | 'upgrade_cost';
 export type Eff = Partial<Record<ModKey, number>>;
 
 /** Keys whose value is an absolute number, not a percentage. */
 const ABS: ModKey[] = ['pop_cap', 'city_limit', 'border', 'routes', 'relations', 'sight'];
 const LABEL: Record<ModKey, string> = {
-  rate_food: 'food', rate_wood: 'wood', rate_stone: 'stone', rate_know: 'knowledge', rate_iron: 'iron', rate_oil: 'oil', rate_all: 'all gathering',
+  rate_food: 'food', rate_wood: 'wood', rate_stone: 'stone', rate_know: 'knowledge', rate_iron: 'iron', rate_oil: 'oil', rate_admin: 'administration', rate_all: 'all gathering',
   build_speed: 'building speed', build_cost: 'building cost', train_speed: 'training speed', unit_cost: 'unit cost',
   research_cost: 'research cost', research_speed: 'research speed', age_cost: 'cost of new ages',
   hp_all: 'unit health', atk_all: 'unit attack', hp_inf: 'infantry health', atk_inf: 'infantry attack', hp_ranged: 'ranged health', atk_ranged: 'ranged attack',
@@ -48,7 +51,7 @@ const LABEL: Record<ModKey, string> = {
   speed_all: 'unit speed', speed_cav: 'cavalry speed', speed_ship: 'ship speed', pop_growth: 'population growth', pop_cap: 'population limit',
   city_limit: 'city limit', border: 'border range', city_hp: 'city and fort strength', city_atk: 'city and tower fire', trade: 'trade income', routes: 'trade routes',
   exchange: 'market rates', relations: 'opinion of you', sight: 'sight', attrition: 'wear on invaders', resist: 'less wear abroad', heal: 'healing', morale: 'morale',
-  winter: 'less winter hardship', space_cost: 'space program cost', votes: 'UN votes',
+  winter: 'less winter hardship', space_cost: 'space program cost', votes: 'council votes', upkeep: 'food for the army', nuke_shield: 'of a missile’s harm stopped at home', air_range: 'aircraft reach', upgrade_cost: 'upgrade cost',
 };
 export function effText(e: Eff): string[] {
   return (Object.keys(e) as ModKey[]).map((k) => {

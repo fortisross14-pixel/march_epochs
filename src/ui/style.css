@@ -67,3 +67,23 @@ kbd { font: 800 .74em/1 var(--sans); background: #fbf0d8; color: #37302a; paddin
 @media (max-width: 1180px) { .deck { left: 206px; right: 14px; transform: none; bottom: 14px; max-width: none; } .nav { bottom: 206px; grid-template-columns: 1fr; } .vict .body, .ngrid { grid-template-columns: 1fr 1fr; } .res { min-width: 0; } .clock .when { display: none; } .navb em { display: none; } .hint { display: none; } }
 @media (max-height: 800px) { .agebanner > .art { width: 140px !important; height: 140px !important; } .ngrid .chead { height: 120px; } .uu img { width: 118px; height: 118px; } .tech { min-height: 50px; } .ta, .ta .art, .ta svg { width: 42px !important; height: 42px !important; } .agehead { height: 60px; } .civ { padding: 6px 2px; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+/* settlements, studies, court, map picker */
+.rs.admin { display: inline-grid; place-items: center; background: radial-gradient(circle at 45% 35%, #5a4a2c, #1f2a27 78%); color: #f0dca4; }
+.study .pic { display: grid; place-items: center; background: radial-gradient(circle at 45% 35%, #47615c, #22302d 80%); color: #e6f4ec; }
+.ups { display: grid; gap: 7px; justify-items: stretch; flex: none; } .ups:empty { display: none; } .ups .spacep { min-width: 130px; }
+.name small { font-size: 14px; opacity: .7; font-weight: 500; }
+.court { width: 1040px; } .court .body { display: grid; grid-template-columns: 1fr 1fr; gap: 34px; }
+.govs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .gov { display: flex; align-items: center; gap: 11px; padding: 9px 12px; border-radius: 12px; background: rgba(255,240,210,.06); text-align: left; min-height: 56px; }
+.gov span { display: grid; min-width: 0; } .gov b { font-size: 16.5px; } .gov em { font-style: normal; font-size: 13.5px; opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .gov .ic { color: var(--gold); flex: none; } .gov.on { background: rgba(239,192,74,.24); box-shadow: inset 0 0 0 2px var(--gold); } .gov.late { opacity: .45; }
+.decs { display: grid; gap: 6px; } .dec { display: grid; grid-template-columns: 34px 1fr auto; align-items: center; gap: 10px; padding: 7px 12px; border-radius: 11px; background: rgba(255,240,210,.06); text-align: left; } .dec .ic { color: var(--gold); } .dec b { font-size: 16.5px; } .dec.on { background: rgba(95,195,166,.25); }
+.council { display: grid; grid-template-columns: 50px 1fr; gap: 12px; align-items: center; } .council > .ic { color: #8fd0ee; } .council > div { display: grid; gap: 6px; }
+.pick { display: grid; gap: 6px; } .p3 { grid-template-columns: repeat(3, 1fr); } .p5 { grid-template-columns: repeat(3, 1fr); } .pk { display: grid; justify-items: center; align-content: end; gap: 4px; padding: 7px 4px 6px; border-radius: 11px; background: rgba(255,240,210,.06); } .pk b { font-size: 13.5px; } .pk.on { background: rgba(239,192,74,.24); box-shadow: inset 0 0 0 2px var(--gold); }
+.mline { font-size: 14.5px; line-height: 1.3; opacity: .85; min-height: 38px; } .opts h4 em { font-style: normal; font-weight: 400; font-size: 13.5px; opacity: .7; }
+
+.council + .btn .cost, .court .btn.big .cost { background: rgba(30,24,12,.82); padding: 3px 9px; border-radius: 9px; margin-left: 6px; }
+.tab-works.on { background: #3d6f86; }
+
+.deck.unit .cards.tr { flex: 0 1 auto; min-width: 0; overflow-x: auto; } .deck.unit .face, .deck.unit .ups, .deck.unit .queue { flex: none; }
+
+.deck.unit .info:has(~ .cards .study) { max-width: 205px; } .ups .btn.big { padding: 9px 13px 11px; font-size: 16px; }
+@media (max-height: 800px) { .rightcol .toasts > :nth-child(n+3), .rightcol:has(.offer) .toasts > :nth-child(n+2) { display: none; } }

@@ -26,7 +26,7 @@ void limbs(inout vec3 p, inout vec3 n){
   if (id == 1.0) { a = sw * 0.75 * A.y; rx = true; } else if (id == 2.0) { a = -sw * 0.75 * A.y; rx = true; }
   else if (id == 3.0) { a = -sw * 0.35 * A.y + (atk > 0.0 ? mix(-1.9, 0.75, smoothstep(0.0, 0.42, atk)) * (1.0 - smoothstep(0.55, 1.0, atk)) : 0.0); rx = true; }
   else if (id == 4.0) { a = sw * 0.35 * A.y; rx = true; } else if (id == 5.0) { a = A.x * 1.4; rx = true; }
-  else if (id == 6.0) { a = uTime * (id + 1.0) * 1.1 + A.w; rz = true; } else if (id == 11.0) { a = uTime * 1.7; ry = true; }
+  else if (id == 6.0) { a = uTime * (id + 1.0) * 1.1 + A.w; rz = true; } else if (id == 11.0) { a = uTime * 1.7; ry = true; } else if (id == 12.0) { a = uTime * 0.8 + A.w; rz = true; }
   else if (id == 8.0) { a = sin(uTime * 1.3 + A.w) * 0.25; rx = true; }
   else if (id == 9.0 || id == 10.0) { a = sin(uTime * 11.0 + A.w * 7.0) * 0.6 * (id == 9.0 ? 1.0 : -1.0); rz = true; }
   else if (id == 7.0) { float w = sin(q.x * 16.0 - uTime * 5.5 + A.w * 6.0) * q.x * 0.28; q.z += w; q.y -= q.x * 0.08; p = q + aPivot; }

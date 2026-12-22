@@ -2,7 +2,7 @@
 import { signal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
-import { RES_DEFS, type Bag } from '../data/base';
+import { ADMIN, RES_DEFS, type Bag } from '../data/base';
 import { CIVS } from '../data/civs';
 import { audio } from '../audio/audio';
 import { ICONS } from './icons.gen';
@@ -16,7 +16,7 @@ export function Art({ sheet, i, s, h, class: k, round }: { sheet: keyof typeof S
   const [c, r] = SHEET[sheet], per = c * r, j = i % per, url = sheet === 'tech' ? `./art/tech-${Math.floor(i / 16) + 1}.webp` : `./art/${FILE[sheet]}.webp`;
   return <span class={`art ${round ? 'round' : ''} ${k ?? ''}`} style={{ width: px(s), height: px(h ?? s), backgroundImage: `url(${url})`, backgroundSize: `${c * 100}% ${r * 100}%`, backgroundPosition: `${((j % c) / (c - 1)) * 100}% ${(Math.floor(j / c) / (r - 1)) * 100}%` }} />;
 }
-export const Res = ({ r, s = 20 }: { r: number; s?: number }) => <Art sheet="res" i={r} s={s} round class="rs" />;
+export const Res = ({ r, s = 20 }: { r: number; s?: number }) => r === ADMIN ? <span class="art round rs admin" style={{ width: px(s), height: px(s) }}><Icon n="quill-ink" s={s * 0.7} /></span> : <Art sheet="res" i={r} s={s} round class="rs" />;
 export const fmt = (v: number) => { const a = Math.abs(v); return a >= 10000 ? `${(v / 1000).toFixed(a >= 100000 ? 0 : 1)}k` : String(Math.floor(v)); };
 export const Cost = ({ c, have, s = 17 }: { c: Bag; have?: Bag; s?: number }) => <span class="cost">{c.map((v, i) => (v > 0 ? <span key={i} class={have && have[i] < v ? 'short' : ''} title={RES_DEFS[i].name}><Res r={i} s={s} />{fmt(v)}</span> : null))}</span>;
 export const Emblem = ({ civ, s = 34 }: { civ: number; s?: number }) => <span class="emblem" style={{ width: px(s), height: px(s), background: CIVS[civ].color }}><Icon n={CIVS[civ].emblem} s={s * 0.68} /></span>;

@@ -52,8 +52,8 @@ export function diploTick(g: Game) {
 }
 export function votesOf(g: Game, n: number): number { const N = g.nations[n]; return Math.round((N.pop * 0.6 + N.cities * 6 + 8) * (1 + g.mod(n, 'votes'))); }
 /** Who would vote for whom right now. Candidates: the UN's host and the most liked other nation. */
-export function ballot(g: Game): { cand: number[]; votes: number[]; by: number[]; need: number } {
-  const host = g.blds.get(g.un!.b)?.n ?? 0, alive = g.nations.slice(0, g.count).filter((x) => x.alive).map((x) => x.id);
+export function ballot(g: Game, caller = -1, share = 0.6): { cand: number[]; votes: number[]; by: number[]; need: number } {
+  const host = caller >= 0 ? caller : g.blds.get(g.un!.b)?.n ?? 0, alive = g.nations.slice(0, g.count).filter((x) => x.alive).map((x) => x.id);
   const sup = (c: number) => alive.reduce((s, o) => s + (o !== c && g.pair(o, c).met ? g.op[o][c] : 0), 0) + g.mod(c, 'votes') * 80;
   const rest = alive.filter((x) => x !== host).sort((a, b) => sup(b) - sup(a)), cand = [host, rest[0]].filter((x) => x !== undefined);
   const votes = cand.map(() => 0), by = g.nations.map(() => -1); let total = 0;
@@ -63,7 +63,7 @@ export function ballot(g: Game): { cand: number[]; votes: number[]; by: number[]
     const s = cand.map((c) => (g.pair(o, c).met ? g.op[o][c] + (g.pair(o, c).ally ? 30 : 0) - (g.pair(o, c).war ? 100 : 0) : -20));
     const b = cand.length > 1 && s[1] > s[0] ? 1 : 0; if (s[b] >= 34) { by[o] = cand[b]; votes[b] += v; }
   }
-  return { cand, votes, by, need: Math.ceil(total * 0.6) };
+  return { cand, votes, by, need: Math.ceil(total * share) };
 }
 function vote(g: Game) {
   const un = g.un!, r = ballot(g); un.round++; un.next = g.t + 240; un.last = { cand: r.cand, votes: r.votes, by: r.by };

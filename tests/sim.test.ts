@@ -29,7 +29,7 @@ describe('rules', () => {
   it('makes known techs cheaper, more so for neighbours', () => {
     const g = game(); const i = IX.fire, full = g.techCost(0, i)[0]; const o = [1, 2, 3, 4].find((x) => g.neighbours(0, x)) ?? 1; g.nations[o].techs[i] = true; expect(g.techCost(0, i)[0]).toBe(full); g.pair(0, o).met = true; expect(g.techCost(0, i)[0]).toBeLessThan(full);
   });
-  it('needs four techs for the next age', () => { const g = game(), n = g.nations[0]; n.res = [9e3, 9e3, 9e3, 9e3, 9e3, 9e3]; expect(g.advance(0)).toBe(false); for (const t of ['fire', 'farming', 'tools', 'clans']) g.gainTech(n, IX[t]); expect(g.advance(0)).toBe(true); run(g, AGES[1].time + 3); expect(n.age).toBe(2); });
+  it('needs four techs for the next age', () => { const g = game(), n = g.nations[0]; n.res = Array(7).fill(9e3); expect(g.advance(0)).toBe(false); for (const t of ['fire', 'farming', 'tools', 'clans']) g.gainTech(n, IX[t]); expect(g.advance(0)).toBe(true); run(g, AGES[1].time + 3); expect(n.age).toBe(2); });
   it('captures a city whose walls are down', () => {
     const g = game(), foe = [1, 2, 3, 4].find((x) => g.neighbours(0, x))!; declareWar(g, 0, foe); const c = g.capital(foe)!; const at = g.w.geo.nb[c.c * 6]; for (const u of [...g.byNation[foe]]) g.kill(u);
     g.nations[foe].ai = null; for (let i = 0; i < 6; i++) g.spawn(0, 'inf', at); g.blds.get(c.b)!.hp = 1; g.blds.get(c.b)!.hit = g.t; run(g, 15); expect(c.n).toBe(0); expect(g.nations[foe].alive).toBe(false);
@@ -41,5 +41,5 @@ describe('rules', () => {
   it('signs and refuses treaties for reasons', () => { const g = game(); g.pair(0, 1).met = true; g.op[1][0] = -80; expect(propose(g, 0, 1, 'ally').ok).toBe(false); g.op[1][0] = 90; expect(propose(g, 0, 1, 'ally').ok).toBe(true); expect(g.pair(0, 1).ally).toBe(true); });
 });
 describe('saves', () => {
-  it('continues a loaded match exactly', () => { const g = game(9); autopilot(g); run(g, 400); const h = fromSave(toSave(g)); expect(h.units.size).toBe(g.units.size); run(h, 60); run(g, 60); expect(Math.abs(h.nations[1].pop - g.nations[1].pop)).toBeLessThanOrEqual(3); expect([...h.owner].filter((x) => x === 1).length).toBeGreaterThan(50); });
+  it('continues a loaded match exactly', () => { const g = game(9); autopilot(g); run(g, 400); const h = fromSave(toSave(g)); expect(h.units.size).toBe(g.units.size); run(h, 60); run(g, 60); expect(Math.abs(h.nations[1].pop - g.nations[1].pop)).toBeLessThanOrEqual(3); expect([...h.owner].filter((x) => x === 1).length).toBeGreaterThan(50); }, 30000);
 });

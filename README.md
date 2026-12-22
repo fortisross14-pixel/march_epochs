@@ -1,7 +1,7 @@
 # March of Epochs
 
 A real-time strategy game on a small round planet: from the first campfire to a colony on the
-next world. Eight ages, twenty civilizations, four ways to win. Made for a laptop.
+next world. Eight ages, twenty civilizations, five map types, four ways to win. Made for a laptop.
 
 ```
 npm install

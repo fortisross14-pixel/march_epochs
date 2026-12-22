@@ -2,8 +2,9 @@
 import { signal } from '@preact/signals';
 import * as THREE from 'three';
 import { AGES, RARES, RES_DEFS } from '../data/base';
-import { BLD, SPACE_PARTS } from '../data/buildings';
-import { LINES, type Line } from '../data/units';
+import { BLD, LEVELS, SPACE_PARTS } from '../data/buildings';
+import { DECREE, GOV, PROJ } from '../data/policy';
+import { AIR_REACH, LINES, type Line } from '../data/units';
 import { TECHS } from '../data/techs';
 import { atSea, canHit } from '../sim/combat';
 import { TREATY_NAME } from '../sim/diplomacy';
@@ -17,12 +18,12 @@ import { Overlay } from './overlay';
 import { saveSlot, settings } from './store';
 
 export interface Toast { id: number; text: string; icon: string; tone: 'info' | 'good' | 'bad'; c: number; at: number; n?: number; }
-export type Panel = '' | 'tech' | 'nations' | 'economy' | 'victory' | 'menu';
-export type Mode = { k: 'none' } | { k: 'build'; type: string } | { k: 'amove' } | { k: 'found' } | { k: 'nuke'; b: number };
+export type Panel = '' | 'tech' | 'nations' | 'economy' | 'victory' | 'court' | 'menu';
+export type Mode = { k: 'none' } | { k: 'build'; type: string } | { k: 'amove' } | { k: 'found' } | { k: 'nuke'; b: number } | { k: 'missile'; b: number };
 const YOU = 'You';
 export class Session {
   tick = signal(0); toasts = signal<Toast[]>([]); panel = signal<Panel>(''); mode = signal<Mode>({ k: 'none' }); banner = signal<{ kind: 'age' | 'war' | 'vote'; a: number; b?: number; t: number } | null>(null);
-  tab = signal<'economy' | 'city' | 'military' | 'wonder'>('economy'); armed = signal(false); focusN = signal(-1); over = signal(false);
+  tab = signal<'economy' | 'works' | 'city' | 'military' | 'wonder'>('economy'); armed = signal(false); focusN = signal(-1); over = signal(false);
   v: View; ov: Overlay; sel = new Set<number>(); selB = 0; look = 0; // look: a rival unit being inspected
   speed = 1; paused = false; groups: number[][] = Array.from({ length: 10 }, () => []); alertC = -1; private acc = 0; private last = 0; private raf = 0; private uiT = 0; private ovT = 0; private tid = 1; private autoT = 0; private slow = 0; private off: (() => void)[] = [];
   mouse = { x: -1, y: -1, in: false }; box: { x0: number; y0: number; x1: number; y1: number } | null = null; private down: { x: number; y: number; b: number; t: number; shift: boolean } | null = null; private keys = new Set<string>(); private lastClick = { t: 0, line: '' }; hoverC = -1; hoverId = 0; private lastWarn = 0; private hurtAt = new Map<string, number>(); moved = 0; zoomed = 0; idleI = 0;
@@ -55,7 +56,7 @@ export class Session {
   private handle(evs: Ev[]) {
     const g = this.g, me = g.me, met = (n: number) => n === me || g.pair(me, n).met, nm = (n: number) => (met(n) ? g.civ(n).name : 'An unknown nation'), lo = (n: number) => nm(n).replace(/^The /, 'the ').replace(/^An /, 'an ');
     for (const e of evs) switch (e.k) {
-      case 'built': if (e.n === me) { const d = BLD[e.type]; if (e.type !== 'house' && g.t > 2) this.toast(`${d.name} finished`, d.icon, 'good', e.c); } else if (BLD[e.type].cat === 'wonder' && g.t > 2) this.toast(`${nm(e.n)} completed the ${BLD[e.type].name}`, BLD[e.type].icon, 'bad', met(e.n) ? e.c : -1, e.n); break;
+      case 'built': if (e.n === me) { const d = BLD[e.type]; if (e.type !== 'house' && g.t > 2) this.toast(`${g.bName(me, e.type)} finished`, d.icon, 'good', e.c); } else if (BLD[e.type].cat === 'wonder' && g.t > 2) this.toast(`${nm(e.n)} completed the ${BLD[e.type].name}`, BLD[e.type].icon, 'bad', met(e.n) ? e.c : -1, e.n); break;
       case 'tech': if (e.n === me) { this.toast(`${TECHS[e.tech].name} learned`, TECHS[e.tech].icon, 'good'); audio.play('tech'); } break;
       case 'age': if (e.n === me) { this.banner.value = { kind: 'age', a: e.age, t: performance.now() }; audio.play('age'); void this.save('auto'); } else if (met(e.n)) this.toast(`${nm(e.n)} entered the ${AGES[e.age - 1].name}`, 'hourglass', 'info', -1, e.n); break;
       case 'met': if (e.a === me || e.b === me) { const o = e.a === me ? e.b : e.a; this.toast(`You met ${lo(o)}`, g.civ(o).emblem, 'info', g.capital(o)?.c ?? -1, o); audio.play('meet'); } break;
@@ -69,17 +70,24 @@ export class Session {
       case 'ruin': if (e.n === me) this.ov.float(e.c, `+${Math.round(e.amt)} ${RES_DEFS[e.res].name}`, RES_DEFS[e.res].color); break;
       case 'out': this.toast(e.n === me ? 'Your nation has fallen' : `${nm(e.n)} fell`, 'tombstone', 'info', -1, e.n); break;
       case 'vote': this.banner.value = { kind: 'vote', a: 0, t: performance.now() }; audio.play('meet'); break;
+      case 'project': { const p = PROJ[e.id]; if (e.n === me) { this.toast(`${p.name} learned`, p.icon, 'good', e.c); audio.play('tech'); } else if (p.big && met(e.n)) this.toast(`${nm(e.n)} finished work on ${p.name.replace(/^The /, 'the ')}`, p.icon, p.id === 'bomb' ? 'bad' : 'info', -1, e.n); break; }
+      case 'level': if (e.n === me) this.toast(`${g.cities.get(e.city)?.name} is now a ${LEVELS[e.lvl - 1].name}`, 'village', 'good', g.cities.get(e.city)?.c ?? -1); break;
+      case 'upgraded': if (e.n === me) this.toast(`${g.bName(me, e.type)} improved to level ${e.lv}`, BLD[e.type].icon, 'good', e.c); break;
+      case 'gov': if (e.n === me) { this.toast(`${GOV[e.id].name} proclaimed`, GOV[e.id].icon, 'good'); audio.play('win', 0.6); } else if (met(e.n)) this.toast(`${nm(e.n)} became a ${GOV[e.id].name.toLowerCase()}`.replace(' a e', ' an e'), GOV[e.id].icon, 'info', -1, e.n); break;
+      case 'decree': if (e.n === me) { this.toast(`${DECREE[e.id].name} begins`, DECREE[e.id].icon, 'good'); audio.play('horn'); } break;
+      case 'council': { const who = e.n === me ? 'You' : nm(e.n); if (e.call) { this.toast(e.n === me ? 'Your council meets in a minute. Win friends now' : `${who} called a world council. It votes in a minute`, 'round-table', e.n === me ? 'good' : 'bad', -1, e.n); audio.play('offer'); } else if (!e.ok) this.toast(`The council chose nobody. ${who} had ${e.yes} of ${e.need} votes`, 'round-table', 'info', -1, e.n); break; }
+      case 'missile': if (g.seen[e.c] || e.n === me) this.toast(`${nm(e.n)} fired a guided missile`, 'missile-launcher', e.n === me ? 'info' : 'bad', e.c, e.n); break;
       case 'nuke': this.toast(`${nm(e.n)} launched an atomic missile`, 'missile-launcher', 'bad', e.c, e.n); break;
       case 'spacepart': this.toast(`${nm(e.n)} finished the ${SPACE_PARTS[e.part].name}`, SPACE_PARTS[e.part].icon, e.n === me ? 'good' : 'bad', -1, e.n); break;
       case 'launch': this.toast(e.n === me ? 'The colony ship is on its way' : `${nm(e.n)} launched a colony ship`, 'rocket', e.n === me ? 'good' : 'bad', g.bldsOf[e.n].find((b) => b.type === 'space')?.c ?? -1, e.n); break;
-      case 'ecolead': this.toast(e.on ? `${nm(e.n)} took the economic lead. Four minutes to victory` : `${nm(e.n)} lost the economic lead`, 'chart', e.on === (e.n === me) ? 'good' : 'bad', -1, e.n); break;
+      case 'ecolead': this.toast(e.on ? `${nm(e.n)} took the economic lead. ${Math.round(g.ecoTime(e.n) / 60)} minutes to victory` : `${nm(e.n)} lost the economic lead`, 'chart', e.on === (e.n === me) ? 'good' : 'bad', -1, e.n); break;
       case 'alert': if (e.n === me) this.alert(e.kind, e.c); break;
       case 'trained': if (e.n === me) audio.play('ready', 0.5); break;
       case 'win': this.over.value = true; this.v.all = true; this.v.planet.reveal(); audio.play(e.win.n === me && e.win.kind !== 'defeat' ? 'win' : 'lost'); this.panel.value = ''; break;
     }
   }
   private alert(kind: string, c: number) {
-    const now = this.g.t, T = { attack: ['Under attack', 'crossed-swords', 14], starve: ['Your people are starving', 'meat', 40], winter: ['Winter is coming. Farms will slow', 'snowflake-2', 60], pop: ['No room to grow. Build homes', 'house', 75], idle: ['Your scout has nothing left to find by land', 'spyglass', 30], jobs: ['People have no work. Build more workplaces', 'person', 90], rout: ['Your troops are fleeing', 'run', 18] }[kind] as [string, string, number]; if (!T) return;
+    const now = this.g.t, T = { attack: ['Under attack', 'crossed-swords', 14], starve: ['Your people are starving', 'meat', 40], winter: ['Winter is coming. Farms will slow', 'snowflake-2', 60], pop: ['No room to grow. Build homes', 'house', 75], idle: ['Your scout has nothing left to find by land', 'spyglass', 30], jobs: ['People have no work. Build more workplaces', 'person', 90], crash: ['An aircraft had nowhere to land', 'jet-fighter', 10], rout: ['Your troops are fleeing', 'run', 18] }[kind] as [string, string, number]; if (!T) return;
     if (now - (this.hurtAt.get(kind) ?? -999) < T[2]) return; this.hurtAt.set(kind, now); const bad = kind === 'attack' || kind === 'starve' || kind === 'rout'; this.toast(T[0], T[1], bad ? 'bad' : 'info', c); if (kind === 'attack' || kind === 'rout') { this.alertC = c; this.ov.pulse(c); audio.play('alert'); }
   }
 
@@ -120,7 +128,7 @@ export class Session {
     const pan = (p: Panel) => { this.panel.value = this.panel.value === p ? '' : p; audio.play('page'); };
     switch (k) {
       case 'KeyB': this.selB = 0; this.sel.clear(); this.look = 0; this.armed.value = true; this.panel.value = ''; this.bump(); break;
-      case 'KeyT': pan('tech'); break; case 'KeyN': pan('nations'); break; case 'KeyM': pan('economy'); break; case 'KeyV': pan('victory'); break;
+      case 'KeyT': pan('tech'); break; case 'KeyN': pan('nations'); break; case 'KeyM': pan('economy'); break; case 'KeyV': pan('victory'); break; case 'KeyK': pan('court'); break;
       case 'KeyH': { const c = this.g.capital(this.g.me); if (c) this.go(c.c, 15); break; } case 'Space': if (this.alertC >= 0) this.go(this.alertC, 14); else { const c = this.g.capital(this.g.me); if (c) this.go(c.c, 15); } break;
       case 'KeyP': this.togglePause(); break; case 'Equal': case 'NumpadAdd': this.setSpeed(1); break; case 'Minus': case 'NumpadSubtract': this.setSpeed(-1); break;
       case 'KeyF': if (this.army().length) this.setMode({ k: 'amove' }); break; case 'KeyX': this.cmd('stop'); break; case 'KeyC': this.cmd('stance'); break; case 'KeyG': this.cmd('form'); break;
@@ -142,7 +150,7 @@ export class Session {
   army() { return this.units().filter((u) => !LINES[u.line].civilian); }
   idle() { return this.g.byNation[this.g.me].filter((u) => u.o.k === 'idle' && !u.tgt && (LINES[u.line].civilian || u.line === 'scout') && u.line !== 'supply'); }
   nextIdle() { const l = this.idle(); if (!l.length) { this.warn('No scouts or settlers are waiting'); return; } const u = l[this.idleI++ % l.length]; this.select([u.id]); this.go(u.c); }
-  allArmy() { this.select(this.g.byNation[this.g.me].filter((u) => !LINES[u.line].civilian && u.line !== 'scout').map((u) => u.id)); }
+  allArmy() { this.select(this.g.byNation[this.g.me].filter((u) => !LINES[u.line].civilian && u.line !== 'scout' && LINES[u.line].domain === 'land').map((u) => u.id)); }
   cmd(k: string) {
     const g = this.g, us = this.units(), ids = us.map((u) => u.id); if (!us.length) return; audio.play('click');
     if (k === 'stop') g.stop(ids); else if (k === 'stance') { const s = ((us[0].stance + 1) % 3) as 0 | 1 | 2; us.forEach((u) => (u.stance = s)); } else if (k === 'form') { const s = ((us[0].form + 1) % 3) as 0 | 1 | 2; us.forEach((u) => (u.form = s)); }
@@ -165,12 +173,13 @@ export class Session {
     const m = this.mouse, g = this.g, M = this.mode.value; const now = performance.now(); if (now - this.hovT < 30) return; this.hovT = now;
     const c = m.in ? this.cellAt(m.x, m.y) : -1; if (c >= 0) this.hoverC = c; this.hoverId = 0;
     if (M.k === 'build') { if (c >= 0) { const best = this.snap(M.type, c); this.v.ghost = { type: M.type, c: best, ok: !g.whyNotBuild(g.me, M.type, best) && g.can(g.me, g.buildCost(g.me, M.type)) }; const d = BLD[M.type]; this.v.range = d.range ? { c: best, r: d.range, col: '#ffd98a' } : null; const f = this.focusCell(); if (f !== this.marksFor) { this.marksFor = f; this.v.marks = []; for (const x of disc(g.w.geo, f, Math.min(15, 6 + this.v.rig.dist * 0.4))) if (g.owner[x] === g.me && !g.whyNotBuild(g.me, M.type, x)) { const r = d.need === 'flat' || d.need === 'coast' ? 1 : g.richness(g.me, d, x); this.v.marks.push({ c: x, col: r > 0.85 ? '#a5e86a' : r > 0.55 ? '#ffe08a' : '#ffa15a', r: 0.4 }); } } } }
-    else if (M.k === 'found') { if (c >= 0) this.v.ghost = { type: 'city', c, ok: !g.whyNotCity(g.me, c) }; } else if (M.k === 'nuke') { if (c >= 0) this.v.range = { c, r: 6, col: '#ff6a4a' }; }
-    else if (m.in && !this.box) { const u = this.unitAt(m.x, m.y); if (u) this.hoverId = u.id; const foe = u ? g.hostile(g.me, u.n) : (() => { const b = this.bldAt(c); return b ? g.hostile(g.me, b.n) && this.known(b) : false; })(); this.canvas.style.cursor = foe && this.sel.size ? 'crosshair' : u ? 'pointer' : M.k === 'amove' ? 'crosshair' : ''; }
+    else if (M.k === 'found') { if (c >= 0) this.v.ghost = { type: 'city', c, ok: !g.whyNotCity(g.me, c) }; } else if (M.k === 'nuke' || M.k === 'missile') { if (c >= 0) this.v.range = { c, r: M.k === 'nuke' ? 6 : 2, col: '#ff6a4a' }; }
+    else { const w = this.units().find((u) => AIR_REACH[u.line]), h = w ? g.homeCell(w) : -1; this.v.range = w && h >= 0 ? { c: h, r: g.reach(w), col: '#a8e6ff' } : null; }
+    if (M.k !== 'build' && M.k !== 'found' && M.k !== 'nuke' && M.k !== 'missile' && m.in && !this.box) { const u = this.unitAt(m.x, m.y); if (u) this.hoverId = u.id; const foe = u ? g.hostile(g.me, u.n) : (() => { const b = this.bldAt(c); return b ? g.hostile(g.me, b.n) && this.known(b) : false; })(); this.canvas.style.cursor = foe && this.sel.size ? 'crosshair' : u ? 'pointer' : M.k === 'amove' ? 'crosshair' : ''; }
   }
   /** Placement helps a little: slides to the nearest legal, richest cell. */
   private snap(type: string, c: number) { const g = this.g; if (!g.whyNotBuild(g.me, type, c)) return c; let b = c, v = -1; for (const x of disc(g.w.geo, c, 1.6)) if (!g.whyNotBuild(g.me, type, x)) { const s = g.richness(g.me, BLD[type], x) - dist(g.w.geo, x, c) * 0.3; if (s > v) { v = s; b = x; } } return b; }
-  why(): string { const M = this.mode.value, g = this.g; if (M.k === 'build' && this.v.ghost) { const w = g.whyNotBuild(g.me, M.type, this.v.ghost.c); if (w) return w; if (!g.can(g.me, g.buildCost(g.me, M.type))) return 'Not enough resources'; const d = BLD[M.type]; if (d.need === 'rare') { const r = RARES[g.w.rare[this.v.ghost.c]]; return r ? `Claims ${r.name}` : ''; } return d.res !== undefined && d.need !== 'flat' && d.need !== 'coast' && d.need !== 'oil' ? `Yield ${Math.round(g.richness(g.me, d, this.v.ghost.c) * 100)}%` : ''; } if (M.k === 'found' && this.v.ghost) return g.whyNotCity(g.me, this.v.ghost.c) || 'Found a city here'; if (M.k === 'amove') return 'Attack toward…'; if (M.k === 'nuke') return 'Choose a target'; return ''; }
+  why(): string { const M = this.mode.value, g = this.g; if (M.k === 'build' && this.v.ghost) { const w = g.whyNotBuild(g.me, M.type, this.v.ghost.c); if (w) return w; if (!g.can(g.me, g.buildCost(g.me, M.type))) return 'Not enough resources'; const d = BLD[M.type]; if (d.need === 'rare') { const r = RARES[g.w.rare[this.v.ghost.c]]; return r ? `Claims ${r.name}` : ''; } return d.res !== undefined && d.need !== 'flat' && d.need !== 'coast' && d.need !== 'oil' ? `Yield ${Math.round(g.richness(g.me, d, this.v.ghost.c) * 100)}%` : ''; } if (M.k === 'found' && this.v.ghost) return g.whyNotCity(g.me, this.v.ghost.c) || 'Found a city here'; if (M.k === 'amove') return 'Attack toward…'; if (M.k === 'nuke' || M.k === 'missile') return 'Choose a target'; return ''; }
   private boxSelect(b: { x0: number; y0: number; x1: number; y1: number }, add: boolean) {
     const [x0, x1] = [Math.min(b.x0, b.x1), Math.max(b.x0, b.x1)], [y0, y1] = [Math.min(b.y0, b.y1), Math.max(b.y0, b.y1)], g = this.g, hit: Unit[] = [];
     for (const u of g.byNation[g.me]) { const v = this.v.units.get(u.id); if (!v?.vis) continue; const p = this.v.project(v.p.clone().multiplyScalar(g.R + v.alt + 0.2)); if (p && p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1) hit.push(u); }
@@ -183,6 +192,7 @@ export class Session {
     if (M.k === 'amove') { g.order([...this.sel], 'amove', c); this.v.fx.ping(this.v.cellPos(c), '#ff8a5a'); audio.play('order'); if (!shift) this.setMode({ k: 'none' }); return; }
     if (M.k === 'found') { const s = this.units().find((u) => u.line === 'settler'), w = g.whyNotCity(g.me, c); if (w) return this.warn(w); if (s) { g.order([s.id], 'found', c); this.v.fx.ping(this.v.cellPos(c), '#c8ff9a'); audio.play('order'); } return this.setMode({ k: 'none' }); }
     if (M.k === 'nuke') { const s = g.blds.get(M.b); if (s) g.nukeAt(g.me, s, c); return this.setMode({ k: 'none' }); }
+    if (M.k === 'missile') { const s = g.blds.get(M.b), w = s ? g.missileAt(g.me, s, c) : ''; if (w) return this.warn(w); return this.setMode({ k: 'none' }); }
     const pl = this.ov.hit(x, y); if (pl) { const city = g.cities.get(pl); if (city) { if (city.n === g.me) this.selectB(city.b); else { this.clear(); this.look = city.b; } this.bump(); return; } }
     const u = this.unitAt(x, y);
     if (u && u.n === g.me) { const now = performance.now(), dbl = now - this.lastClick.t < 360 && this.lastClick.line === u.line; this.lastClick = { t: now, line: u.line }; if (dbl || ctrl) return this.select(g.byNation[g.me].filter((o) => o.line === u.line && this.v.units.get(o.id)?.vis).map((o) => o.id), shift); if (shift && this.sel.has(u.id)) { this.sel.delete(u.id); return this.bump(); } return this.select([u.id], shift); }
@@ -195,6 +205,7 @@ export class Session {
     const g = this.g; if (c < 0) return;
     if (this.selB) { const b = g.blds.get(this.selB); if (b && BLD[b.type].trains) { b.rally = this.bldAt(c)?.id === b.id ? -1 : c; if (b.rally >= 0) this.v.fx.ping(this.v.cellPos(c), '#ffe9b0'); audio.play('order'); } return this.bump(); }
     const us = this.units(); if (!us.length) return; const ids = us.map((u) => u.id), t = this.unitAt(x, y), bl = this.bldAt(c); if (!g.explored[g.me][c] && !us.some((u) => u.line === 'scout')) { /* marching into the unknown is allowed */ }
+    if (us.every((u) => AIR_REACH[u.line])) { const w = us[0], h = g.homeCell(w); if (h >= 0 && dist(g.w.geo, h, c) > g.reach(w) && !(bl?.type === 'airbase' && bl.n === g.me)) return this.warn('Out of reach. Move them to a closer airbase'); if (us.every((u) => u.down && u.fuel < 0.9)) this.ov.note('Refuelling. They will go as soon as they can'); }
     const foe = t && t.n !== g.me ? t : bl && bl.n !== g.me && this.known(bl) ? bl : null;
     if (foe) { if (g.hostile(g.me, foe.n)) { const can = us.filter((u) => canHit(u, foe) && !LINES[u.line].civilian), rest = us.filter((u) => !can.includes(u)); if (can.length) { g.order(can.map((u) => u.id), 'attack', foe.c, foe.id); this.v.fx.ping(this.v.posOf(foe.id) ?? this.v.cellPos(c), '#ff6a4a', 1); audio.play('attack'); } if (rest.length) g.order(rest.map((u) => u.id), 'move', c); return; } if (t) { this.focusN.value = foe.n; this.warn(`You are at peace with ${g.civ(foe.n).name.replace(/^The /, 'the ')}`); return; } }
     if (us.length === 1 && us[0].line === 'settler' && !g.whyNotCity(g.me, c) && ctrl) g.order(ids, 'found', c); else g.order(ids, ctrl ? 'amove' : 'move', c); this.v.fx.ping(this.v.cellPos(c), ctrl ? '#ff8a5a' : '#c8ff9a'); audio.play('order');

@@ -1,6 +1,6 @@
 import type { Bag, ModKey } from '../data/base';
 import type { Line } from '../data/units';
-import type { SizeId } from './world';
+import type { MapId, SizeId } from './world';
 
 export type Difficulty = 'easy' | 'medium' | 'hard';
 export type OrderKind = 'idle' | 'move' | 'amove' | 'attack' | 'found' | 'explore';
@@ -13,19 +13,25 @@ export interface Unit {
   o: Order; path: number[]; pi: number; dest: number;
   stance: 0 | 1 | 2; form: 0 | 1 | 2; cd: number; tgt: number; hit: number; rout: number; still: number;
   buff: number; march: number; ab: number; base: number; mv: boolean; dmgBy: number; repath: number;
+  // aircraft: where they live, seconds of fuel, on the ground
+  home: number; fuel: number; down: boolean;
 }
 export interface QItem { line: Line; p: number; time: number; cost: Bag; }
 export interface Building {
   id: number; n: number; type: string; city: number; c: number; hp: number; mhp: number; prog: number; workers: number; rich: number;
   q: QItem[]; rally: number; cd: number; tgt: number; hit: number; age: number; loop: boolean; born: number;
+  lv: number; up: number;                 // level 1-3, and progress of an upgrade (-1: none)
+  pj: string; pp: number;                 // study under way, and its progress
+  ms: number;                             // guided missiles in store (workers counts the atomic ones)
 }
-export interface City { id: number; b: number; n: number; name: string; c: number; pop: number; grow: number; first: number; cap: boolean; capBy: number; capT: number; unrest: number; }
+export interface City { lvl: number; up: number;  id: number; b: number; n: number; name: string; c: number; pop: number; grow: number; first: number; cap: boolean; capBy: number; capT: number; unrest: number; }
 export interface Route { a: number; b: number; v: number; }
 export interface Nation {
   id: number; civ: number; human: boolean; alive: boolean; age: number; res: Bag; rate: number[]; gross: number[];
   techs: boolean[]; tech: number; techP: number; techQ: number[]; ageP: number;
   tiers: Partial<Record<Line, number>>; mods: Partial<Record<ModKey, number>>;
   pop: number; army: number; cap: number; cities: number; cityLimit: number; idle: number;
+  builders: number; proj: Record<string, true>; gov: string; govT: number; dec: string; decT: number; councilT: number;
   weight: number[]; auto: boolean; jobs: number[]; slots: number[];
   routes: Route[]; tradeV: number; gdp: number; power: number; land: number;
   starve: number; trade: number[]; // trade: price pressure per resource
@@ -34,7 +40,7 @@ export interface Nation {
 }
 export interface AIState {
   t: number; plan: 'war' | 'science' | 'trade' | 'dipl'; target: number; warT: number; staging: number; wave: number[]; mode: 'peace' | 'gather' | 'attack' | 'defend';
-  aggr: number; tradeK: number; sci: number; exp: number; loyal: number; offerT: number; threat: number; noRes: number; focus: number; launched: number;
+  aggr: number; tradeK: number; sci: number; exp: number; loyal: number; offerT: number; threat: number; noRes: number; focus: number; launched: number; polT?: number;
 }
 export type Treaty = 'open' | 'trade' | 'pact' | 'ally';
 export interface Pair { met: boolean; war: boolean; open: boolean; trade: boolean; pact: boolean; ally: boolean; truce: number; since: number; }
@@ -61,12 +67,14 @@ export type Ev =
   | { k: 'reply'; from: number; kind: OfferKind; ok: boolean; why: string }
   | { k: 'out'; n: number; by: number }
   | { k: 'vote'; un: UN } | { k: 'nuke'; n: number; c: number; from: number }
+  | { k: 'project'; n: number; id: string; c: number } | { k: 'level'; n: number; city: number; lvl: number } | { k: 'upgraded'; n: number; id: number; type: string; lv: number; c: number }
+  | { k: 'gov'; n: number; id: string } | { k: 'decree'; n: number; id: string } | { k: 'council'; n: number; ok: boolean; call: boolean; yes: number; need: number } | { k: 'missile'; n: number; c: number; from: number }
   | { k: 'launch'; n: number } | { k: 'spacepart'; n: number; part: number } | { k: 'ecolead'; n: number; on: boolean }
   | { k: 'win'; win: Win }
-  | { k: 'alert'; n: number; kind: 'attack' | 'starve' | 'winter' | 'pop' | 'idle' | 'rout'; c: number }
+  | { k: 'alert'; n: number; kind: 'attack' | 'starve' | 'winter' | 'pop' | 'idle' | 'rout' | 'crash'; c: number }
   | { k: 'territory' } | { k: 'grow'; n: number; c: number };
 
-export interface Settings { seed: number; size: SizeId; civ: number; diff: Difficulty; civs?: number[]; }
+export interface Settings { seed: number; size: SizeId; civ: number; diff: Difficulty; civs?: number[]; map?: MapId; }
 /** Difficulty numbers. The human's own bonus applies to `you`; rivals use `ai`. */
 export interface DiffDef { name: string; line: string; aiRate: number; aiCost: number; aiThink: number; aiArmy: number; warStart: number; youRate: number; youHp: number; mercy: number; }
 export const DIFF: Record<Difficulty, DiffDef> = {
