@@ -1,0 +1,33 @@
+import { useSignal } from '@preact/signals';
+import { useEffect } from 'preact/hooks';
+import { AGES, effText } from '../data/base';
+import { CIVS, CIV_IX } from '../data/civs';
+import { SIZES, type SizeId } from '../sim/world';
+import { DIFF, type Difficulty, type Settings as GS } from '../sim/types';
+import { dropSlot, loadSlots, slots } from '../app/store';
+import { bldPic, unitPic } from '../app/portrait';
+import { audio } from '../audio/audio';
+import { Art, Btn, Emblem, Icon, fmt, px } from './bits';
+import { HelpBox, SettingsBox } from './settings';
+void fmt;
+const K = 'moe2-last'; const last = (): Partial<{ civ: string; size: SizeId; diff: Difficulty }> => { try { return JSON.parse(localStorage.getItem(K) ?? '{}'); } catch { return {}; } };
+export function Title({ start, load }: { start: (s: GS) => void; load: (id: string) => void }) {
+  const v = useSignal<'' | 'new' | 'load' | 'set' | 'help' | 'about'>(''); useEffect(() => { void loadSlots(); }, []); const go = (x: typeof v.value) => () => { audio.play('page'); v.value = x; }; const auto = slots.value[0];
+  if (v.value === 'new') return <NewGame start={start} back={go('')} />;
+  return <div class="title"><div class="tmain"><h1>March of<br />Epochs</h1><p class="tagline">One small planet. Eight ages. Your people.</p>
+    <div class="mlist">{auto && <Btn class="gold big" onClick={() => load(auto.id)}>Continue <small>{auto.name}, {AGES[auto.age - 1].name}</small></Btn>}<Btn class={`big ${auto ? '' : 'gold'}`} onClick={go('new')}>New game</Btn>{slots.value.length > 0 && <Btn class="big" onClick={go('load')}>Load</Btn>}<Btn class="big" onClick={go('set')}>Settings</Btn><Btn class="big" onClick={go('help')}>Controls</Btn></div><button class="credit" type="button" onClick={go('about')}>Credits</button></div>
+    {v.value && <div class="veil dark" onPointerDown={(e) => { if (e.target === e.currentTarget) v.value = ''; }}><section class="panel menu"><header><h2>{{ load: 'Load a game', set: 'Settings', help: 'Controls', about: 'Credits' }[v.value as 'load']}</h2><div class="sub" /><Btn class="sq close" label="Close" onClick={go('')}><Icon n="cancel" s={16} /></Btn></header><div class="body">
+      {v.value === 'set' && <SettingsBox />}{v.value === 'help' && <HelpBox />}{v.value === 'about' && <div class="about"><p>Painted icons made with Gemini.</p><p>Small symbols from game-icons.net by Lorc, Delapouite and contributors, CC BY 3.0.</p><p>Models sculpted in Blender. Fonts: Alegreya, by Juan Pablo del Peral.</p></div>}
+      {v.value === 'load' && <div class="saves">{slots.value.map((s) => <div class="save" key={s.id}><Emblem civ={CIV_IX[s.civ]} s={44} /><div><b>{s.name}{s.id === 'auto' && <em> · autosave</em>}</b><p>{AGES[s.age - 1].name} · {Math.floor(s.t / 60)} min · {DIFF[s.diff as Difficulty]?.name} · {new Date(s.at).toLocaleDateString()}</p></div><Btn class="small gold" onClick={() => load(s.id)}>Load</Btn><Btn class="small" label="Delete" onClick={() => void dropSlot(s.id)}><Icon n="trash-can" s={16} /></Btn></div>)}</div>}</div></section></div>}</div>;
+}
+function NewGame({ start, back }: { start: (s: GS) => void; back: () => void }) {
+  const L = last(), civ = useSignal(CIV_IX[L.civ ?? 'england'] ?? 0), size = useSignal<SizeId>(L.size ?? 'small'), diff = useSignal<Difficulty>(L.diff ?? 'easy'), c = CIVS[civ.value];
+  const go = () => { try { localStorage.setItem(K, JSON.stringify({ civ: c.id, size: size.value, diff: diff.value })); } catch { /* private */ } audio.play('war', 0.5); start({ seed: Math.floor(Math.random() * 1e6), size: size.value, civ: civ.value, diff: diff.value }); };
+  return <div class="newg"><section class="panel"><header><h2>Choose your people</h2><div class="sub"><Btn class="small" onClick={() => { civ.value = Math.floor(Math.random() * CIVS.length); audio.play('page'); }}>Surprise me</Btn></div><Btn class="sq close" label="Back" onClick={back}><Icon n="cancel" s={16} /></Btn></header><div class="ngrid">
+    <div class="civs">{CIVS.map((x, i) => <Btn key={x.id} class="civ" on={civ.value === i} onClick={() => { civ.value = i; audio.play('click'); }}><Emblem civ={i} s={44} /><b>{x.name}</b></Btn>)}</div>
+    <div class="cdet" style={{ '--c': c.color } as never}><div class="chead"><div><h3>{c.name}</h3><p>{c.leader}</p></div><img src={bldPic(civ.value, 'temple', 4)} alt="" /></div>
+      <div class="traits"><div><Icon n="village" s={24} /><p><b>{c.trait.name}</b>{effText(c.trait.eff).join(', ')}</p></div><div><Icon n="crossed-swords" s={24} /><p><b>{c.war.name}</b>{effText(c.war.eff).join(', ')}</p></div></div>
+      <div class="uu">{c.units.map((u, i) => <div key={u.name}><img src={unitPic(civ.value, u.line, u.tiers[0], i)} alt="" /><b>{u.name}</b><em>{AGES[u.tiers[0] - 1].name}</em><p>{u.line2}</p></div>)}</div></div>
+    <div class="opts"><h4>Planet</h4>{(Object.keys(SIZES) as SizeId[]).map((k, i) => <Btn key={k} class="opt" on={size.value === k} onClick={() => { size.value = k; audio.play('click'); }}><span class="pl" style={{ width: px(24 + i * 9), height: px(24 + i * 9) }} /><span><b>{SIZES[k].name}</b><em>{SIZES[k].line}</em></span></Btn>)}<h4>Difficulty</h4>{(Object.keys(DIFF) as Difficulty[]).map((k, i) => <Btn key={k} class="opt" on={diff.value === k} onClick={() => { diff.value = k; audio.play('click'); }}><span class="sk">{Array.from({ length: i + 1 }, (_, j) => <Icon key={j} n="crossed-swords" s={17} />)}</span><span><b>{DIFF[k].name}</b><em>{DIFF[k].line}</em></span></Btn>)}<Btn class="gold big go" onClick={go}>Begin</Btn></div></div></section></div>;
+}
+export const Loading = ({ i }: { i: number }) => <div class="loading"><Art sheet="ages" i={i} s={260} round /><h2>{['Lighting the first fire', 'Unpacking the campfire'][i % 2]}</h2><p>Building a planet takes a moment.</p></div>;

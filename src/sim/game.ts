@@ -15,7 +15,14 @@ import { DESERT, F_GAME, F_NONE, F_OIL, F_ORE, F_ROCK, F_RUIN, F_TREES, FERTILE,
 
 export const DT = 0.1;
 export const CITIZEN_SHARE = 0.68; // the rest of the limit is kept for soldiers
-export const POP_MAX = 150;
+export const POP_MAX = 180;
+const rgb = (c: number) => [1, 3, 5].map((i) => parseInt(CIVS[c].color.slice(i, i + 2), 16));
+/** Rivals whose colours are easy to tell apart. */
+function pickCivs(first: number, rest: number[], n: number): number[] {
+  const out = [first], far = (a: number, b: number) => { const x = rgb(a), y = rgb(b); return Math.hypot((x[0] - y[0]) * 0.8, x[1] - y[1], (x[2] - y[2]) * 0.7); };
+  for (let lim = 105; out.length < n; lim -= 12) for (const c of rest) if (out.length < n && !out.includes(c) && out.every((o) => far(o, c) >= lim)) out.push(c);
+  return out;
+}
 export const YEAR = 240; // seconds per full turn of the seasons
 
 export class Game {
@@ -39,7 +46,7 @@ export class Game {
     this.pf = new Pathfinder(this.w, this.blocked);
     this.me = 0;
     let civs = s.civs;
-    if (!civs) { const rest = this.rng.shuffle(CIVS.map((_, i) => i).filter((i) => i !== s.civ)); civs = [s.civ, ...rest.slice(0, n - 1)]; }
+    if (!civs) { const rest = this.rng.shuffle(CIVS.map((_, i) => i).filter((i) => i !== s.civ)); civs = pickCivs(s.civ, rest, n); }
     this.explored = civs.map(() => new Uint8Array(N)); this.seen = new Uint8Array(N);
     civs.forEach((c, i) => this.nations.push(this.newNation(i, c, i === 0)));
     this.nations.push(this.newNation(n, 0, false)); // the wild
@@ -81,8 +88,10 @@ export class Game {
   hostile(a: number, b: number): boolean { if (a === b) return false; const W = this.wild; if (a === W || b === W) return true; return this.pair(a, b).war; }
   mod(n: number, k: ModKey): number { return this.nations[n].mods[k] ?? 0; }
   civ(n: number) { return CIVS[this.nations[n].civ]; }
+  /** +1 deep winter in the north, -1 in the south. Every game opens in spring where the player lives. */
+  get season() { return -Math.sin((this.t / YEAR) * Math.PI * 2) * (Math.sign(this.w.geo.p[this.w.starts[this.me] * 3 + 1]) || 1); }
   winterAt(c: number): number { // 0..1 how deep winter is at a cell
-    const lat = this.w.geo.p[c * 3 + 1], ph = Math.sin((this.t / YEAR) * Math.PI * 2) * Math.sign(lat);
+    const lat = this.w.geo.p[c * 3 + 1], ph = this.season * Math.sign(lat);
     return Math.max(0, ph) * Math.min(1, Math.max(0, (Math.abs(lat) - 0.12) * 2.2));
   }
   canStand(c: number) { return this.w.land[c] >= 0 && this.w.rough[c] < 2 && !this.blocked[c]; }
@@ -282,7 +291,7 @@ export class Game {
   spawn(n: number, line: Line, c: number): Unit {
     const id = this.nextId++, tier = line === 'beast' ? 1 : Math.max(1, this.tierOf(n, line)), p = this.w.geo.p;
     const u: Unit = { id, n, line, tier, uq: line === 'beast' ? -1 : this.uniqueFor(n, line, tier), x: p[c * 3], y: p[c * 3 + 1], z: p[c * 3 + 2], c, hx: 0, hy: 0, hz: 0, hp: 1, mhp: 0, mor: 100, xp: 0, o: { k: 'idle', c, t: 0 }, path: [], pi: 0, dest: c, stance: LINES[line].civilian || line === 'scout' ? 1 : 0, form: 0, cd: 0, tgt: 0, hit: -99, rout: 0, still: 0, buff: 0, march: 0, ab: 0, base: 0, mv: false, dmgBy: -1, repath: 0 };
-    const a = hash(id) * 6.283, t = Math.abs(u.y) > 0.9 ? [1, 0, 0] : [0, 1, 0];
+    const a = -1.57 + (hash(id) - 0.5) * 1.1, t = Math.abs(u.y) > 0.9 ? [1, 0, 0] : [0, 1, 0];
     let ex = t[1] * u.z - t[2] * u.y, ey = t[2] * u.x - t[0] * u.z, ez = t[0] * u.y - t[1] * u.x; const l = Math.hypot(ex, ey, ez); ex /= l; ey /= l; ez /= l;
     const nx = u.y * ez - u.z * ey, ny = u.z * ex - u.x * ez, nz = u.x * ey - u.y * ex;
     u.hx = ex * Math.cos(a) + nx * Math.sin(a); u.hy = ey * Math.cos(a) + ny * Math.sin(a); u.hz = ez * Math.cos(a) + nz * Math.sin(a);

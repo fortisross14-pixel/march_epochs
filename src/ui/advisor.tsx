@@ -1,0 +1,36 @@
+// First steps. One goal at a time, then short reminders when something is clearly missing.
+import { AGES } from '../data/base';
+import { TECHS_PER_AGE } from '../data/techs';
+import { settings, setSetting } from '../app/store';
+import type { Session } from '../app/session';
+import { Btn, Icon } from './bits';
+interface Goal { id: string; t: string; line: string; done: (s: Session) => boolean; tab?: string; }
+const has = (s: Session, ...b: string[]) => s.g.bldsOf[s.g.me].some((x) => b.includes(x.type));
+const GOALS: Goal[] = [
+  { id: 'cam', t: 'Look around', line: 'Move with WASD or the arrows. Scroll to zoom.', done: (s) => s.moved > 14 && s.zoomed > 2 },
+  { id: 'hunt', t: 'Feed your people', line: 'Pick Hunting Camp below, then click near deer.', done: (s) => has(s, 'hunt', 'farm', 'dock'), tab: 'economy' },
+  { id: 'wood', t: 'Bring in wood', line: 'Place a Lumber Camp beside the trees.', done: (s) => has(s, 'lumber'), tab: 'economy' },
+  { id: 'scout', t: 'Send your scout', line: 'Click the scout, then choose Explore.', done: (s) => s.g.byNation[s.g.me].some((u) => u.line === 'scout' && u.o.k === 'explore') || s.g.explored[s.g.me].reduce((a, b) => a + b, 0) > 1100 },
+  { id: 'tech', t: 'Learn something', line: 'Open Research and pick a technology.', done: (s) => s.n.tech >= 0 || s.n.techs.some(Boolean) },
+  { id: 'home', t: 'Make room to grow', line: 'Homes are under the City tab.', done: (s) => has(s, 'house'), tab: 'city' },
+  { id: 'army', t: 'Raise a guard', line: 'Build Barracks, select them, train infantry.', done: (s) => s.g.byNation[s.g.me].filter((u) => u.line === 'inf' || u.line === 'ranged').length > 2 || s.n.age > 1, tab: 'military' },
+  { id: 'stone', t: 'Cut some stone', line: 'The next age asks for it. Place a Quarry by rocks.', done: (s) => has(s, 'quarry') || s.n.age > 1, tab: 'economy' },
+  { id: 'age', t: 'Reach the Bronze Age', line: `Learn ${TECHS_PER_AGE} technologies, then press Advance.`, done: (s) => s.n.age > 1 || s.n.ageP >= 0 },
+  { id: 'know', t: 'Gather knowledge', line: 'Libraries feed every later discovery.', done: (s) => has(s, 'library'), tab: 'economy' },
+  { id: 'city2', t: 'Found a second city', line: 'Train Settlers in your city and send them out.', done: (s) => s.n.cities > 1 || s.n.age > 3 },
+  { id: 'trade', t: 'Open a market', line: 'Then offer trade to a neighbour under Nations.', done: (s) => has(s, 'market'), tab: 'economy' },
+];
+const passed = new WeakMap<object, Set<string>>();
+const NEXT = (s: Session): [string, string] | null => {
+  const { g, n } = s; if (n.res[0] < 60 && n.rate[0] < 0) return ['Food is running out', n.age > 1 ? 'Build farms, or move workers to food.' : 'Build another Hunting Camp or a Farm.'];
+  if (n.pop + n.army >= n.cap - 1 && n.cap < 150) return ['Your cities are full', 'Build Homes so people keep coming.'];
+  if (n.age >= 3 && !has(s, 'mine')) return ['No iron yet', 'Place an Iron Mine near ore.']; if (n.age >= 6 && !has(s, 'oilwell')) return ['No oil yet', 'Oil Wells go on black seeps.'];
+  if (n.age >= 3 && !g.byNation[g.me].some((u) => u.line === 'inf' || u.line === 'ranged' || u.line === 'cav')) return ['You have no army', 'Neighbours notice that sort of thing.'];
+  if (n.cities < n.cityLimit && n.age >= 2 && n.age < 7) return ['Room for another city', `You may have ${n.cityLimit}. Train Settlers.`]; if (n.age >= 7) return ['Choose how to win', 'Open Victory to compare the four ways.'];
+  return n.age < 8 && !g.whyNotAge(g.me) ? [`The ${AGES[n.age].name} awaits`, 'You can afford to advance now.'] : null;
+};
+export function Advisor({ s }: { s: Session }) {
+  if (!settings.value.hints) return null; let p = passed.get(s); if (!p) { p = new Set(); if (s.g.t > 400) GOALS.slice(0, 9).forEach((g) => p!.add(g.id)); passed.set(s, p); }
+  for (const g of GOALS) if (!p.has(g.id) && g.done(s)) p.add(g.id); const i = GOALS.findIndex((g) => !p!.has(g.id)), G = GOALS[i], late = NEXT(s), urgent = late && /Food|full/.test(late[0]) && s.g.t > 90; const show = urgent || !G ? late : ([G.t, G.line] as [string, string]); if (!show) return null;
+  return <div class={`advisor ${urgent ? 'urgent' : ''}`} key={show[0]}><Icon n={urgent ? 'hazard-sign' : 'compass'} s={24} /><div><b>{show[0]}</b><p>{show[1]}</p></div>{!urgent && G && G.tab && s.tab.value !== G.tab && !s.sel.size && !s.selB && <Btn class="small" onClick={() => { s.tab.value = G.tab as 'city'; s.clear(); }}>Show</Btn>}<Btn class="x" label="Hide tips" onClick={() => setSetting('hints', false)}>×</Btn></div>;
+}

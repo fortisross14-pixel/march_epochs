@@ -1,0 +1,58 @@
+// The thin 2D layer over the planet: city names, health bars, unit badges, floating words, the selection box.
+import { AGES } from '../data/base';
+import { BLD } from '../data/buildings';
+import { LINES } from '../data/units';
+import { cellDir } from '../render/view';
+import type { Session } from './session';
+import { ICONS } from '../ui/icons.gen';
+const P2 = new Map<string, Path2D>();
+export function iconPath(n: string): Path2D { let p = P2.get(n); if (!p) { p = new Path2D(); const s = ICONS[n] ?? ICONS['person'] ?? ''; for (const m of s.matchAll(/ d="([^"]+)"/g)) p.addPath(new Path2D(m[1])); P2.set(n, p); } return p; }
+interface Float { c: number; text: string; col: string; t: number; }
+const F = '"Alegreya Sans", sans-serif';
+export class Overlay {
+  x: CanvasRenderingContext2D; floats: Float[] = []; pulses: { c: number; t: number }[] = []; private msg = ''; private msgT = 0; private rects: { id: number; x: number; y: number; w: number; h: number }[] = []; private t = 0;
+  constructor(private s: Session, private cv: HTMLCanvasElement) { this.x = cv.getContext('2d')!; }
+  float(c: number, text: string, col: string) { this.floats.push({ c, text, col, t: 0 }); }
+  pulse(c: number) { this.pulses.push({ c, t: 0 }); }
+  note(text: string) { this.msg = text; this.msgT = 1.9; }
+  hit(x: number, y: number) { for (let i = this.rects.length - 1; i >= 0; i--) { const r = this.rects[i]; if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return r.id; } return 0; }
+  private icon(n: string, x: number, y: number, s: number, col: string) { const c = this.x; c.save(); c.translate(x - s / 2, y - s / 2); c.scale(s / 512, s / 512); c.fillStyle = col; c.fill(iconPath(n)); c.restore(); }
+  private bar(x: number, y: number, w: number, k: number, col: string, h = 4) { const c = this.x; c.fillStyle = 'rgba(20,18,20,.78)'; c.beginPath(); c.roundRect(x - 1, y - 1, w + 2, h + 2, 3); c.fill(); c.fillStyle = col; c.beginPath(); c.roundRect(x, y, Math.max(2, w * Math.min(1, Math.max(0, k))), h, 2); c.fill(); }
+  draw(dt: number) {
+    const s = this.s, g = s.g, v = s.v, c = this.x, W = innerWidth, H = innerHeight, D = Math.min(2, devicePixelRatio || 1), R = g.R; dt = Math.max(dt, 0.016); this.t += dt;
+    if (this.cv.width !== Math.round(W * D) || this.cv.height !== Math.round(H * D)) { this.cv.width = Math.round(W * D); this.cv.height = Math.round(H * D); } c.setTransform(D, 0, 0, D, 0, 0); c.clearRect(0, 0, W, H); this.rects = []; const dist = v.rig.dist, far = dist > 31, me = g.me; c.textBaseline = 'middle';
+    // buildings: work under way
+    for (const b of g.blds.values()) {
+      const vis = v.all || g.seen[b.c] || b.n === me; if (!vis || far) continue; const q = b.q[0], show = b.prog < 1 || (b.n === me && q) || b.hp < b.mhp * 0.98; if (!show || b.type === 'city') continue;
+      const p = v.project(v.cellPos(b.c, b.prog < 1 ? 0.7 : 1.05)); if (!p || p.x < -50 || p.y < -50 || p.x > W + 50 || p.y > H + 50) continue;
+      if (b.prog < 1) { this.ring(p.x, p.y, 11, b.prog, '#ffd36b', b.n === me ? 'hammer-nails' : ''); } else if (b.hp < b.mhp * 0.98) this.bar(p.x - 21, p.y, 42, b.hp / b.mhp, b.n === me ? '#9fe07a' : '#ff8a6a');
+      if (b.n === me && q && b.prog >= 1) this.ring(p.x, p.y - 12, 11, q.p, '#8fe3c4', LINES[q.line].icon);
+    }
+    // units
+    for (const u of g.units.values()) {
+      const uv = v.units.get(u.id); if (!uv?.vis) continue; const p = v.project(uv.p.clone().multiplyScalar(R + uv.alt + (far ? 0.3 : 0.92))); if (!p || p.x < -30 || p.x > W + 30 || p.y < -30 || p.y > H + 30) continue;
+      const mine = u.n === me, wild = u.n === g.wild, col = wild ? '#8d8378' : g.civ(u.n).color, sel = s.sel.has(u.id);
+      if (far && !wild) { const r = sel ? 11 : 9; c.fillStyle = sel ? '#fff3cf' : 'rgba(24,22,24,.85)'; c.beginPath(); c.arc(p.x, p.y, r + 1.6, 0, 7); c.fill(); c.fillStyle = col; c.beginPath(); c.arc(p.x, p.y, r, 0, 7); c.fill(); this.icon(LINES[u.line].icon, p.x, p.y, r * 1.45, '#fff8e6'); continue; }
+      const hurt = u.hp < u.mhp * 0.985; if (sel || hurt || s.hoverId === u.id || g.t - u.hit < 5) { const w = 30; this.bar(p.x - w / 2, p.y, w, u.hp / u.mhp, mine ? '#9fe07a' : wild || g.hostile(me, u.n) ? '#ff7a5c' : '#ffe08a'); if (mine && u.mor < 60) this.bar(p.x - w / 2, p.y + 6, w, u.mor / 100, u.rout > 0 ? '#ff5b4a' : '#7cc7e8', 2.5); }
+      if (u.rout > 0) this.icon('run', p.x, p.y - 11, 15, '#fff0d8'); else if (mine && u.xp > 60 && sel) this.icon('rank-3', p.x + 21, p.y + 1, 10, '#ffd36b');
+    }
+    // cities
+    for (const x of g.cities.values()) {
+      if (!v.all && !g.explored[me][x.c]) continue; const p = v.project(v.cellPos(x.c, far ? 0.9 : g.nations[x.n].age >= 7 ? 2.1 : 1.75)); if (!p || p.x < -90 || p.x > W + 90 || p.y < -30 || p.y > H + 30) continue; const civ = g.civ(x.n), b = g.blds.get(x.b), k = far ? 0.88 : 1;
+      c.font = `700 ${Math.round(15 * k)}px ${F}`; const tw = c.measureText(x.name).width, w = tw + 62 * k, h = 24 * k, X = p.x - w / 2, Y = p.y - h / 2; const on = s.selB === x.b || s.look === x.b; this.rects.push({ id: x.id, x: X, y: Y, w, h });
+      c.globalAlpha = v.all || g.seen[x.c] || x.n === me ? 1 : 0.72; c.fillStyle = 'rgba(16,14,16,.4)'; c.beginPath(); c.roundRect(X, Y + 3, w, h, h / 2); c.fill(); c.fillStyle = on ? '#4a3d2c' : 'rgba(35,38,40,.94)'; c.beginPath(); c.roundRect(X, Y, w, h, h / 2); c.fill(); c.strokeStyle = on ? '#ffdf94' : civ.color; c.lineWidth = 1.6; c.stroke();
+      c.fillStyle = civ.color; c.beginPath(); c.arc(X + h / 2, p.y, h / 2 - 1, 0, 7); c.fill(); this.icon(civ.emblem, X + h / 2, p.y, h * 0.68, '#fff8e6'); c.fillStyle = '#fbf0d8'; c.textAlign = 'left'; c.fillText(x.name, X + h + 5, p.y + 0.5); if (x.cap) this.icon('crown', X + h / 2, Y - 5, 12, '#ffd36b');
+      c.fillStyle = '#ffd36b'; c.textAlign = 'right'; c.fillText(String(x.pop), X + w - 10 * k, p.y + 0.5); if (b && b.hp < b.mhp * 0.99) this.bar(p.x - 34, Y + h + 4, 68, b.hp / b.mhp, x.n === me ? '#9fe07a' : '#ff7a5c', 5);
+      if (x.n === me && b?.q[0] && !far) this.ring(X + w + 15, p.y, 10, b.q[0].p, '#8fe3c4', LINES[b.q[0].line].icon); if (x.unrest > 0 && x.n === me) this.icon('uprising', X + w + (b?.q[0] ? 38 : 14), p.y, 16, '#ffb08a'); c.globalAlpha = 1;
+    }
+    // rally line
+    if (s.selB) { const b = g.blds.get(s.selB); if (b && b.rally >= 0) { const a = v.project(v.cellPos(b.c, 0.3)), z = v.project(v.cellPos(b.rally, 0.1)); if (a && z) { c.strokeStyle = 'rgba(255,233,176,.8)'; c.setLineDash([7, 6]); c.lineDashOffset = -this.t * 22; c.lineWidth = 2; c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(z.x, z.y); c.stroke(); c.setLineDash([]); this.icon('rally-the-troops', z.x, z.y - 9, 20, '#ffe9b0'); } } }
+    for (let i = this.pulses.length - 1; i >= 0; i--) { const q = this.pulses[i]; q.t += dt; if (q.t > 4) { this.pulses.splice(i, 1); continue; } const p = v.project(v.cellPos(q.c)), k = (q.t % 1); if (p) { c.strokeStyle = `rgba(255,96,70,${1 - k})`; c.lineWidth = 3; c.beginPath(); c.arc(p.x, p.y, 12 + k * 42, 0, 7); c.stroke(); } }
+    for (let i = this.floats.length - 1; i >= 0; i--) { const q = this.floats[i]; q.t += dt; if (q.t > 2.2) { this.floats.splice(i, 1); continue; } const p = v.project(v.cellPos(q.c, 0.9 + q.t * 0.5)); if (!p) continue; c.globalAlpha = Math.min(1, (2.2 - q.t) * 2); c.font = `800 19px ${F}`; c.textAlign = 'center'; c.lineWidth = 4; c.strokeStyle = 'rgba(30,22,18,.85)'; c.strokeText(q.text, p.x, p.y); c.fillStyle = q.col; c.fillText(q.text, p.x, p.y); c.globalAlpha = 1; }
+    if (s.box) { const b = s.box; c.fillStyle = 'rgba(255,233,176,.13)'; c.strokeStyle = '#ffe9b0'; c.lineWidth = 1.5; c.beginPath(); c.roundRect(Math.min(b.x0, b.x1), Math.min(b.y0, b.y1), Math.abs(b.x1 - b.x0), Math.abs(b.y1 - b.y0), 4); c.fill(); c.stroke(); }
+    // word by the pointer
+    const m = s.mouse; this.msgT -= dt; const say = this.msgT > 0 ? this.msg : m.in ? s.why() : ''; if (say && m.x >= 0) { const bad = this.msgT > 0 || (v.ghost && !v.ghost.ok); c.font = `700 15px ${F}`; const w = c.measureText(say).width + 22, X = Math.max(4, Math.min(W - w - 4, m.x + 18)), Y = Math.max(4, m.y - 34); c.globalAlpha = this.msgT > 0 ? Math.min(1, this.msgT * 2.5) : 1; c.fillStyle = bad ? 'rgba(92,30,24,.95)' : 'rgba(35,38,40,.95)'; c.beginPath(); c.roundRect(X, Y, w, 26, 13); c.fill(); c.fillStyle = '#fbf0d8'; c.textAlign = 'left'; c.fillText(say, X + 11, Y + 13.5); c.globalAlpha = 1; }
+    void AGES; void BLD; void cellDir;
+  }
+  private ring(x: number, y: number, r: number, k: number, col: string, icon: string) { const c = this.x; c.fillStyle = 'rgba(30,32,34,.92)'; c.beginPath(); c.arc(x, y, r + 2, 0, 7); c.fill(); c.strokeStyle = 'rgba(255,255,255,.14)'; c.lineWidth = 3; c.beginPath(); c.arc(x, y, r, 0, 7); c.stroke(); c.strokeStyle = col; c.beginPath(); c.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + Math.min(1, k) * Math.PI * 2); c.stroke(); if (icon) this.icon(icon, x, y, r * 1.2, '#fbf0d8'); }
+}

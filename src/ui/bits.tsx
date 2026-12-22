@@ -1,0 +1,35 @@
+// Small shared pieces: icons, painted tiles, costs, tooltips, buttons.
+import { signal } from '@preact/signals';
+import type { ComponentChildren } from 'preact';
+import { useLayoutEffect, useRef } from 'preact/hooks';
+import { RES_DEFS, type Bag } from '../data/base';
+import { CIVS } from '../data/civs';
+import { audio } from '../audio/audio';
+import { ICONS } from './icons.gen';
+export const Icon = ({ n, s = 20, c, class: k }: { n: string; s?: number; c?: string; class?: string }) => <svg class={`ic ${k ?? ''}`} viewBox="0 0 512 512" width={s} height={s} style={{ color: c }} fill="currentColor" aria-hidden="true" dangerouslySetInnerHTML={{ __html: ICONS[n] ?? '' }} />;
+const SHEET = { ages: [4, 2], res: [5, 4], orders: [4, 4], tech: [4, 4] } as const, FILE = { ages: 'ages', res: 'resources', orders: 'orders' } as const;
+export const px = (v?: number | string) => (typeof v === 'number' ? `${v}px` : v);
+/** A tile from the painted sheets. */
+export function Art({ sheet, i, s, h, class: k, round }: { sheet: keyof typeof SHEET; i: number; s?: number | string; h?: number | string; class?: string; round?: boolean }) {
+  const [c, r] = SHEET[sheet], per = c * r, j = i % per, url = sheet === 'tech' ? `./art/tech-${Math.floor(i / 16) + 1}.webp` : `./art/${FILE[sheet]}.webp`;
+  return <span class={`art ${round ? 'round' : ''} ${k ?? ''}`} style={{ width: px(s), height: px(h ?? s), backgroundImage: `url(${url})`, backgroundSize: `${c * 100}% ${r * 100}%`, backgroundPosition: `${((j % c) / (c - 1)) * 100}% ${(Math.floor(j / c) / (r - 1)) * 100}%` }} />;
+}
+export const Res = ({ r, s = 20 }: { r: number; s?: number }) => <Art sheet="res" i={r} s={s} round class="rs" />;
+export const fmt = (v: number) => { const a = Math.abs(v); return a >= 10000 ? `${(v / 1000).toFixed(a >= 100000 ? 0 : 1)}k` : String(Math.floor(v)); };
+export const Cost = ({ c, have, s = 17 }: { c: Bag; have?: Bag; s?: number }) => <span class="cost">{c.map((v, i) => (v > 0 ? <span key={i} class={have && have[i] < v ? 'short' : ''} title={RES_DEFS[i].name}><Res r={i} s={s} />{fmt(v)}</span> : null))}</span>;
+export const Emblem = ({ civ, s = 34 }: { civ: number; s?: number }) => <span class="emblem" style={{ width: px(s), height: px(s), background: CIVS[civ].color }}><Icon n={CIVS[civ].emblem} s={s * 0.68} /></span>;
+export const Bar = ({ k, c, h = 7 }: { k: number; c?: string; h?: number }) => <span class="bar" style={{ height: px(h) }}><i style={{ width: `${Math.max(0, Math.min(1, k)) * 100}%`, background: c }} /></span>;
+export const Ring = ({ k, s, c = 'var(--mint)', w = 4 }: { k: number; s: number; c?: string; w?: number }) => { const r = (s - w) / 2, L = Math.PI * 2 * r; return <svg class="ring" width={s} height={s}><circle cx={s / 2} cy={s / 2} r={r} fill="none" stroke="rgba(255,255,255,.13)" stroke-width={w} /><circle cx={s / 2} cy={s / 2} r={r} fill="none" stroke={c} stroke-width={w} stroke-linecap="round" stroke-dasharray={`${L * Math.max(0, Math.min(1, k))} ${L}`} transform={`rotate(-90 ${s / 2} ${s / 2})`} /></svg>; };
+// tooltip: one at a time, next to what you point at
+const tip = signal<{ el: HTMLElement; body: () => ComponentChildren } | null>(null);
+export const closeTip = () => { tip.value = null; };
+export const withTip = (body: () => ComponentChildren) => ({ onPointerEnter: (e: PointerEvent & { currentTarget: HTMLElement }) => { if (e.pointerType !== 'touch') tip.value = { el: e.currentTarget, body }; }, onPointerLeave: () => { tip.value = null; } });
+export function TipLayer({ tick }: { tick?: { value: number } }) {
+  const t = tip.value, ref = useRef<HTMLDivElement>(null); void tick?.value;
+  useLayoutEffect(() => { const d = ref.current; if (!d || !t) return; if (!t.el.isConnected) { tip.value = null; return; } const r = t.el.getBoundingClientRect(), w = d.offsetWidth, h = d.offsetHeight; let x = r.left + r.width / 2 - w / 2, y = r.top - h - 10; if (y < 8) y = r.bottom + 10; if (y + h > innerHeight - 8 || t.el.classList.contains('tech')) { y = Math.max(8, Math.min(innerHeight - h - 8, r.top)); x = r.right + 10 + w > innerWidth ? r.left - w - 10 : r.right + 10; } d.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, x))}px`; d.style.top = `${y}px`; d.style.opacity = '1'; });
+  return t ? <div class="tip" ref={ref}>{t.body()}</div> : null;
+}
+export function Btn({ children, onClick, class: k = '', disabled, tip: t, on, label }: { children?: ComponentChildren; onClick?: () => void; class?: string; disabled?: boolean; tip?: () => ComponentChildren; on?: boolean; label?: string }) {
+  return <button type="button" aria-label={label} aria-disabled={disabled} class={`btn ${k} ${disabled ? 'off' : ''} ${on ? 'on' : ''}`} onClick={(e) => { (e.currentTarget as HTMLElement).blur(); audio.unlock(); if (disabled) { audio.play('no', 0.7); return; } onClick?.(); }} {...(t ? withTip(t) : {})}>{children}</button>;
+}
+export const Tip = ({ t, line, k, children }: { t: ComponentChildren; line?: ComponentChildren; k?: string; children?: ComponentChildren }) => <><b class="tt">{t}{k && <kbd>{k}</kbd>}</b>{line && <p>{line}</p>}{children}</>;

@@ -1,0 +1,205 @@
+// One match in progress: runs the clock, turns mouse and keys into orders, and tells the interface what happened.
+import { signal } from '@preact/signals';
+import * as THREE from 'three';
+import { AGES, RARES, RES_DEFS } from '../data/base';
+import { BLD, SPACE_PARTS } from '../data/buildings';
+import { LINES, type Line } from '../data/units';
+import { TECHS } from '../data/techs';
+import { atSea, canHit } from '../sim/combat';
+import { TREATY_NAME } from '../sim/diplomacy';
+import { disc, dist, nearest } from '../sim/geo';
+import { DT, type Game } from '../sim/game';
+import { meta, toSave } from '../sim/save';
+import type { Building, Ev, Unit } from '../sim/types';
+import { View, cellDir } from '../render/view';
+import { audio } from '../audio/audio';
+import { Overlay } from './overlay';
+import { saveSlot, settings } from './store';
+
+export interface Toast { id: number; text: string; icon: string; tone: 'info' | 'good' | 'bad'; c: number; at: number; n?: number; }
+export type Panel = '' | 'tech' | 'nations' | 'economy' | 'victory' | 'menu';
+export type Mode = { k: 'none' } | { k: 'build'; type: string } | { k: 'amove' } | { k: 'found' } | { k: 'nuke'; b: number };
+const YOU = 'You';
+export class Session {
+  tick = signal(0); toasts = signal<Toast[]>([]); panel = signal<Panel>(''); mode = signal<Mode>({ k: 'none' }); banner = signal<{ kind: 'age' | 'war' | 'vote'; a: number; b?: number; t: number } | null>(null);
+  tab = signal<'economy' | 'city' | 'military' | 'wonder'>('economy'); armed = signal(false); focusN = signal(-1); over = signal(false);
+  v: View; ov: Overlay; sel = new Set<number>(); selB = 0; look = 0; // look: a rival unit being inspected
+  speed = 1; paused = false; groups: number[][] = Array.from({ length: 10 }, () => []); alertC = -1; private acc = 0; private last = 0; private raf = 0; private uiT = 0; private ovT = 0; private tid = 1; private autoT = 0; private slow = 0; private off: (() => void)[] = [];
+  mouse = { x: -1, y: -1, in: false }; box: { x0: number; y0: number; x1: number; y1: number } | null = null; private down: { x: number; y: number; b: number; t: number; shift: boolean } | null = null; private keys = new Set<string>(); private lastClick = { t: 0, line: '' }; hoverC = -1; hoverId = 0; private lastWarn = 0; private hurtAt = new Map<string, number>(); moved = 0; zoomed = 0; idleI = 0;
+  constructor(public g: Game, public canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
+    this.v = new View(g, canvas); this.ov = new Overlay(this, overlay); this.v.setQuality(settings.value.quality); this.v.planet.snap(); this.v.onSound = (k, p, vol) => { const d = p.distanceTo(this.v.rig.cam.position); if (d < 60) { const s = this.v.project(p); audio.play(k, (vol ?? 1) * Math.min(1, 14 / d), s ? (s.x / innerWidth) * 2 - 1 : 0); } };
+    const c = g.capital(g.me); if (c) this.v.rig.jump(cellDir(g, c.c), 34); this.v.rig.want = 15; this.listen(); this.bump();
+  }
+  bump() { this.tick.value++; }
+  get n() { return this.g.nations[this.g.me]; }
+  start() { this.last = performance.now(); const f = (t: number) => { this.raf = requestAnimationFrame(f); this.frame(t); }; this.raf = requestAnimationFrame(f); }
+  destroy() { cancelAnimationFrame(this.raf); this.off.forEach((f) => f()); this.v.dispose(); }
+  private frame(t: number) {
+    const dt = Math.min(0.1, (t - this.last) / 1000); this.last = t; const g = this.g;
+    this.camera(); const run = !this.paused && !this.over.value && this.panel.value !== 'menu';
+    if (run) { this.acc += dt * this.speed; let k = 0; const t0 = performance.now(); while (this.acc >= DT && k < 10 && performance.now() - t0 < 14) { g.step(); this.acc -= DT; k++; } if (this.acc > 1) this.acc = 0; }
+    const ev = g.drain(); if (ev.length) { this.v.events(ev); this.handle(ev); }
+    this.hover(); this.v.sel = this.sel; this.v.selB = this.selB || (this.look && g.blds.has(this.look) ? this.look : 0); this.v.hover = this.hoverId; this.v.render(dt, this.speed, !run);
+    if (t - this.ovT > 24) { this.ovT = t; this.ov.draw(dt); }
+    if (t - this.uiT > 220) { this.uiT = t; this.clean(); const cp = g.capital(g.me); if (cp && run && g.t > 30) { const w = g.winterAt(cp.c); if (w > 0.12 && this.wasW <= 0.12 && this.n.age < 6) this.alert('winter', cp.c); this.wasW = w; if (this.n.idle > 2 && this.n.idle > this.n.pop * 0.12) this.alert('jobs', cp.c); } this.bump(); audio.mood(this.n.age, [...g.byNation[g.me]].some((u) => g.t - u.hit < 6), g.winterAt(this.focusCell())); }
+    if (run && g.t - this.autoT > 150) { this.autoT = g.t; if (g.t > 60) void this.save('auto'); }
+    if (settings.value.autoQ && document.visibilityState === 'visible') { this.slow = this.v.fps < 26 ? this.slow + dt : Math.max(0, this.slow - dt); if (this.slow > 5 && this.v.quality > 0) { this.slow = 0; this.v.setQuality(this.v.quality - 1); this.v.fps = 45; } }
+  }
+  private clean() { for (const i of this.sel) if (!this.g.units.has(i)) this.sel.delete(i); if (this.selB && this.g.blds.get(this.selB)?.n !== this.g.me) this.selB = 0; if (this.look && !this.g.units.has(this.look) && !this.g.blds.has(this.look)) this.look = 0; const now = performance.now(); if (this.toasts.value.some((x) => now - x.at > 9000)) this.toasts.value = this.toasts.value.filter((x) => now - x.at <= 9000); if (this.banner.value && now - this.banner.value.t > (this.banner.value.kind === 'age' ? 6500 : 5000)) this.banner.value = null; }
+  focusCell() { const f = this.v.rig.focus; return nearest(this.g.w.geo, f.x, f.y, f.z, this.hoverC < 0 ? 0 : this.hoverC); }
+  async save(id = 'auto') { await saveSlot({ id, ...meta(this.g) }, toSave(this.g)); }
+  toast(text: string, icon: string, tone: Toast['tone'] = 'info', c = -1, n?: number) { const old = this.toasts.value; if (old.some((x) => x.text === text && performance.now() - x.at < 4000)) return; this.toasts.value = [...old, { id: this.tid++, text, icon, tone, c, at: performance.now(), n }].slice(-5); }
+  warn(text: string) { const t = performance.now(); if (t - this.lastWarn < 250) return; this.lastWarn = t; audio.play('no'); this.ov.note(text); }
+  go(c: number, d?: number) { if (c >= 0) this.v.rig.flyTo(cellDir(this.g, c), d); }
+  name(n: number) { return n === this.g.me ? YOU : this.g.civ(n).name; }
+  private handle(evs: Ev[]) {
+    const g = this.g, me = g.me, met = (n: number) => n === me || g.pair(me, n).met, nm = (n: number) => (met(n) ? g.civ(n).name : 'An unknown nation');
+    for (const e of evs) switch (e.k) {
+      case 'built': if (e.n === me) { const d = BLD[e.type]; if (e.type !== 'house' && g.t > 2) this.toast(`${d.name} finished`, d.icon, 'good', e.c); } else if (BLD[e.type].cat === 'wonder' && g.t > 2) this.toast(`${nm(e.n)} completed the ${BLD[e.type].name}`, BLD[e.type].icon, 'bad', met(e.n) ? e.c : -1, e.n); break;
+      case 'tech': if (e.n === me) { this.toast(`${TECHS[e.tech].name} learned`, TECHS[e.tech].icon, 'good'); audio.play('tech'); } break;
+      case 'age': if (e.n === me) { this.banner.value = { kind: 'age', a: e.age, t: performance.now() }; audio.play('age'); void this.save('auto'); } else if (met(e.n)) this.toast(`${nm(e.n)} entered the ${AGES[e.age - 1].name}`, 'hourglass', 'info', -1, e.n); break;
+      case 'met': if (e.a === me || e.b === me) { const o = e.a === me ? e.b : e.a; this.toast(`You met ${g.civ(o).name}`, g.civ(o).emblem, 'info', g.capital(o)?.c ?? -1, o); audio.play('meet'); } break;
+      case 'war': if (e.a === me || e.b === me) { this.banner.value = { kind: 'war', a: e.a, b: e.b, t: performance.now() }; audio.play('war'); } else if (met(e.a) && met(e.b)) this.toast(`${nm(e.a)} declared war on ${nm(e.b)}`, 'crossed-swords', 'info', -1, e.a); break;
+      case 'peace': if (e.a === me || e.b === me) { this.toast(`Peace with ${nm(e.a === me ? e.b : e.a)}`, 'peace-dove', 'good'); audio.play('meet'); } break;
+      case 'treaty': if (e.a === me || e.b === me) this.toast(`${TREATY_NAME[e.t]} ${e.on ? 'signed with' : 'ended with'} ${nm(e.a === me ? e.b : e.a)}`, 'scroll-unfurled', e.on ? 'good' : 'bad', -1, e.a === me ? e.b : e.a); break;
+      case 'offer': if (e.offer.to === me) audio.play('offer'); break;
+      case 'reply': this.toast(`${nm(e.from)}: “${e.why}”`, g.civ(e.from).emblem, e.ok ? 'good' : 'bad', -1, e.from); break;
+      case 'capture': if (e.from === me) { this.toast(`${nm(e.n)} captured ${g.cities.get(e.city)?.name ?? 'your city'}`, 'broken-wall', 'bad', g.cities.get(e.city)?.c ?? -1, e.n); this.alertC = g.cities.get(e.city)?.c ?? -1; audio.play('lost'); } else if (e.n === me) { this.toast(`${g.cities.get(e.city)?.name} is yours`, 'crown', 'good', g.cities.get(e.city)?.c ?? -1); audio.play('win'); } break;
+      case 'found': if (e.n === me && g.t > 2) this.toast(`${g.cities.get(e.city)?.name} founded`, 'village', 'good', g.cities.get(e.city)?.c ?? -1); break;
+      case 'ruin': if (e.n === me) this.ov.float(e.c, `+${Math.round(e.amt)} ${RES_DEFS[e.res].name}`, RES_DEFS[e.res].color); break;
+      case 'out': this.toast(e.n === me ? 'Your nation has fallen' : `${nm(e.n)} is no more`, 'tombstone', 'info', -1, e.n); break;
+      case 'vote': this.banner.value = { kind: 'vote', a: 0, t: performance.now() }; audio.play('meet'); break;
+      case 'nuke': this.toast(`${nm(e.n)} launched an atomic missile`, 'missile-launcher', 'bad', e.c, e.n); break;
+      case 'spacepart': this.toast(`${nm(e.n)} finished the ${SPACE_PARTS[e.part].name}`, SPACE_PARTS[e.part].icon, e.n === me ? 'good' : 'bad', -1, e.n); break;
+      case 'launch': this.toast(e.n === me ? 'The colony ship is on its way' : `${nm(e.n)} launched a colony ship`, 'rocket', e.n === me ? 'good' : 'bad', g.bldsOf[e.n].find((b) => b.type === 'space')?.c ?? -1, e.n); break;
+      case 'ecolead': this.toast(e.on ? `${nm(e.n)} leads the world economy. Four minutes to victory` : `${nm(e.n)} lost the economic lead`, 'chart', e.on === (e.n === me) ? 'good' : 'bad', -1, e.n); break;
+      case 'alert': if (e.n === me) this.alert(e.kind, e.c); break;
+      case 'trained': if (e.n === me) audio.play('ready', 0.5); break;
+      case 'win': this.over.value = true; this.v.all = true; this.v.planet.reveal(); audio.play(e.win.n === me && e.win.kind !== 'defeat' ? 'win' : 'lost'); this.panel.value = ''; break;
+    }
+  }
+  private alert(kind: string, c: number) {
+    const now = this.g.t, T = { attack: ['Under attack', 'crossed-swords', 14], starve: ['Your people are starving', 'meat', 40], winter: ['Winter is coming. Farms will slow', 'snowflake-2', 60], pop: ['No room to grow. Build homes', 'house', 75], idle: ['Your scout has nothing left to find by land', 'spyglass', 30], jobs: ['People have no work. Build more workplaces', 'person', 90], rout: ['Your troops are fleeing', 'run', 18] }[kind] as [string, string, number]; if (!T) return;
+    if (now - (this.hurtAt.get(kind) ?? -999) < T[2]) return; this.hurtAt.set(kind, now); const bad = kind === 'attack' || kind === 'starve' || kind === 'rout'; this.toast(T[0], T[1], bad ? 'bad' : 'info', c); if (kind === 'attack' || kind === 'rout') { this.alertC = c; this.ov.pulse(c); audio.play('alert'); }
+  }
+
+  // ───────────── input
+  private on<K extends keyof WindowEventMap>(el: EventTarget, k: K | string, f: (e: never) => void, o?: AddEventListenerOptions) { el.addEventListener(k, f as EventListener, o); this.off.push(() => el.removeEventListener(k, f as EventListener, o)); }
+  private listen() {
+    const c = this.canvas; this.on(window, 'resize', () => this.v.resize()); this.on(c, 'contextmenu', (e: MouseEvent) => e.preventDefault());
+    this.on(window, 'keydown', (e: KeyboardEvent) => this.key(e)); this.on(window, 'keyup', (e: KeyboardEvent) => this.keys.delete(e.code)); this.on(window, 'blur', () => { this.keys.clear(); this.down = null; this.box = null; });
+    this.on(c, 'wheel', (e: WheelEvent) => { e.preventDefault(); const p = this.dirAt(e.clientX, e.clientY); this.zoomed++; this.v.rig.zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY * (e.deltaMode ? 24 : 1))) * 0.0042), p); }, { passive: false });
+    const touches = new Map<number, { x: number; y: number }>(); let pinch = 0;
+    this.on(c, 'pointerdown', (e: PointerEvent) => { audio.unlock(); c.setPointerCapture(e.pointerId); if (e.pointerType === 'touch') { touches.set(e.pointerId, { x: e.clientX, y: e.clientY }); pinch = 0; if (touches.size > 1) { this.down = null; return; } } this.mouse = { x: e.clientX, y: e.clientY, in: true }; this.down = { x: e.clientX, y: e.clientY, b: e.button, t: performance.now(), shift: e.shiftKey }; (document.activeElement as HTMLElement)?.blur?.(); });
+    this.on(c, 'pointermove', (e: PointerEvent) => {
+      const px = this.mouse.x, py = this.mouse.y; this.mouse = { x: e.clientX, y: e.clientY, in: true };
+      if (e.pointerType === 'touch') {
+        const o = touches.get(e.pointerId); if (!o) return; touches.set(e.pointerId, { x: e.clientX, y: e.clientY }); const T = [...touches.values()];
+        if (T.length > 1) { const d = Math.hypot(T[0].x - T[1].x, T[0].y - T[1].y); if (pinch) this.v.rig.zoom(pinch / d); pinch = d; return; }
+        if (this.down && Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) > 9) this.down.b = 1; if (this.down?.b === 1) this.drag(e.clientX - o.x, e.clientY - o.y); return;
+      }
+      if (!this.down) return; if (this.down.b === 1) this.drag(e.clientX - px, e.clientY - py);
+      else if (this.down.b === 0 && this.mode.value.k === 'none' && Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) > 6) this.box = { x0: this.down.x, y0: this.down.y, x1: e.clientX, y1: e.clientY };
+    });
+    this.on(c, 'pointerup', (e: PointerEvent) => { touches.delete(e.pointerId); const d = this.down, bx = this.box; this.down = null; this.box = null; if (!d) return; if (bx) return this.boxSelect(bx, d.shift); if (d.b === 1) return; this.click(e.clientX, e.clientY, d.b, e.shiftKey, e.ctrlKey || e.metaKey, e.pointerType === 'touch'); });
+    this.on(c, 'pointerleave', () => { this.mouse.in = false; }); this.on(c, 'pointerenter', () => { this.mouse.in = true; });
+  }
+  private drag(dx: number, dy: number) { const k = (this.v.rig.dist * 0.72) / innerHeight; this.v.rig.pan(-dx * k, dy * k * 1.15); this.moved++; }
+  private camera() {
+    const K = this.keys, has = (...c: string[]) => c.some((x) => K.has(x)), typing = this.armed.value; let x = 0, y = 0;
+    if (has('ArrowLeft') || (!typing && has('KeyA'))) x--; if (has('ArrowRight') || (!typing && has('KeyD'))) x++; if (has('ArrowUp') || (!typing && has('KeyW'))) y++; if (has('ArrowDown') || (!typing && has('KeyS'))) y--;
+    if (settings.value.edge && this.mouse.in && !this.box) { const m = this.mouse, w = innerWidth, h = innerHeight; if (m.x < 6) x--; if (m.x > w - 6) x++; if (m.y < 6) y++; if (m.y > h - 6) y--; }
+    if (x || y) this.moved++; const f = has('ShiftLeft', 'ShiftRight') ? 1.9 : 1; this.v.rig.push(x * f, y * f); this.v.rig.turn(typing ? 0 : (has('KeyQ') ? 1 : 0) - (has('KeyE') ? 1 : 0));
+  }
+  key(e: KeyboardEvent) {
+    const tag = (e.target as HTMLElement)?.tagName; if (tag === 'INPUT' || tag === 'TEXTAREA' || this.over.value) return; const k = e.code; if (e.metaKey || (e.ctrlKey && !/^Digit/.test(k))) return;
+    if (['Space', 'Tab', 'ArrowUp', 'ArrowDown'].includes(k)) e.preventDefault(); if (k === 'Escape') { if (!e.repeat) this.escape(); return; }
+    if (this.panel.value === 'menu') return; if (this.armed.value && /^Key/.test(k) && !e.repeat) { const l = k.slice(3), d = Object.values(BLD).find((b) => b.key === l); if (l !== 'B' || d) { this.armed.value = false; if (d) { if (!this.g.unlocked(this.g.me, d)) this.warn('Not available yet'); else { this.tab.value = d.cat; this.setBuild(d.id); } } return; } }
+    this.keys.add(k); if (e.repeat) return;
+    const D = /^Digit(\d)$/.exec(k); if (D) { const i = +D[1]; e.preventDefault(); if (e.ctrlKey || e.altKey) { this.groups[i] = [...this.sel]; this.toast(`Group ${i} set`, 'flying-flag', 'info'); } else { const ids = this.groups[i].filter((u) => this.g.units.has(u)); if (ids.length) { const same = ids.length === this.sel.size && ids.every((u) => this.sel.has(u)); this.select(ids); if (same) this.go(this.g.units.get(ids[0])!.c); } } return; }
+    const pan = (p: Panel) => { this.panel.value = this.panel.value === p ? '' : p; audio.play('page'); };
+    switch (k) {
+      case 'KeyB': this.selB = 0; this.sel.clear(); this.look = 0; this.armed.value = true; this.panel.value = ''; this.bump(); break;
+      case 'KeyT': pan('tech'); break; case 'KeyN': pan('nations'); break; case 'KeyM': pan('economy'); break; case 'KeyV': pan('victory'); break;
+      case 'KeyH': { const c = this.g.capital(this.g.me); if (c) this.go(c.c, 15); break; } case 'Space': if (this.alertC >= 0) this.go(this.alertC, 14); else { const c = this.g.capital(this.g.me); if (c) this.go(c.c, 15); } break;
+      case 'KeyP': this.togglePause(); break; case 'Equal': case 'NumpadAdd': this.setSpeed(1); break; case 'Minus': case 'NumpadSubtract': this.setSpeed(-1); break;
+      case 'KeyF': if (this.army().length) this.setMode({ k: 'amove' }); break; case 'KeyX': this.cmd('stop'); break; case 'KeyC': this.cmd('stance'); break; case 'KeyG': this.cmd('form'); break;
+      case 'KeyR': this.cmd('rally'); break; case 'KeyZ': this.cmd('march'); break; case 'Tab': case 'Period': this.nextIdle(); break; case 'KeyL': this.allArmy(); break;
+      case 'Delete': if (this.selB && this.g.blds.get(this.selB)?.type !== 'city') { this.g.demolish(this.selB); this.selB = 0; } break;
+    }
+    this.bump();
+  }
+  escape() { if (this.mode.value.k !== 'none') return this.setMode({ k: 'none' }); if (this.armed.value) { this.armed.value = false; return; } if (this.panel.value) { this.panel.value = ''; return; } if (this.sel.size || this.selB || this.look) { this.clear(); return; } this.panel.value = 'menu'; }
+  togglePause() { this.paused = !this.paused; audio.play('click'); this.bump(); }
+  static SPEEDS = [0.5, 1, 2, 4];
+  setSpeed(d: number) { const S = Session.SPEEDS, i = S.indexOf(this.speed); this.speed = S[Math.max(0, Math.min(S.length - 1, i + d))]; this.paused = false; audio.play('click'); this.bump(); }
+  setMode(m: Mode) { this.mode.value = m; this.armed.value = false; this.v.ghost = null; this.v.marks = []; this.v.range = null; this.marksFor = -1; this.canvas.style.cursor = m.k === 'none' ? '' : 'crosshair'; }
+  setBuild(t: string) { if (this.mode.value.k === 'build' && (this.mode.value as { type: string }).type === t) return this.setMode({ k: 'none' }); this.setMode({ k: 'build', type: t }); this.selB = 0; this.sel.clear(); audio.play('click'); this.bump(); }
+  clear() { this.sel.clear(); this.selB = 0; this.look = 0; this.bump(); }
+  select(ids: number[], add = false) { if (!add) this.sel.clear(); ids.forEach((i) => this.sel.add(i)); this.selB = 0; this.look = 0; this.bump(); if (ids.length) audio.play('select', 0.6); }
+  selectB(id: number) { this.sel.clear(); this.selB = id; this.look = 0; audio.play('select', 0.6); this.bump(); }
+  units() { return [...this.sel].map((i) => this.g.units.get(i)).filter((u): u is Unit => !!u); }
+  army() { return this.units().filter((u) => !LINES[u.line].civilian); }
+  idle() { return this.g.byNation[this.g.me].filter((u) => u.o.k === 'idle' && !u.tgt && (LINES[u.line].civilian || u.line === 'scout') && u.line !== 'supply'); }
+  nextIdle() { const l = this.idle(); if (!l.length) { this.warn('No scouts or settlers are waiting'); return; } const u = l[this.idleI++ % l.length]; this.select([u.id]); this.go(u.c); }
+  allArmy() { this.select(this.g.byNation[this.g.me].filter((u) => !LINES[u.line].civilian && u.line !== 'scout').map((u) => u.id)); }
+  cmd(k: string) {
+    const g = this.g, us = this.units(), ids = us.map((u) => u.id); if (!us.length) return; audio.play('click');
+    if (k === 'stop') g.stop(ids); else if (k === 'stance') { const s = ((us[0].stance + 1) % 3) as 0 | 1 | 2; us.forEach((u) => (u.stance = s)); } else if (k === 'form') { const s = ((us[0].form + 1) % 3) as 0 | 1 | 2; us.forEach((u) => (u.form = s)); }
+    else if (k === 'explore') g.order(ids.filter((i) => g.units.get(i)!.line === 'scout'), 'explore', us[0].c); else if (k === 'amove') this.setMode({ k: 'amove' }); else if (k === 'found') this.setMode({ k: 'found' });
+    else if (k === 'rally' || k === 'march') { const G = us.filter((u) => u.line === 'general'); if (!G.length) return; const ok = G.filter((u) => u.ab <= g.t); if (!ok.length) return this.warn(`Ready in ${Math.ceil(G[0].ab - g.t)} s`); g.ability(ok.map((u) => u.id), k); for (const u of ok) { const p = this.v.posOf(u.id); if (p) this.v.fx.wave(p.clone().multiplyScalar(1 + 0.1 / g.R), k === 'rally' ? '#ffd877' : '#a8e6ff', 6, 1); } audio.play('horn'); }
+    this.bump();
+  }
+
+  // ───────────── the pointer
+  dirAt(x: number, y: number) { return this.v.rig.pick((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2); }
+  cellAt(x: number, y: number) { const d = this.dirAt(x, y); return d ? nearest(this.g.w.geo, d.x, d.y, d.z, Math.max(0, this.hoverC)) : -1; }
+  unitAt(x: number, y: number): Unit | null {
+    let b: Unit | null = null, m = 1e9; const r = Math.max(15, Math.min(34, 420 / this.v.rig.dist));
+    for (const u of this.g.units.values()) { const v = this.v.units.get(u.id); if (!v?.vis) continue; const p = this.v.project(v.p.clone().multiplyScalar(this.g.R + v.alt + 0.25)); if (!p) continue; const d = Math.hypot(p.x - x, p.y - y); if (d < r && d < m) { m = d; b = u; } } return b;
+  }
+  bldAt(c: number): Building | null { if (c < 0) return null; const g = this.g, id = g.bAt[c]; if (id) return g.blds.get(id) ?? null; for (const x of disc(g.w.geo, c, 1.4)) { const b = g.bAt[x] ? g.blds.get(g.bAt[x]) : null; if (b && (dist(g.w.geo, x, c) < 0.9 || b.type === 'city')) return b; } return null; }
+  known(b: Building) { return b.n === this.g.me || !!this.g.explored[this.g.me][b.c]; }
+  private wasW = 1; private marksFor = -1; private hovT = 0;
+  private hover() {
+    const m = this.mouse, g = this.g, M = this.mode.value; const now = performance.now(); if (now - this.hovT < 30) return; this.hovT = now;
+    const c = m.in ? this.cellAt(m.x, m.y) : -1; if (c >= 0) this.hoverC = c; this.hoverId = 0;
+    if (M.k === 'build') { if (c >= 0) { const best = this.snap(M.type, c); this.v.ghost = { type: M.type, c: best, ok: !g.whyNotBuild(g.me, M.type, best) && g.can(g.me, g.buildCost(g.me, M.type)) }; const d = BLD[M.type]; this.v.range = d.range ? { c: best, r: d.range, col: '#ffd98a' } : null; const f = this.focusCell(); if (f !== this.marksFor) { this.marksFor = f; this.v.marks = []; for (const x of disc(g.w.geo, f, Math.min(15, 6 + this.v.rig.dist * 0.4))) if (g.owner[x] === g.me && !g.whyNotBuild(g.me, M.type, x)) { const r = d.need === 'flat' || d.need === 'coast' ? 1 : g.richness(g.me, d, x); this.v.marks.push({ c: x, col: r > 0.85 ? '#a5e86a' : r > 0.55 ? '#ffe08a' : '#ffa15a', r: 0.4 }); } } } }
+    else if (M.k === 'found') { if (c >= 0) this.v.ghost = { type: 'city', c, ok: !g.whyNotCity(g.me, c) }; } else if (M.k === 'nuke') { if (c >= 0) this.v.range = { c, r: 6, col: '#ff6a4a' }; }
+    else if (m.in && !this.box) { const u = this.unitAt(m.x, m.y); if (u) this.hoverId = u.id; const foe = u ? g.hostile(g.me, u.n) : (() => { const b = this.bldAt(c); return b ? g.hostile(g.me, b.n) && this.known(b) : false; })(); this.canvas.style.cursor = foe && this.sel.size ? 'crosshair' : u ? 'pointer' : M.k === 'amove' ? 'crosshair' : ''; }
+  }
+  /** Placement helps a little: slides to the nearest legal, richest cell. */
+  private snap(type: string, c: number) { const g = this.g; if (!g.whyNotBuild(g.me, type, c)) return c; let b = c, v = -1; for (const x of disc(g.w.geo, c, 1.6)) if (!g.whyNotBuild(g.me, type, x)) { const s = g.richness(g.me, BLD[type], x) - dist(g.w.geo, x, c) * 0.3; if (s > v) { v = s; b = x; } } return b; }
+  why(): string { const M = this.mode.value, g = this.g; if (M.k === 'build' && this.v.ghost) { const w = g.whyNotBuild(g.me, M.type, this.v.ghost.c); if (w) return w; if (!g.can(g.me, g.buildCost(g.me, M.type))) return 'Not enough resources'; const d = BLD[M.type]; if (d.need === 'rare') { const r = RARES[g.w.rare[this.v.ghost.c]]; return r ? `Claims ${r.name}` : ''; } return d.res !== undefined && d.need !== 'flat' && d.need !== 'coast' && d.need !== 'oil' ? `Yield ${Math.round(g.richness(g.me, d, this.v.ghost.c) * 100)}%` : ''; } if (M.k === 'found' && this.v.ghost) return g.whyNotCity(g.me, this.v.ghost.c) || 'Found a city here'; if (M.k === 'amove') return 'Attack toward…'; if (M.k === 'nuke') return 'Choose a target'; return ''; }
+  private boxSelect(b: { x0: number; y0: number; x1: number; y1: number }, add: boolean) {
+    const [x0, x1] = [Math.min(b.x0, b.x1), Math.max(b.x0, b.x1)], [y0, y1] = [Math.min(b.y0, b.y1), Math.max(b.y0, b.y1)], g = this.g, hit: Unit[] = [];
+    for (const u of g.byNation[g.me]) { const v = this.v.units.get(u.id); if (!v?.vis) continue; const p = this.v.project(v.p.clone().multiplyScalar(g.R + v.alt + 0.2)); if (p && p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1) hit.push(u); }
+    const arm = hit.filter((u) => !LINES[u.line].civilian); this.select((arm.length ? arm : hit).map((u) => u.id), add);
+  }
+  click(x: number, y: number, b: number, shift: boolean, ctrl: boolean, touch: boolean) {
+    const g = this.g, M = this.mode.value, c = this.cellAt(x, y); if (this.armed.value) this.armed.value = false;
+    if (b === 2) { if (M.k !== 'none') return this.setMode({ k: 'none' }); return this.command(x, y, c, ctrl); } if (c < 0) { this.clear(); return; }
+    if (M.k === 'build') { const at = this.snap(M.type, c), w = g.whyNotBuild(g.me, M.type, at); if (w) return this.warn(w); if (!g.can(g.me, g.buildCost(g.me, M.type))) return this.warn('Not enough resources'); g.build(g.me, M.type, at); this.marksFor = -1; if (!shift) this.setMode({ k: 'none' }); this.bump(); return; }
+    if (M.k === 'amove') { g.order([...this.sel], 'amove', c); this.v.fx.ping(this.v.cellPos(c), '#ff8a5a'); audio.play('order'); if (!shift) this.setMode({ k: 'none' }); return; }
+    if (M.k === 'found') { const s = this.units().find((u) => u.line === 'settler'), w = g.whyNotCity(g.me, c); if (w) return this.warn(w); if (s) { g.order([s.id], 'found', c); this.v.fx.ping(this.v.cellPos(c), '#c8ff9a'); audio.play('order'); } return this.setMode({ k: 'none' }); }
+    if (M.k === 'nuke') { const s = g.blds.get(M.b); if (s) g.nukeAt(g.me, s, c); return this.setMode({ k: 'none' }); }
+    const pl = this.ov.hit(x, y); if (pl) { const city = g.cities.get(pl); if (city) { if (city.n === g.me) this.selectB(city.b); else { this.clear(); this.look = city.b; } this.bump(); return; } }
+    const u = this.unitAt(x, y);
+    if (u && u.n === g.me) { const now = performance.now(), dbl = now - this.lastClick.t < 360 && this.lastClick.line === u.line; this.lastClick = { t: now, line: u.line }; if (dbl || ctrl) return this.select(g.byNation[g.me].filter((o) => o.line === u.line && this.v.units.get(o.id)?.vis).map((o) => o.id), shift); if (shift && this.sel.has(u.id)) { this.sel.delete(u.id); return this.bump(); } return this.select([u.id], shift); }
+    if (touch && this.sel.size) return this.command(x, y, c, false);
+    if (u) { this.clear(); this.look = u.id; return this.bump(); }
+    const bl = this.bldAt(c); if (bl && this.known(bl)) { if (bl.n === g.me) return this.selectB(bl.id); this.clear(); this.look = bl.id; return this.bump(); }
+    this.clear();
+  }
+  private command(x: number, y: number, c: number, ctrl: boolean) {
+    const g = this.g; if (c < 0) return;
+    if (this.selB) { const b = g.blds.get(this.selB); if (b && BLD[b.type].trains) { b.rally = this.bldAt(c)?.id === b.id ? -1 : c; if (b.rally >= 0) this.v.fx.ping(this.v.cellPos(c), '#ffe9b0'); audio.play('order'); } return this.bump(); }
+    const us = this.units(); if (!us.length) return; const ids = us.map((u) => u.id), t = this.unitAt(x, y), bl = this.bldAt(c); if (!g.explored[g.me][c] && !us.some((u) => u.line === 'scout')) { /* marching into the unknown is allowed */ }
+    const foe = t && t.n !== g.me ? t : bl && bl.n !== g.me && this.known(bl) ? bl : null;
+    if (foe) { if (g.hostile(g.me, foe.n)) { const can = us.filter((u) => canHit(u, foe) && !LINES[u.line].civilian), rest = us.filter((u) => !can.includes(u)); if (can.length) { g.order(can.map((u) => u.id), 'attack', foe.c, foe.id); this.v.fx.ping(this.v.posOf(foe.id) ?? this.v.cellPos(c), '#ff6a4a', 1); audio.play('attack'); } if (rest.length) g.order(rest.map((u) => u.id), 'move', c); return; } if (t) { this.focusN.value = foe.n; this.warn(`You are at peace with ${g.civ(foe.n).name}`); return; } }
+    if (us.length === 1 && us[0].line === 'settler' && !g.whyNotCity(g.me, c) && ctrl) g.order(ids, 'found', c); else g.order(ids, ctrl ? 'amove' : 'move', c); this.v.fx.ping(this.v.cellPos(c), ctrl ? '#ff8a5a' : '#c8ff9a'); audio.play('order');
+  }
+  sail(u: Unit) { return atSea(this.g, u); }
+  static V3 = THREE.Vector3;
+}
+export type { Line };

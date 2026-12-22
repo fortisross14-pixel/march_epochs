@@ -1,0 +1,12 @@
+import { setSetting, settings } from '../app/store';
+import { audio } from '../audio/audio';
+import { Btn } from './bits';
+const Slide = ({ label, k }: { label: string; k: 'music' | 'sfx' }) => <label class="srow"><span>{label}</span><input type="range" min="0" max="1" step="0.05" value={settings.value[k]} onInput={(e) => setSetting(k, +e.currentTarget.value)} onChange={() => { audio.unlock(); audio.play('built'); }} /><b>{Math.round(settings.value[k] * 100)}</b></label>;
+const Tog = ({ label, k }: { label: string; k: 'edge' | 'hints' | 'autoQ' }) => <div class="srow"><span>{label}</span><span class="seg"><Btn on={!settings.value[k]} onClick={() => setSetting(k, false)}>Off</Btn><Btn on={settings.value[k]} onClick={() => setSetting(k, true)}>On</Btn></span></div>;
+export function SettingsBox({ onQuality }: { onQuality?: (q: number) => void }) {
+  const S = settings.value;
+  return <div class="sets"><Slide label="Music" k="music" /><Slide label="Sounds" k="sfx" /><div class="srow"><span>Graphics</span><span class="seg">{['Light', 'Normal', 'High', 'Best'].map((t, i) => <Btn key={t} on={S.quality === i} onClick={() => { setSetting('quality', i); onQuality?.(i); }}>{t}</Btn>)}</span></div>
+    <Tog label="Lower graphics if slow" k="autoQ" /><div class="srow"><span>Text size</span><span class="seg">{([['Normal', 1], ['Large', 1.12]] as const).map(([t, v]) => <Btn key={t} on={S.text === v} onClick={() => setSetting('text', v)}>{t}</Btn>)}</span></div><Tog label="Move at screen edges" k="edge" /><Tog label="Advisor tips" k="hints" /></div>;
+}
+const K: [string, string][] = [['W A S D', 'Move the camera'], ['Q E', 'Turn'], ['Wheel', 'Zoom'], ['Left click', 'Select, or drag a box'], ['Right click', 'Move or attack'], ['Ctrl + right click', 'March and fight'], ['B, then a letter', 'Build'], ['F', 'Attack toward'], ['X', 'Stop'], ['C and G', 'Stance and formation'], ['R and Z', 'General: rally, forced march'], ['L', 'Select the whole army'], ['Ctrl + 1 to 9', 'Save a group'], ['Tab', 'Next idle unit'], ['Space', 'Go to the last alarm'], ['T N M V', 'Research, nations, economy, victory'], ['P + −', 'Pause and speed']];
+export const HelpBox = () => <div class="keys">{K.map(([k, t]) => <p key={k}><kbd>{k}</kbd><span>{t}</span></p>)}</div>;
