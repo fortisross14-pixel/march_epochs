@@ -1,0 +1,242 @@
+// Rival leaders. They play by the player's rules and commands; difficulty only changes how fast
+// they think, how much they gather and how large an army they keep.
+import { AGES, FOOD, IRON, KNOW, OIL, RARES, STONE, URANIUM, WOOD, type Bag } from '../data/base';
+import { BLD, BUILDINGS } from '../data/buildings';
+import { CIVS } from '../data/civs';
+import { TECHS, TECHS_PER_AGE } from '../data/techs';
+import { LINES, type Line } from '../data/units';
+import { declareWar, propose, setTreaty, ballot } from './diplomacy';
+import { IX, type Game } from './game';
+import { disc, dist } from './geo';
+import type { AIState, Building, City, Nation, Unit } from './types';
+
+export function aiInit(g: Game, n: Nation) {
+  const t = CIVS[n.civ].ai, j = () => (g.rng.next() - 0.5) * 0.2, s = { aggr: t.aggr + j(), tradeK: t.trade + j(), sci: t.sci + j(), exp: t.expand + j(), loyal: t.loyal };
+  const rank: [AIState['plan'], number][] = [['war', s.aggr], ['science', s.sci], ['trade', s.tradeK], ['dipl', t.loyal - 0.1 + j()]];
+  rank.sort((a, b) => b[1] - a[1]);
+  n.ai = { t: g.rng.next() * 3, plan: rank[0][0], target: -1, warT: g.diff().warStart * (1.25 - s.aggr * 0.5), staging: -1, wave: [], mode: 'peace', offerT: 200 + g.rng.next() * 120, threat: -99, noRes: 0, focus: 0, launched: 0, ...s };
+}
+const total = (b: Bag) => b.reduce((x, y) => x + y, 0);
+
+export function aiThink(g: Game, n: Nation) {
+  const ai = n.ai!, id = n.id, cities = g.citiesOf(id); if (!cities.length) return;
+  priorities(g, n);
+  const save = progress(g, n);       // resources being saved for the next age, or null
+  economy(g, n, cities, save);
+  army(g, n, save);
+  roles(g, n, cities);
+  war(g, n, cities);
+  if (g.t > ai.offerT) { ai.offerT = g.t + 22 + g.rng.next() * 26; talk(g, n); }
+  endgame(g, n);
+}
+
+function priorities(g: Game, n: Nation) {
+  const w = [2, 2, 1, 2, 2, 2];
+  if (n.age <= 2) w[WOOD] = 3;
+  if (n.age >= 2) w[KNOW] = 3;
+  const next = AGES[n.age]; if (next) next.cost.forEach((c, r) => { if (c > n.res[r] * 1.6) w[r] = Math.min(3, w[r] + 1); });
+  n.weight = w; n.auto = true;
+}
+/** Research and ages. Returns the bag being saved up, if any. */
+function progress(g: Game, n: Nation): Bag | null {
+  const id = n.id, ai = n.ai!;
+  if (n.age < 8 && n.ageP < 0 && g.techsInAge(id) >= TECHS_PER_AGE) { if (g.advance(id)) return null; }
+  if (n.tech < 0) {
+    let best = -1, bv = -1e9;
+    TECHS.forEach((t, i) => {
+      if (n.techs[i] || t.age > n.age) return;
+      const c = g.techCost(id, i); if (!g.can(id, c)) return;
+      let v = { war: 0.8 + ai.aggr, civics: 1 + ai.exp * 0.4, economy: 1.15 + ai.tradeK * 0.3, science: 0.9 + ai.sci * 0.6 }[t.branch] * 10 + g.rng.next() * 3 - total(c) / (40 + n.age * n.age * 22);
+      if (t.age === n.age) v += 4; if (t.id === 'farming') v += 30; if (t.eff?.city_limit) v += 7 * ai.exp + 2; if (t.unlock?.includes('space') || t.unlock?.includes('stock') || t.unlock?.includes('un')) v += 14; if (t.tiers?.includes('inf')) v += 4 + (g.t - ai.threat < 60 ? 10 : 0);
+      if (t.id === 'sailing' || t.id === 'navigation') v += 3;
+      if (v > bv) { bv = v; best = i; }
+    });
+    const ready = g.techsInAge(id) >= TECHS_PER_AGE && n.age < 8;
+    if (best >= 0 && (!ready || g.rng.next() < 0.25)) g.research(id, best);
+  }
+  return n.age < 8 && n.ageP < 0 && g.techsInAge(id) >= TECHS_PER_AGE ? g.ageCost(id) : null;
+}
+const affordable = (g: Game, n: Nation, c: Bag, save: Bag | null, k = 1) => c.every((v, r) => v === 0 || n.res[r] - v >= (save ? save[r] * 0.55 * k : 0));
+
+export function findSpot(g: Game, n: number, type: string, near?: City): number {
+  const d = BLD[type], cs = near ? [near] : g.citiesOf(n); let best = -1, bv = -1e9;
+  if (d.need === 'rare') { for (const c of cs) for (const x of disc(g.w.geo, c.c, 14)) if (g.w.rare[x] >= 0 && g.owner[x] === n && !g.whyNotBuild(n, type, x)) return x; return -1; }
+  for (const c of cs) {
+    const area = disc(g.w.geo, c.c, 9);
+    for (let i = 7; i < area.length; i++) {
+      const x = area[i]; if (g.owner[x] !== n || g.bAt[x] || (d.res === undefined && d.need === 'flat' && g.rng.next() < 0.5)) continue;
+      if (g.whyNotBuild(n, type, x)) continue;
+      const v = (d.res !== undefined ? g.richness(n, d, x) * 9 : d.border ? 3 : 0) - dist(g.w.geo, x, c.c) * (d.id === 'tower' || d.id === 'fort' ? -0.4 : 0.55) + g.rng.next();
+      if (v > bv) { bv = v; best = x; }
+    }
+  }
+  return best;
+}
+function tryBuild(g: Game, n: Nation, type: string, save: Bag | null, k = 1, city?: City): boolean {
+  const d = BLD[type]; if (!g.unlocked(n.id, d)) return false;
+  if (!affordable(g, n, g.buildCost(n.id, type), save, k)) return false;
+  const s = findSpot(g, n.id, type, city); if (s < 0) return false;
+  return !!g.build(n.id, type, s);
+}
+function economy(g: Game, n: Nation, cities: City[], save: Bag | null) {
+  const id = n.id, ai = n.ai!, B = g.bldsOf[id]; let sites = 0; const have: Record<string, number> = {};
+  for (const b of B) { have[b.type] = (have[b.type] ?? 0) + 1; if (b.prog < 1) sites++; }
+  if (sites >= 2 + Math.floor(n.pop / 14)) return;
+  const pend = (t: string) => B.some((b) => b.type === t && b.prog < 1);
+  if (!have.lumber) { if (tryBuild(g, n, 'lumber', null)) return; }
+  if (!have.hunt && !have.farm) { if (tryBuild(g, n, 'hunt', null)) return; }
+  if ((n.cap * 0.68 - n.pop < 3 || n.cap - n.pop - n.army < 3) && !pend('house') && n.cap < 150) { if (tryBuild(g, n, 'house', null)) return; }
+  // workplaces: enough slots for everybody, in good proportion
+  const slots = [0, 0, 0, 0, 0, 0]; for (const b of B) { const d = BLD[b.type]; if (d.res !== undefined) slots[d.res] += d.slots!; }
+  const want = [n.pop * 0.4 + 2, n.pop * 0.24 + 2, n.pop * 0.13 + (n.age > 1 ? 1 : 0), n.age >= 2 ? n.pop * 0.24 + 1 : 0, n.age >= 3 ? n.pop * 0.18 + 1 : 0, n.age >= 6 ? n.pop * 0.14 + 2 : 0];
+  if (n.rate[FOOD] < 0.3 + n.age * 0.1) want[FOOD] += 4;
+  if (slots.reduce((a, b) => a + b, 0) < n.pop + 5) {
+    const by: string[][] = [['farm', 'hunt', 'dock'], ['lumber'], ['quarry'], ['library'], ['mine'], ['oilwell']];
+    const order = want.map((w, r) => ({ r, k: w - slots[r] })).filter((x) => x.k > 0).sort((a, b) => b.k - a.k);
+    for (const o of order) for (const t of o.r === FOOD && !n.techs[IX.farming] ? ['hunt'] : by[o.r]) if (tryBuild(g, n, t, null)) return;
+  } else for (const [r, t] of [[KNOW, 'library'], [IRON, 'mine'], [OIL, 'oilwell'], [STONE, 'quarry']] as const) if (want[r] > 0 && slots[r] === 0 && tryBuild(g, n, t, null)) return;
+  if (g.t < 200 && (have.lumber ?? 0) < 1) { tryBuild(g, n, 'lumber', null); return; }
+  if (g.t > 60 && !have.barracks && tryBuild(g, n, 'barracks', null)) return;
+  if (tryBuild(g, n, 'post', save, 0.4)) return;
+  for (const c of cities) { const loc = (t: string) => B.some((b) => b.type === t && b.city === c.id); for (const t of ['granary', 'market', 'temple', 'foundry', 'refinery']) if (!loc(t) && tryBuild(g, n, t, save, 0.7, c)) return; }
+  if ((have.library ?? 0) < cities.length * 2 && n.age >= 3 && tryBuild(g, n, 'library', save, 1)) return;
+  if (!have.stable && n.age >= 2 && tryBuild(g, n, 'stable', save)) return;
+  if (!have.siegeworks && n.age >= 3 && tryBuild(g, n, 'siegeworks', save)) return;
+  if ((have.barracks ?? 0) < Math.min(cities.length, 1 + Math.floor(n.age / 3)) && tryBuild(g, n, 'barracks', save)) return;
+  if (!have.dock && n.age >= 3 && tryBuild(g, n, 'dock', save)) return;
+  if (!have.airbase && n.age >= 7 && tryBuild(g, n, 'airbase', save)) return;
+  if ((have.tower ?? 0) < cities.length * (ai.aggr < 0.5 ? 2 : 1) && n.age >= 2 && tryBuild(g, n, 'tower', save)) return;
+  if ((have.fort ?? 0) < cities.length && n.age >= 4 && tryBuild(g, n, 'fort', save)) return;
+  if (g.rng.next() < 0.25 * (0.5 + ai.sci) && !save) for (const d of BUILDINGS) if (d.id.startsWith('w_') && g.uniq[d.id] === undefined && d.age >= n.age - 1 && !B.some((b) => b.prog < 1 && b.type.startsWith('w_')) && tryBuild(g, n, d.id, null)) return;
+  if (ai.plan === 'war' && !have.silo && g.hasRare(id, URANIUM) && ai.aggr > 0.7 && g.s.diff !== 'easy' && tryBuild(g, n, 'silo', save)) return;
+  // swap a big surplus for what is missing
+  if (have.market) { let lo = -1, hi = -1; const need = save ?? n.res.map((_, r) => 120 + n.age * 60 * (r === OIL && n.age < 6 ? 0 : r === IRON && n.age < 3 ? 0 : r === KNOW && n.age < 2 ? 0 : 1)); for (let r = 0; r < 6; r++) { const k = need[r] > 0 ? n.res[r] / need[r] : 9; if (need[r] > 0 && (lo < 0 || k < n.res[lo] / Math.max(1, need[lo]))) lo = r; if ((hi < 0 || n.res[r] - need[r] > n.res[hi] - need[hi])) hi = r; } if (lo >= 0 && hi >= 0 && lo !== hi && n.res[lo] < need[lo] && n.res[hi] > need[hi] * 1.5 + 150) g.exchange(id, hi, lo, Math.min(200, n.res[hi] * 0.2)); }
+}
+function army(g: Game, n: Nation, save: Bag | null) {
+  const id = n.id, ai = n.ai!, D = g.diff(), mine = g.byNation[id], threat = g.t - ai.threat < 45, atWar = wars(g, id).length > 0;
+  const cnt = (l: Line) => mine.reduce((s, u) => s + (u.line === l ? 1 : 0), 0) + g.queued(id, l);
+  const goal = Math.max(3, n.cap * 0.3) * D.aiArmy * (0.62 + ai.aggr * 0.5) * (atWar ? 1.3 : 1) * (g.t < 150 ? 0.3 : g.t < 420 ? 0.7 : 1);
+  const spend = threat ? null : save;
+  const at = (l: Line) => g.bldsOf[id].filter((b) => b.prog >= 1 && BLD[b.type].trains?.includes(l) && b.q.length < 2).sort((a, b) => a.q.length - b.q.length)[0];
+  const train = (l: Line, k = 1) => { if (g.trainable(id, l)) return false; const b = at(l); if (!b || !affordable(g, n, g.unitCost(id, l), l === 'settler' ? null : spend, k)) return false; if (n.pop + n.army + LINES[l].pop > n.cap + 1) return false; return !g.train(b, l); };
+  if (!cnt('scout') && n.age <= 5) train('scout');
+  if (n.cities < n.cityLimit && !cnt('settler') && !threat && g.t > 90 && site(g, n) >= 0) { if (train('settler')) return; if (n.pop > 7) return; }
+  const have = cnt('inf') + cnt('ranged') + cnt('cav') * 2 + cnt('siege') * 2;
+  if (have < goal) {
+    const mix: [Line, number][] = [['inf', 0.38], ['ranged', 0.3], ['cav', 0.2], ['siege', atWar || ai.mode !== 'peace' ? 0.16 : 0.06]];
+    mix.sort((a, b) => cnt(a[0]) / a[1] - cnt(b[0]) / b[1]);
+    for (const [l] of mix) if (train(l)) break;
+  }
+  if (n.age >= 3 && have > 8 && !cnt('general')) train('general');
+  if (n.age >= 3 && atWar && cnt('supply') < 1) train('supply');
+  if (n.age >= 3 && cnt('ship') < (atWar ? 3 : 1) * (g.w.landSize.length > 1 ? 1 : 0)) train('ship', 1.2);
+  if (n.age >= 7) { if (cnt('bomber') < (atWar ? 3 : 1)) train('bomber', 1.2); if (cnt('fighter') < 2) train('fighter', 1.2); }
+  const silo = g.bldsOf[id].find((b) => b.type === 'silo' && b.prog >= 1); if (silo && !silo.workers && !silo.q.length && atWar) g.train(silo, 'nuke');
+  if (silo && silo.workers && ai.target >= 0 && g.pair(id, ai.target).war) { const c = g.capital(ai.target); if (c && !(g.nations[ai.target].human && g.s.diff === 'easy')) g.nukeAt(id, silo, c.c); }
+}
+const wars = (g: Game, n: number) => { const o: number[] = []; for (let i = 0; i < g.count; i++) if (i !== n && g.nations[i].alive && g.pair(i, n).war) o.push(i); return o; };
+
+/** The best place for the next city that this nation knows about. */
+export function site(g: Game, n: Nation): number {
+  const id = n.id, cs = g.citiesOf(id), w = g.w, sail = n.techs[IX.navigation] ? 2 : n.techs[IX.sailing] ? 1 : 0; let best = -1, bv = 0;
+  for (let t = 0; t < 60; t++) {
+    let c: number;
+    if (t < 46 || !sail) { const from = g.rng.pick(cs), ring = disc(w.geo, from.c, 17); c = ring[Math.floor(ring.length * (0.3 + 0.7 * g.rng.next()))]; } else c = g.rng.int(w.n);
+    if (c === undefined || w.land[c] < 0 || !g.explored[id][c] || g.owner[c] >= 0 || g.whyNotCity(id, c)) continue;
+    if (w.land[c] !== w.land[cs[0].c] && !sail) continue;
+    let v = 10; for (const x of disc(w.geo, c, 5)) { if (w.land[x] < 0 || g.owner[x] >= 0) { v -= 0.1; continue; } v += w.rough[x] === 2 ? -0.05 : 0.08; if (w.feat[x]) v += 0.06; if (w.rare[x] >= 0) v += 2; }
+    v -= dist(w.geo, c, g.nearestCity(id, c)!.c) * 0.22;
+    if (v > bv) { bv = v; best = c; }
+  }
+  return best;
+}
+function roles(g: Game, n: Nation, cities: City[]) {
+  for (const u of g.byNation[n.id]) {
+    if (u.o.k !== 'idle' || u.rout > 0) continue;
+    if (u.line === 'scout') g.order([u.id], 'explore', u.c);
+    else if (u.line === 'settler') { const s = site(g, n); if (s >= 0) g.order([u.id], 'found', s); }
+    else if (u.line === 'ship' && g.rng.next() < 0.06 && n.ai!.mode !== 'attack') { const c = g.rng.pick(cities), sea = disc(g.w.geo, c.c, 9).filter((x) => g.w.land[x] < 0); if (sea.length) g.order([u.id], 'amove', g.rng.pick(sea)); }
+  }
+}
+const soldier = (u: Unit) => u.line === 'inf' || u.line === 'ranged' || u.line === 'cav' || u.line === 'siege' || u.line === 'general' || u.line === 'supply' || u.line === 'bomber' || u.line === 'fighter';
+function strength(us: Unit[]) { return us.reduce((s, u) => s + LINES[u.line].pop * Math.pow(1.6, u.tier - 1) * (u.hp / u.mhp), 0); }
+
+function reachable(g: Game, n: Nation, o: number): number { // distance to the closest enemy city that can be reached, or -1
+  let b = -1; const same = new Set(g.citiesOf(n.id).map((c) => g.w.land[c.c])), sail = n.techs[IX.navigation];
+  for (const c of g.citiesOf(o)) { if (!same.has(g.w.land[c.c]) && !sail) continue; const d = dist(g.w.geo, c.c, g.nearestCity(n.id, c.c)!.c) + (same.has(g.w.land[c.c]) ? 0 : 14); if (b < 0 || d < b) b = d; }
+  return b;
+}
+function war(g: Game, n: Nation, cities: City[]) {
+  const ai = n.ai!, id = n.id, mine = g.byNation[id].filter((u) => soldier(u) && u.rout <= 0), foes = wars(g, id);
+  // someone is at the gates
+  if (g.t - ai.threat < 12) {
+    let spot = -1; for (const b of g.bldsOf[id]) if (g.t - b.hit < 10) { spot = b.c; if (b.type === 'city') break; }
+    if (spot >= 0) { const home = mine.filter((u) => (ai.mode !== 'attack' || dist(g.w.geo, u.c, spot) < 16) && u.o.k !== 'amove' && !u.tgt); if (home.length) g.order(home.map((u) => u.id), 'amove', nearLand(g, spot)); }
+  }
+  if (!foes.length) {
+    ai.target = -1; ai.mode = 'peace';
+    if (g.t > ai.warT) {
+      ai.warT = g.t + 14 + g.rng.next() * 16;
+      let best = -1, bv = 0.8; const D = g.s.diff;
+      for (let o = 0; o < g.count; o++) {
+        if (o === id || !g.nations[o].alive) continue; const p = g.pair(id, o); if (!p.met || p.ally || g.t < p.truce) continue;
+        const O = g.nations[o]; if (O.human && g.t < g.diff().warStart) continue;
+        const d = reachable(g, n, o); if (d < 0) continue;
+        const lead = O.space >= 2 || O.flight >= 0 || O.ecoT > 40 || g.capitalsHeld(o) >= g.capitalsNeeded() - 1 ? 0.7 : 0;
+        const v = ai.aggr * 0.75 + (n.power / Math.max(1, O.power) - 1) * 0.75 - g.op[id][o] / 85 - d * 0.008 + (ai.plan === 'war' ? 0.18 : 0) + lead + (O.human ? (D === 'hard' ? 0.12 : D === 'easy' ? -0.35 : 0) : 0) + Math.min(0.4, (g.t - ai.launched) / 2200) + (g.rng.next() - 0.5) * 0.2;
+        if (v > bv) { bv = v; best = o; }
+      }
+      if (best >= 0 && strength(mine) > 3) { declareWar(g, id, best); ai.launched = g.t; ai.target = best; ai.mode = 'gather'; }
+    }
+    return;
+  }
+  if (ai.target < 0 || !foes.includes(ai.target)) { ai.target = foes.map((o) => ({ o, d: reachable(g, n, o) })).filter((x) => x.d >= 0).sort((a, b) => a.d - b.d)[0]?.o ?? -1; ai.mode = 'gather'; ai.wave = []; }
+  if (ai.target < 0) return;
+  // pick the city to take: close and weak
+  const goal = g.citiesOf(ai.target).filter((c) => cities.some((m) => g.w.land[m.c] === g.w.land[c.c]) || n.techs[IX.navigation]).map((c) => ({ c, v: dist(g.w.geo, c.c, g.nearestCity(id, c.c)!.c) + g.blds.get(c.b)!.hp / 300 })).sort((a, b) => a.v - b.v)[0]?.c;
+  if (!goal) return;
+  const stage = g.nearestCity(id, goal.c)!, str = strength(mine), T = g.nations[ai.target];
+  const local = strength(g.byNation[ai.target].filter((u) => soldier(u) && dist(g.w.geo, u.c, goal.c) < 12)) + Math.pow(1.6, T.age - 1) * 2.5;
+  if (ai.mode !== 'attack') {
+    ai.mode = 'gather';
+    const spot = nearLand(g, stage.c); const lag = mine.filter((u) => u.o.k === 'idle' && !u.tgt && dist(g.w.geo, u.c, stage.c) > 6); if (lag.length) g.order(lag.map((u) => u.id), 'move', spot);
+    const ready = mine.filter((u) => dist(g.w.geo, u.c, stage.c) < 9 && u.hp > u.mhp * 0.6);
+    const caution = g.s.diff === 'hard' ? 1.05 : g.s.diff === 'medium' ? 1.2 : 1.6;
+    if (ready.length >= Math.min(12, 3 + n.age) && strength(ready) > local * caution * (1.15 - ai.aggr * 0.3)) { ai.mode = 'attack'; ai.wave = ready.map((u) => u.id); ai.focus = strength(ready); g.order(ai.wave, 'amove', nearLand(g, goal.c)); }
+    else if (str < 0.45 * T.power && g.t - g.pair(id, ai.target).since > 90 && g.rng.next() < 0.05) propose(g, id, ai.target, 'peace');
+  } else {
+    const wave = ai.wave.map((i) => g.units.get(i)).filter((u): u is Unit => !!u);
+    if (strength(wave) < ai.focus * 0.34 || !wave.length) { ai.mode = 'gather'; if (wave.length) g.order(wave.map((u) => u.id), 'move', nearLand(g, stage.c)); if (g.rng.next() < 0.45) propose(g, id, ai.target, 'peace'); ai.wave = []; return; }
+    const siege = g.blds.get(goal.b)!; const idle = wave.filter((u) => u.o.k === 'idle' && !u.tgt);
+    if (idle.length) { if (dist(g.w.geo, idle[0].c, goal.c) < 8 && siege.hp > 1) g.order(idle.filter((u) => u.line !== 'supply' && u.line !== 'general').map((u) => u.id), 'attack', goal.c, siege.id); else g.order(idle.map((u) => u.id), 'amove', nearLand(g, goal.c)); }
+    for (const u of wave) if (u.line === 'general' && u.ab < g.t && wave.some((x) => x.mor < 45)) g.ability([u.id], 'rally');
+  }
+}
+export function nearLand(g: Game, c: number): number { for (const x of disc(g.w.geo, c, 3)) if (g.canStand(x)) return x; return c; }
+
+function talk(g: Game, n: Nation) {
+  const id = n.id, ai = n.ai!;
+  for (const o of g.rng.shuffle(Array.from({ length: g.count }, (_, i) => i))) {
+    if (o === id || !g.nations[o].alive) continue; const p = g.pair(id, o); if (!p.met) continue;
+    const like = g.op[id][o], human = g.nations[o].human;
+    if (p.war) { if (g.t - p.since > 150 && (g.nations[o].power > n.power * 1.1 || g.rng.next() < 0.2)) { propose(g, id, o, 'peace'); return; } continue; }
+    if (p.ally && like < 5) { setTreaty(g, id, o, 'ally', false); return; }
+    if (p.trade && like < -30) { setTreaty(g, id, o, 'trade', false); return; }
+    if (!p.trade && n.age >= 2 && like + ai.tradeK * 16 > 6) { propose(g, id, o, 'trade'); return; }
+    if (!p.open && like > 6 && g.rng.next() < 0.5) { propose(g, id, o, 'open'); return; }
+    if (!p.pact && n.age >= 2 && like > 16 - ai.sci * 8) { propose(g, id, o, 'pact'); return; }
+    if (!p.ally && n.age >= 3 && like > 44) { propose(g, id, o, 'ally'); return; }
+    if (human && g.s.diff !== 'easy' && like < -12 && n.power > g.nations[o].power * 1.9 && g.t > 500 && g.rng.next() < 0.3) { propose(g, id, o, 'demand'); return; }
+    if (!human && ai.plan === 'dipl' && like > 10 && g.rng.next() < 0.3) { const r = n.res.indexOf(Math.max(...n.res)); propose(g, id, o, 'gift', r, n.res[r] * 0.12); return; }
+  }
+}
+function endgame(g: Game, n: Nation) {
+  const id = n.id, ai = n.ai!; if (n.age < 7) return;
+  const wait = g.s.diff === 'easy' ? 0.02 : g.s.diff === 'medium' ? 0.12 : 0.5; if (g.rng.next() > wait) return;
+  if (g.bldCount(id, 'stock') === 0 && tryBuild(g, n, 'stock', null)) return;
+  if ((ai.plan === 'dipl' || ai.loyal > 0.6) && g.uniq.un === undefined && tryBuild(g, n, 'un', null)) return;
+  if (n.age >= 8) { if (!g.bldCount(id, 'space')) { if (ai.plan === 'science' || ai.sci > 0.45) tryBuild(g, n, 'space', null); } else { g.spaceStart(id); if (n.space >= 4) g.launch(id); } }
+  if (g.un && g.un.b && ai.plan === 'dipl') { const b = ballot(g); if (b.cand.includes(id)) { const o = b.by.findIndex((v, i) => i < g.count && g.nations[i].alive && i !== id && v !== id && g.pair(i, id).met && !g.pair(i, id).war); if (o >= 0) { const r = n.res.indexOf(Math.max(...n.res)); propose(g, id, o, 'gift', r, n.res[r] * 0.15); } } }
+  void RARES; void STONE;
+}
+export type { Building };

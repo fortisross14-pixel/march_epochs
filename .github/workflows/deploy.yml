@@ -26,11 +26,8 @@ jobs:
         with:
           node-version: 20
 
-      - name: Clean any uploaded dependencies
-        run: rm -rf node_modules
-
       - name: Install dependencies
-        run: npm install --include=dev --no-audit --no-fund
+        run: npm ci --include=dev --no-audit --no-fund
 
       - name: Build
         run: npm run build

@@ -1,0 +1,76 @@
+import type { Bag, ModKey } from '../data/base';
+import type { Line } from '../data/units';
+import type { SizeId } from './world';
+
+export type Difficulty = 'easy' | 'medium' | 'hard';
+export type OrderKind = 'idle' | 'move' | 'amove' | 'attack' | 'found' | 'explore';
+export interface Order { k: OrderKind; c: number; t: number; }
+export interface Unit {
+  id: number; n: number; line: Line; tier: number; uq: number; // uq: index of the civ's unique unit, or -1
+  x: number; y: number; z: number; c: number;                  // unit direction and cell
+  hx: number; hy: number; hz: number;                          // heading (tangent)
+  hp: number; mhp: number; mor: number; xp: number;
+  o: Order; path: number[]; pi: number; dest: number;
+  stance: 0 | 1 | 2; form: 0 | 1 | 2; cd: number; tgt: number; hit: number; rout: number; still: number;
+  buff: number; march: number; ab: number; base: number; mv: boolean; dmgBy: number; repath: number;
+}
+export interface QItem { line: Line; p: number; time: number; cost: Bag; }
+export interface Building {
+  id: number; n: number; type: string; city: number; c: number; hp: number; mhp: number; prog: number; workers: number; rich: number;
+  q: QItem[]; rally: number; cd: number; tgt: number; hit: number; age: number; loop: boolean; born: number;
+}
+export interface City { id: number; b: number; n: number; name: string; c: number; pop: number; grow: number; first: number; cap: boolean; capBy: number; capT: number; unrest: number; }
+export interface Route { a: number; b: number; v: number; }
+export interface Nation {
+  id: number; civ: number; human: boolean; alive: boolean; age: number; res: Bag; rate: number[]; gross: number[];
+  techs: boolean[]; tech: number; techP: number; techQ: number[]; ageP: number;
+  tiers: Partial<Record<Line, number>>; mods: Partial<Record<ModKey, number>>;
+  pop: number; army: number; cap: number; cities: number; cityLimit: number; idle: number;
+  weight: number[]; auto: boolean; jobs: number[]; slots: number[];
+  routes: Route[]; tradeV: number; gdp: number; power: number; land: number;
+  starve: number; trade: number[]; // trade: price pressure per resource
+  space: number; spaceP: number; flight: number; ecoT: number; bad: number;
+  ai: AIState | null; stats: { kills: number; lost: number; built: number; taken: number; wars: number }; hist: number[];
+}
+export interface AIState {
+  t: number; plan: 'war' | 'science' | 'trade' | 'dipl'; target: number; warT: number; staging: number; wave: number[]; mode: 'peace' | 'gather' | 'attack' | 'defend';
+  aggr: number; tradeK: number; sci: number; exp: number; loyal: number; offerT: number; threat: number; noRes: number; focus: number; launched: number;
+}
+export type Treaty = 'open' | 'trade' | 'pact' | 'ally';
+export interface Pair { met: boolean; war: boolean; open: boolean; trade: boolean; pact: boolean; ally: boolean; truce: number; since: number; }
+export interface Offer { id: number; from: number; to: number; kind: OfferKind; t: number; res?: number; amt?: number; }
+export type OfferKind = 'peace' | 'open' | 'trade' | 'pact' | 'ally' | 'gift' | 'demand';
+export interface UN { b: number; next: number; round: number; last: { cand: number[]; votes: number[]; by: number[] } | null; }
+export interface Win { n: number; kind: 'conquest' | 'diplomacy' | 'economy' | 'space' | 'defeat'; t: number; }
+
+export type Ev =
+  | { k: 'shot'; from: number; to: number; line: Line | 'tower'; tier: number; hit: boolean; x: number; y: number; z: number; tx: number; ty: number; tz: number }
+  | { k: 'die'; id: number; line: Line; n: number; x: number; y: number; z: number }
+  | { k: 'raze'; id: number; type: string; n: number; c: number }
+  | { k: 'built'; id: number; n: number; type: string; c: number }
+  | { k: 'placed'; id: number; n: number; type: string; c: number }
+  | { k: 'trained'; id: number; n: number; line: Line; c: number }
+  | { k: 'tech'; n: number; tech: number }
+  | { k: 'age'; n: number; age: number }
+  | { k: 'capture'; n: number; from: number; city: number }
+  | { k: 'found'; n: number; city: number }
+  | { k: 'ruin'; n: number; c: number; res: number; amt: number }
+  | { k: 'met'; a: number; b: number }
+  | { k: 'war'; a: number; b: number } | { k: 'peace'; a: number; b: number } | { k: 'treaty'; a: number; b: number; t: Treaty; on: boolean }
+  | { k: 'offer'; offer: Offer }
+  | { k: 'reply'; from: number; kind: OfferKind; ok: boolean; why: string }
+  | { k: 'out'; n: number; by: number }
+  | { k: 'vote'; un: UN } | { k: 'nuke'; n: number; c: number; from: number }
+  | { k: 'launch'; n: number } | { k: 'spacepart'; n: number; part: number } | { k: 'ecolead'; n: number; on: boolean }
+  | { k: 'win'; win: Win }
+  | { k: 'alert'; n: number; kind: 'attack' | 'starve' | 'winter' | 'pop' | 'idle' | 'rout'; c: number }
+  | { k: 'territory' } | { k: 'grow'; n: number; c: number };
+
+export interface Settings { seed: number; size: SizeId; civ: number; diff: Difficulty; civs?: number[]; }
+/** Difficulty numbers. The human's own bonus applies to `you`; rivals use `ai`. */
+export interface DiffDef { name: string; line: string; aiRate: number; aiCost: number; aiThink: number; aiArmy: number; warStart: number; youRate: number; youHp: number; mercy: number; }
+export const DIFF: Record<Difficulty, DiffDef> = {
+  easy: { name: 'Settler', line: 'Relaxed. Rivals are slow and forgiving.', aiRate: 0.62, aiCost: 1.15, aiThink: 5, aiArmy: 0.55, warStart: 1080, youRate: 1.2, youHp: 1.15, mercy: 25 },
+  medium: { name: 'Ruler', line: 'A fair fight. Plan well and you win.', aiRate: 0.95, aiCost: 1, aiThink: 2.4, aiArmy: 0.9, warStart: 660, youRate: 1, youHp: 1, mercy: 6 },
+  hard: { name: 'Legend', line: 'Rivals are richer and watch for weakness.', aiRate: 1.32, aiCost: 0.86, aiThink: 1.3, aiArmy: 1.25, warStart: 420, youRate: 1, youHp: 1, mercy: -10 },
+};
