@@ -7,7 +7,7 @@ import { Btn, Icon } from './bits';
 interface Goal { id: string; t: string; line: string; done: (s: Session) => boolean; tab?: string; }
 const has = (s: Session, ...b: string[]) => s.g.bldsOf[s.g.me].some((x) => b.includes(x.type));
 const GOALS: Goal[] = [
-  { id: 'cam', t: 'Look around', line: 'Move with WASD or the arrows. Scroll to zoom.', done: (s) => s.moved > 14 && s.zoomed > 2 },
+  { id: 'cam', t: 'Look around', line: 'Move with WASD or the arrows. Scroll to zoom.', done: (s) => (s.moved > 8 && s.zoomed > 0) || s.g.t > 45 },
   { id: 'hunt', t: 'Feed your people', line: 'Pick Hunting Camp below, then click near deer.', done: (s) => has(s, 'hunt', 'farm', 'dock'), tab: 'economy' },
   { id: 'wood', t: 'Bring in wood', line: 'Place a Lumber Camp beside the trees.', done: (s) => has(s, 'lumber'), tab: 'economy' },
   { id: 'scout', t: 'Send your scout', line: 'Click the scout, then choose Explore.', done: (s) => s.g.byNation[s.g.me].some((u) => u.line === 'scout' && u.o.k === 'explore') || s.g.explored[s.g.me].reduce((a, b) => a + b, 0) > 1100 },
@@ -29,7 +29,7 @@ const NEXT = (s: Session): [string, string] | null => {
   if (n.cities < n.cityLimit && n.age >= 2 && n.age < 7) return ['Room for another city', `You may have ${n.cityLimit}. Train Settlers.`]; if (n.age >= 7) return ['Choose how to win', 'Open Victory to compare the four ways.'];
   return n.age < 8 && !g.whyNotAge(g.me) ? [`The ${AGES[n.age].name} awaits`, 'You can afford to advance now.'] : null;
 };
-export function Advisor({ s }: { s: Session }) {
+export function Advisor({ s }: { s: Session }) { void s.tick.value;
   if (!settings.value.hints) return null; let p = passed.get(s); if (!p) { p = new Set(); if (s.g.t > 400) GOALS.slice(0, 9).forEach((g) => p!.add(g.id)); passed.set(s, p); }
   for (const g of GOALS) if (!p.has(g.id) && g.done(s)) p.add(g.id); const i = GOALS.findIndex((g) => !p!.has(g.id)), G = GOALS[i], late = NEXT(s), urgent = late && /Food|full/.test(late[0]) && s.g.t > 90; const show = urgent || !G ? late : ([G.t, G.line] as [string, string]); if (!show) return null;
   return <div class={`advisor ${urgent ? 'urgent' : ''}`} key={show[0]}><Icon n={urgent ? 'hazard-sign' : 'compass'} s={24} /><div><b>{show[0]}</b><p>{show[1]}</p></div>{!urgent && G && G.tab && s.tab.value !== G.tab && !s.sel.size && !s.selB && <Btn class="small" onClick={() => { s.tab.value = G.tab as 'city'; s.clear(); }}>Show</Btn>}<Btn class="x" label="Hide tips" onClick={() => setSetting('hints', false)}>×</Btn></div>;

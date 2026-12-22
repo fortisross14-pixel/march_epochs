@@ -20,7 +20,7 @@ const BR: Record<string, string> = { war: '#e2705a', civics: '#c99be0', economy:
 const opens = (t: TechDef) => [...(t.unlock ?? []).map((u) => ({ icon: BLD[u]?.icon ?? 'village', name: BLD[u]?.name ?? u })), ...BUILDINGS.filter((b) => b.tech === t.id && !(t.unlock ?? []).includes(b.id)).map((b) => ({ icon: b.icon, name: b.name })), ...(t.tiers ?? []).map((l) => ({ icon: LINES[l].icon, name: `New ${LINES[l].name.toLowerCase()}` }))];
 /** Only the two dearest parts of a price; the rest is in the tooltip. */
 const top2 = (c: number[]) => { const o = c.map((v, i) => [v * RES_DEFS[i].value, i]).sort((a, b) => b[0] - a[0]).slice(0, 2).map((x) => x[1]); return c.map((v, i) => (o.includes(i) ? v : 0)); };
-function TechPanel({ s }: P) {
+function TechPanel({ s }: P) { void s.tick.value;
   const { g, n } = s, why = g.whyNotAge(g.me), cost = g.ageCost(g.me);
   return <Panel s={s} title="Research" class="techp" sub={<><span class="legend">{([['war', 'War'], ['civics', 'Civics'], ['economy', 'Economy'], ['science', 'Science']] as const).map(([b, t]) => <span key={b}><i style={{ background: BR[b] }} />{t}</span>)}</span>{n.techQ.length > 0 && <Btn class="small" onClick={() => { n.techQ = []; s.bump(); }}>Clear {n.techQ.length} waiting</Btn>}</>}>
     <div class="tree" ref={(el) => { if (el && !el.dataset.at) { el.dataset.at = '1'; el.scrollLeft = Math.max(0, (n.age - 3) * 172); } }}>{AGES.map((a) => { const known = TECHS.filter((t, i) => t.age === a.n && n.techs[i]).length, now = a.n === n.age, next = a.n === n.age + 1; return <div key={a.n} class={`col ${a.n > n.age ? 'later' : ''} ${now ? 'now' : ''}`}>
@@ -34,7 +34,7 @@ function TechPanel({ s }: P) {
 
 // ───────────── nations
 const mood = (v: number): [string, string] => (v > 55 ? ['Devoted', '#8fe07a'] : v > 25 ? ['Friendly', '#b6e07a'] : v > 5 ? ['Warm', '#dfe07a'] : v > -12 ? ['Neutral', '#e8d29a'] : v > -35 ? ['Wary', '#f0b06a'] : ['Hostile', '#f0785a']);
-function Nations({ s }: P) {
+function Nations({ s }: P) { void s.tick.value;
   const { g } = s, me = g.me, others = g.nations.filter((o) => o.id !== me && o.id < g.count), known = others.filter((o) => g.pair(me, o.id).met), sure = useSignal(''), gift = useSignal(0);
   let id = s.focusN.value; if (!known.some((o) => o.id === id)) id = known.find((o) => o.alive)?.id ?? -1;
   if (id < 0) return <Panel s={s} title="Nations" class="nat"><div class="empty"><Icon n="spyglass" s={64} /><h3>Nobody yet</h3><p>Somewhere out there are {others.length} other nations. Send your scout.</p></div></Panel>;
@@ -53,7 +53,7 @@ function Nations({ s }: P) {
 
 // ───────────── economy
 const WT = ['Low', 'Normal', 'High', 'Top'];
-function Economy({ s }: P) {
+function Economy({ s }: P) { void s.tick.value;
   const { g, n } = s, from = useSignal(0), to = useSignal(2), mk = g.bldsOf[g.me].some((b) => b.type === 'market' && b.prog >= 1), max = g.mod(g.me, 'routes'), rr = g.rares(g.me), open = RES_DEFS.map((r, i) => ({ r, i })).filter((x) => x.r.age <= n.age), rate = from.value === to.value ? 0 : g.exchangeRate(g.me, from.value, to.value);
   return <Panel s={s} title="Economy" class="eco" sub={<span class="dim">World share {Math.round(g.gdpShare(g.me) * 100)}%</span>}>
     <div class="half"><h4>Work <span class="seg"><Btn on={n.auto} onClick={() => { n.auto = true; g.assign(n); s.bump(); }}>Automatic</Btn><Btn on={!n.auto} onClick={() => { n.auto = false; s.bump(); }}>By hand</Btn></span></h4><p class="dim">{n.auto ? 'People feed the nation first, then follow your priorities.' : `${n.idle} without work. More workplaces make more jobs.`}</p>
@@ -65,7 +65,7 @@ function Economy({ s }: P) {
 }
 
 // ───────────── victory
-function Victory({ s }: P) {
+function Victory({ s }: P) { void s.tick.value;
   const { g, n } = s, me = g.me, alive = g.nations.filter((o) => o.id < g.count && o.alive), nm = (o: number) => (o === me ? 'You' : g.pair(me, o).met ? g.civ(o).name : 'Unknown'), cap = g.capitalsHeld(me), capN = g.capitalsNeeded(), share = g.gdpShare(me), gn = g.gdpNeeded(), hasS = g.bldsOf[me].some((b) => b.type === 'stock' && b.prog >= 1), pt = g.partners(me), ptN = g.partnersNeeded(), sp = g.bldsOf[me].some((b) => b.type === 'space' && b.prog >= 1);
   const un = g.un, bl = un ? ballot(g) : null, best = (f: (i: number) => number) => alive.reduce((a, b) => (f(b.id) > f(a.id) ? b : a)).id, bc = best((i) => g.capitalsHeld(i)), be = best((i) => g.nations[i].gdp), bs = best((i) => g.nations[i].space + (g.nations[i].flight >= 0 ? 5 : 0) + g.nations[i].age * 0.01);
   const Step = ({ ok, children }: { ok: boolean; children: ComponentChildren }) => <li class={ok ? 'ok' : ''}><i>{ok ? '✓' : ''}</i>{children}</li>;

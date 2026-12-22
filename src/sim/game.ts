@@ -517,7 +517,7 @@ export class Game {
       const b = this.blds.get(c.b)!;
       if (b.prog < 1 || n.starve || c.unrest > 0) continue;
       if (room > 0 && n.pop < Math.floor(n.cap * CITIZEN_SHARE)) {
-        c.grow += (0.036 / (1 + c.pop * 0.03)) * G * (this.t - b.hit < 10 ? 0.2 : 1) * (n.human ? 1 : Math.sqrt(this.diff().aiRate));
+        c.grow += (0.055 / (1 + c.pop * 0.055)) * G * (this.t - b.hit < 10 ? 0.2 : 1) * (n.human ? 1 : Math.sqrt(this.diff().aiRate));
         if (c.grow >= 1 && n.res[FOOD] >= 12) { c.grow = 0; c.pop++; n.res[FOOD] -= 12; this.ev.push({ k: 'grow', n: id, c: c.c }); }
       }
     }
