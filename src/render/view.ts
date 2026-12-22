@@ -1,0 +1,177 @@
+// Draws the game: reads the simulation, never changes it.
+import * as THREE from 'three';
+import type { Game } from '../sim/game';
+import { IX } from '../sim/game';
+import type { Building, Ev, Unit } from '../sim/types';
+import { atSea } from '../sim/combat';
+import { nearest, dist } from '../sim/geo';
+import { hash } from '../sim/rng';
+import { BLD } from '../data/buildings';
+import { CIVS } from '../data/civs';
+import { LINES, type Line } from '../data/units';
+import { Batch, U, modelDepth, modelMaterial } from './mat';
+import { Planet } from './planet';
+import { Rig } from './camera';
+import { FX, type ShotKind } from './fx';
+import { animal, unitModel, transport } from './models/units';
+import { buildingModel, scaffold } from './models/buildings';
+import { bird } from './models/nature';
+import type { MB } from './mb';
+import { F_GAME } from '../sim/world';
+
+interface UV { p: THREE.Vector3; h: THREE.Vector3; ph: number; walk: number; atk: number; ad: number; flash: number; n: number; key: string; seen: number; lift: number; alt: number; vis: boolean; born: number; }
+interface BV { born: number; done: number; flash: number; hp: number; known: boolean; smoke: number; m: THREE.Matrix4; pos: THREE.Vector3; ang: number; }
+interface Corpse { key: string; m: THREE.Matrix4; t: number; seed: number; }
+const LAY: Record<number, [number, number][]> = { 1: [[0, 0]], 2: [[-0.17, 0], [0.17, 0]], 3: [[0, 0.24], [-0.24, -0.16], [0.24, -0.16]], 4: [[-0.17, 0.16], [0.17, 0.16], [-0.17, -0.16], [0.17, -0.16]] };
+const SZ = 1.24; // people are drawn a little larger than life so squads read from above
+const X = new THREE.Vector3(), T1 = new THREE.Vector3(), T2 = new THREE.Vector3(), UP = new THREE.Vector3(), M = new THREE.Matrix4(), N4 = new THREE.Matrix4(), QQ = new THREE.Quaternion(), YAX = new THREE.Vector3(0, 1, 0);
+export const cellDir = (g: Game, c: number, o = new THREE.Vector3()) => o.set(g.w.geo.p[c * 3], g.w.geo.p[c * 3 + 1], g.w.geo.p[c * 3 + 2]);
+
+export interface Ghost { type: string; c: number; ok: boolean; }
+export class View {
+  scene = new THREE.Scene(); r: THREE.WebGLRenderer; rig: Rig; planet: Planet; fx: FX; sun = new THREE.DirectionalLight('#ffd6a0', 3.4); hemi = new THREE.HemisphereLight('#ffe6e2', '#9a8468', 1.75); fog = new THREE.Fog('#e9c3b6', 10, 80);
+  units = new Map<number, UV>(); private blds = new Map<number, BV>(); private batches = new Map<string, Batch>(); private mat = modelMaterial(); private dep = modelDepth(); private corpses: Corpse[] = [];
+  sel = new Set<number>(); selB = 0; hover = 0; ghost: Ghost | null = null; marks: { c: number; col: string; r?: number }[] = []; range: { c: number; r: number; col: string } | null = null; time = 0; quality = 2; speed = 1; fps = 60; private ghostM: THREE.Mesh | null = null; private ghostKey = '';
+  private herd: { c: number; k: 'deer'; a: number }[] = []; private birds: { ax: THREE.Vector3; p: THREE.Vector3; sp: number; n: number }[] = []; canvas: HTMLCanvasElement; onSound: (k: string, p: THREE.Vector3, v?: number) => void = () => {};
+  constructor(public g: Game, canvas: HTMLCanvasElement) {
+    this.canvas = canvas; this.r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); this.r.toneMapping = THREE.ACESFilmicToneMapping; this.r.toneMappingExposure = 1.12; this.r.shadowMap.enabled = true; this.r.shadowMap.type = THREE.PCFShadowMap;
+    this.planet = new Planet(g); this.scene.add(this.planet.root); this.rig = new Rig(g.R, (d) => this.ground(d)); this.fx = new FX(this.scene); this.scene.fog = this.fog;
+    this.sun.castShadow = true; this.sun.shadow.normalBias = 0.05; this.sun.shadow.bias = -0.0006; this.scene.add(this.sun, this.sun.target, this.hemi);
+    for (let i = 0; i < g.w.n; i++) if (g.w.feat[i] === F_GAME) this.herd.push({ c: i, k: 'deer', a: hash(i) * 6 });
+    for (let i = 0; i < 9; i++) { const p = new THREE.Vector3(hash(i) - 0.5, hash(i + 9) - 0.5, hash(i + 18) - 0.5).normalize(); this.birds.push({ p, ax: new THREE.Vector3(hash(i + 3) - 0.5, hash(i + 5) - 0.5, hash(i + 7) - 0.5).cross(p).normalize(), sp: 0.03 + hash(i + 30) * 0.02, n: 4 + Math.floor(hash(i + 40) * 4) }); }
+    for (const b of g.blds.values()) this.addB(b, true);
+    this.setQuality(2); this.resize();
+  }
+  private hint = 0;
+  ground(d: THREE.Vector3) { this.hint = nearest(this.g.w.geo, d.x, d.y, d.z, this.hint); return Math.max(0, this.planet.height(d.x, d.y, d.z, this.hint)); }
+  setQuality(q: number) { this.quality = q; this.r.setPixelRatio(Math.min(devicePixelRatio || 1, [0.75, 1, 1.5, 2][q])); const s = [1024, 1024, 2048, 3072][q]; this.sun.shadow.mapSize.set(s, s); this.sun.shadow.map?.dispose(); (this.sun.shadow as { map: unknown }).map = null; this.sun.castShadow = q > 0; this.resize(); }
+  resize() { const w = innerWidth, h = innerHeight; this.r.setSize(w, h, false); this.rig.cam.aspect = w / h; }
+  batch(key: string): Batch { if (this.simple && key[0] === 'u') key = 'v' + key.slice(1); let b = this.batches.get(key); if (!b) { b = new Batch(this.scene, this.model(key).geo(), this.mat, this.dep); this.batches.set(key, b); } return b; }
+  model(key: string): MB {
+    const [k, a, b, c, d] = key.split('|');
+    if (k === 'u' || k === 'v') return unitModel(a, b as Line, +c, +d, undefined, k === 'v'); if (k === 'b') { const [type, age, lvl, ex] = [b, +c, +d.split(',')[0], +d.split(',')[1]]; return buildingModel(a, type, age, lvl, ex); } if (k === 't') return transport(+b, a); if (k === 'a') return animal(a as 'deer'); if (k === 'scaf') return scaffold(); return bird();
+  }
+  unitKey(u: Unit) { return u.line === 'beast' ? `u|england|beast|${u.mhp > 260 ? 2 : 1}|-1` : `u|${CIVS[this.g.nations[u.n].civ].id}|${u.line}|${u.tier}|${u.uq}`; }
+  bldKey(b: Building) { const g = this.g, n = g.nations[b.n], city = b.type === 'city' ? g.cities.get(b.id) : null, lvl = city ? (city.pop < 9 ? 0 : city.pop < 20 ? 1 : 2) : b.type === 'space' ? Math.max(0, n.flight >= 0 ? 0 : n.space) : 0, wonder = b.type.startsWith('w_') || b.type === 'un'; return `b|${CIVS[n.civ].id}|${b.type}|${wonder ? Math.max(BLD[b.type].age, 4) : n.age}|${lvl},${b.type === 'post' ? g.w.rare[b.c] : -1}`; }
+  private frame(d: THREE.Vector3, hx: number, hy: number, hz: number, h: number, s: number, out: THREE.Matrix4) { UP.copy(d).normalize(); T2.set(hx, hy, hz).addScaledVector(UP, -(hx * UP.x + hy * UP.y + hz * UP.z)).normalize(); T1.crossVectors(UP, T2); out.makeBasis(T1, UP, T2); out.scale(X.set(s, s, s)); const R = this.g.R + h; out.setPosition(UP.x * R, UP.y * R, UP.z * R); return out; }
+  private addB(b: Building, old = false) {
+    const g = this.g, d = cellDir(g, b.c), v: BV = { born: old ? -9 : this.time, done: b.prog >= 1 ? -9 : 0, flash: 0, hp: b.hp, known: b.n === g.me || (old && !!g.seen[b.c]), smoke: hash(b.id), m: new THREE.Matrix4(), pos: new THREE.Vector3(), ang: 0 };
+    let h: THREE.Vector3; if (b.type === 'dock') { h = new THREE.Vector3(); for (let k = 0; k < 6; k++) { const m = g.w.geo.nb[b.c * 6 + k]; if (m >= 0 && g.w.land[m] < 0) h.add(cellDir(g, m).sub(d)); } if (h.lengthSq() < 1e-8) h.set(0, -1, 0); } else { h = new THREE.Vector3(0, -1, 0).addScaledVector(d, d.y); if (h.lengthSq() < 1e-6) h.set(1, 0, 0); h.normalize().applyAxisAngle(d, b.type === 'city' ? 0 : (hash(b.id * 3) - 0.5) * 0.9); }
+    const lift = g.w.land[b.c] < 0 ? 0.02 : Math.max(0.05, this.planet.height(d.x, d.y, d.z, b.c)) + 0.035; this.frame(d, h.x, h.y, h.z, lift, 1, v.m); v.pos.copy(d).multiplyScalar(g.R + lift); this.blds.set(b.id, v); return v;
+  }
+  posOf(id: number): THREE.Vector3 | null { const u = this.units.get(id); if (u) return u.p.clone().multiplyScalar(this.g.R + u.alt); const b = this.blds.get(id); return b ? b.pos : null; }
+  cellPos(c: number, h = 0.06) { const d = cellDir(this.g, c); return d.multiplyScalar(this.g.R + Math.max(0.02, this.g.w.elev[c]) + h); }
+  /** React to what happened in the simulation. */
+  events(evs: Ev[]) {
+    const g = this.g, near = (p: THREE.Vector3) => p.distanceTo(this.rig.cam.position) < 70;
+    for (const e of evs) {
+      if (e.k === 'shot') {
+        const a = this.posOf(e.from), b = this.posOf(e.to); const uv = this.units.get(e.from), src = g.units.get(e.from); if (!a || !b) continue; const cv = nearest(g.w.geo, e.x, e.y, e.z, src?.c ?? this.hint); if (!g.seen[cv] || !near(a)) continue;
+        const L = e.line, t = e.tier, gun = L === 'inf' && t >= 6 || L === 'ranged' && t >= 5 || L === 'cav' && t >= 7 || L === 'siege' && t >= 5 || L === 'ship' && t >= 5 || L === 'fighter';
+        const uq = src && src.uq >= 0 ? g.civ(src.n).units[src.uq] : null, wp = uq?.look.weapon; const shooty = L !== 'beast' && L !== 'general' && L !== 'scout' && (L === 'ranged' || L === 'siege' && t > 2 || L === 'tower' || L === 'ship' || L === 'fighter' || L === 'bomber' || gun || (L === 'cav' && (wp === 'bow' || uq?.look.mount === 'chariot')) || L === 'cav' && t === 2 && !uq || L === 'inf' && t >= 5 && wp !== 'katana' && wp !== 'greatsword');
+        if (uv) { uv.ad = L === 'siege' ? 0.9 : 0.5; uv.atk = gun ? -1 : 1; }
+        const hitV = () => { const v = this.units.get(e.to) ?? this.blds.get(e.to); if (v) v.flash = 1; };
+        const from = a.clone().multiplyScalar(1 + (L === 'tower' ? 0.85 : L === 'siege' ? 0.4 : 0.26) / g.R), to = b.clone().multiplyScalar(1 + 0.2 / g.R);
+        if (!shooty) { hitV(); if (Math.random() < 0.6) this.fx.puff(to, { n: 2, c: '#ffe9c0', s: 0.045, v: 0.9, up: 0.6, life: 0.25, smoke: false }); this.onSound('clash', a); continue; }
+        const kind: ShotKind = L === 'bomber' ? 'bomb' : L === 'siege' ? (uq?.look.walker === 'organ' ? 'rocket' : t <= 4 ? 'stone' : t <= 6 ? 'ball' : t === 7 ? 'rocket' : 'plasma') : L === 'ship' ? (t <= 4 ? 'arrow' : t <= 7 ? 'ball' : 'rail') : L === 'tower' ? (t <= 4 ? 'arrow' : t <= 6 ? 'ball' : t === 7 ? 'bullet' : 'plasma') : L === 'cav' ? (t >= 8 ? 'plasma' : t === 7 ? 'ball' : t >= 5 ? 'bullet' : 'arrow') : t >= 8 ? (L === 'ranged' ? 'rail' : 'plasma') : gun || t >= 5 ? 'bullet' : 'arrow';
+        const big = L === 'siege' || L === 'bomber' || L === 'ship' && t >= 5 || L === 'cav' && t === 7;
+        const vol = L === 'inf' || L === 'ranged' || L === 'cav' && t < 7 ? Math.min(3, uv?.n ?? 1) : uq?.look.walker === 'organ' || L === 'siege' && t === 7 ? 4 : L === 'ship' ? 3 : 1;
+        for (let i = 0; i < vol; i++) { const j = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(vol > 1 ? 0.42 : 0); this.fx.shoot(from.clone().add(j), to.clone().add(j.clone().multiplyScalar(0.8)), kind, i ? undefined : () => { hitV(); if (big) { this.fx.boom(to, L === 'siege' && t <= 4 ? 0.45 : L === 'bomber' ? 1.5 : 0.8); this.onSound('boom', to, L === 'bomber' ? 1 : 0.6); if (this.rig.cam.position.distanceTo(to) < 22) this.rig.shake = Math.min(0.5, this.rig.shake + 0.12); } }); }
+        if (gun) { this.fx.puff(from, { n: big ? 4 : 2, c: '#efe6d8', s: big ? 0.16 : 0.07, v: 0.3, up: 0.25, life: 0.6 }); if (big || Math.random() < 0.5) this.fx.puff(from, { n: 1, c: '#ffdf80', s: big ? 0.17 : 0.08, v: 0, up: 0, life: 0.09, smoke: false }); }
+        this.onSound(big && gun ? 'cannon' : kind === 'arrow' ? 'bow' : kind === 'stone' ? 'sling' : kind === 'plasma' || kind === 'rail' ? 'zap' : 'gun', a);
+      } else if (e.k === 'die') {
+        const v = this.units.get(e.id); if (v) { if (v.vis) { this.fall(v, v.n, 0); const p = v.p.clone().multiplyScalar(g.R + v.alt + 0.1); const mach = v.alt > 1 || /\|(cav|siege|ship)\|[78]/.test(v.key); if (mach || e.line === 'ship') this.fx.boom(p, 1); else this.fx.puff(p, { n: 4, c: '#cbb391', s: 0.13, v: 0.4, up: 0.3 }); this.onSound(mach ? 'boom' : 'fall', p); } this.units.delete(e.id); }
+      } else if (e.k === 'raze') { const v = this.blds.get(e.id); if (v) { if (g.seen[e.c]) { for (let i = 0; i < 4; i++) this.fx.puff(v.pos.clone().add(X.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5)), { n: 6, c: i % 2 ? '#8d7a68' : '#c5ad8c', s: 0.32, v: 1, up: 0.9, life: 1.6 }); this.onSound('raze', v.pos); } this.blds.delete(e.id); } }
+      else if (e.k === 'placed') { const b = g.blds.get(e.id); if (b) { const v = this.addB(b); if (e.n === g.me) { this.fx.puff(v.pos, { n: 9, c: '#cdb48c', s: 0.2, v: 1.1, up: 0.25, life: 0.8 }); this.onSound('place', v.pos); } } }
+      else if (e.k === 'built') { const v = this.blds.get(e.id); if (v) { v.done = this.time; if (g.seen[e.c]) { this.fx.puff(v.pos, { n: 10, c: '#efe0c4', s: 0.2, v: 1.3, up: 0.4, life: 0.8 }); if (e.n === g.me) { this.fx.wave(v.pos.clone().multiplyScalar(1 + 0.08 / g.R), '#ffe2a0', 1.5); this.onSound('built', v.pos); } } } }
+      else if (e.k === 'found' ) { for (const b of g.blds.values()) if (!this.blds.has(b.id)) this.addB(b); }
+      else if (e.k === 'capture') { const c = g.cities.get(e.city); if (c) { const p = this.cellPos(c.c); this.fx.wave(p, g.civ(e.n).color, 4, 1.2); this.onSound('capture', p); } }
+      else if (e.k === 'age') { for (const b of g.bldsOf[e.n]) if (g.seen[b.c]) { const v = this.blds.get(b.id); if (v) { v.done = this.time + hash(b.id) * 0.9; this.fx.puff(v.pos, { n: 5, c: '#ffe9b8', s: 0.16, v: 1, up: 1, life: 1 }); if (b.type === 'city') this.fx.wave(v.pos.clone().multiplyScalar(1 + 0.1 / g.R), '#ffd877', 7, 1.6); } } }
+      else if (e.k === 'nuke') { const a = this.cellPos(e.from), b = this.cellPos(e.c); this.fx.shoot(a, b, 'nuke', () => { this.rig.shake = 1; for (let i = 0; i < 9; i++) { this.fx.puff(b.clone().multiplyScalar(1 + (i * 0.45) / g.R), { n: 5, c: i < 3 ? '#fff0b0' : i < 6 ? '#ff9a4d' : '#7a6a70', s: i > 5 ? 1.1 : 0.6, v: i > 5 ? 1.7 : 0.5, up: 0.6, life: 2.6, smoke: i > 2 }); } this.fx.wave(b, '#fff0c0', 7, 1.4); this.onSound('nuke', b, 1); }); }
+      else if (e.k === 'launch') { const s = g.bldsOf[e.n].find((b) => b.type === 'space'); if (s) { const p = this.cellPos(s.c, 0.5); this.fx.shoot(p, p.clone().multiplyScalar(2.2), 'nuke'); for (let i = 0; i < 6; i++) this.fx.puff(p, { n: 8, c: '#fff2e0', s: 0.4, v: 2, up: 0.3, life: 2.2 }); this.rig.shake = 0.6; this.onSound('nuke', p, 0.5); } }
+      else if (e.k === 'ruin' && e.n === g.me) { const p = this.cellPos(e.c, 0.3); this.fx.puff(p, { n: 12, c: '#ffd45e', s: 0.07, v: 1.4, up: 2.4, life: 0.9, smoke: false, g: 4 }); this.onSound('coin', p); }
+      else if (e.k === 'territory') this.planet.drawBorders();
+    }
+  }
+  private fall(v: UV, from: number, to: number) { const l = LAY[Math.min(4, Math.max(1, v.seen))]; for (let i = to; i < from; i++) { const o = l[i] ?? [0, 0]; this.member(v, o, 0, M); if (this.corpses.length < 160) this.corpses.push({ key: v.key, m: M.clone(), t: 0, seed: i }); } }
+  private member(v: UV, o: [number, number], y: number, out: THREE.Matrix4) { this.frame(v.p, v.h.x, v.h.y, v.h.z, v.alt + y, /\|(ship|siege)\||^t/.test(v.key) ? 1.08 : SZ, out); if (o[0] || o[1]) out.multiply(N4.makeTranslation(o[0], 0, o[1])); return out; }
+
+  render(dt: number, speed: number, paused: boolean) {
+    const g = this.g, R = g.R; this.time += dt; this.speed = paused ? 0 : speed; U.uTime.value = this.time; const rig = this.rig; rig.update(dt); const f = rig.focus, far = rig.far;
+    // light: always a low warm sun from one side of where you look
+    const e1 = new THREE.Vector3(0, 1, 0).addScaledVector(f, -f.y); if (e1.lengthSq() < 0.02) e1.copy(rig.north); e1.normalize(); const e2 = new THREE.Vector3().crossVectors(e1, f), sd = new THREE.Vector3().addScaledVector(f, 0.62 + far * 0.1).addScaledVector(e2, -0.72 - far * 0.35).addScaledVector(e1, 0.28 + far * 0.25).normalize();
+    U.uSun.value.copy(sd); U.uFocus.value.copy(rig.cam.position).normalize(); U.uFar.value = far; const P = f.clone().multiplyScalar(R + 0.3), ext = Math.min(R * 0.95, 7 + rig.dist * 0.92); this.sun.target.position.copy(P); this.sun.position.copy(P).addScaledVector(sd, ext * 2.2); this.hemi.position.copy(f);
+    const sc = this.sun.shadow.camera; if (Math.abs(sc.right - ext) > ext * 0.04) { sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.near = 0.5; sc.far = ext * 4.5; sc.updateProjectionMatrix(); } this.sun.shadow.intensity = 1 - far * 0.6;
+    this.fog.near = rig.dist * 1.05 + 5 + far * 200; this.fog.far = rig.dist * 1.6 + 38 + far * 600; this.fog.color.set('#e8c2b8');
+    this.planet.update(dt, rig.cam.position, far);
+    for (const b of this.batches.values()) b.begin(); this.fx.begin(); this.simple = rig.dist > (this.quality > 1 ? 30 : 23);
+    const cd = rig.cam.position.clone().normalize(), lim = Math.cos(Math.min(2.6, Math.acos(Math.min(1, R / rig.cam.position.length())) + 0.12)); const fr = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(rig.cam.projectionMatrix, rig.cam.matrixWorldInverse)), sph = new THREE.Sphere(new THREE.Vector3(), 2.6);
+    const inView = (p: THREE.Vector3, r = 2.6) => { if ((p.x * cd.x + p.y * cd.y + p.z * cd.z) / p.length() < lim) return false; sph.center.copy(p); sph.radius = r; return fr.intersectsSphere(sph); };
+    this.drawBuildings(dt, inView); this.drawUnits(dt, inView); if (rig.dist < 42) this.life(dt, inView);
+    for (const m of this.marks) this.fx.disc(this.cellPos(m.c, 0.05), m.r ?? 0.42, m.col); if (this.range) this.fx.ring(this.cellPos(this.range.c, 0.3), this.range.r, this.range.col);
+    this.fx.update(dt, this.speed); this.drawGhost(); this.fx.end(); for (const b of this.batches.values()) b.end();
+    this.r.render(this.scene, rig.cam); this.fps += (1 / Math.max(dt, 0.001) - this.fps) * 0.05;
+  }
+  private drawBuildings(dt: number, inView: (p: THREE.Vector3, r?: number) => boolean) {
+    const g = this.g;
+    for (const b of g.blds.values()) {
+      let v = this.blds.get(b.id); if (!v) v = this.addB(b); if (g.seen[b.c] || b.n === g.me || this.all) v.known = true; if (b.hp < v.hp - 0.5) v.flash = Math.max(v.flash, 0.5); v.hp = b.hp; v.flash = Math.max(0, v.flash - dt * 5);
+      if (!v.known || !inView(v.pos)) continue; const dim = g.seen[b.c] || this.all ? 0 : 1; let sy = 1, sx = 1;
+      if (b.prog < 1) { this.batch('scaf').add(v.m, 0, 0, 0, 0, 0, dim); sy = 0.08 + b.prog * 0.92; } else { const k = this.time - v.done; if (k >= 0 && k < 0.7) { const s = Math.exp(-k * 6) * Math.cos(k * 22) * 0.22; sy = 1 - s; sx = 1 + s * 0.6; } }
+      M.copy(v.m); if (sy !== 1 || sx !== 1) M.scale(X.set(sx, sy, sx)); this.batch(this.bldKey(b)).add(M, this.time * 5, 0, 0, hash(b.id), v.flash * 0.45, dim);
+      if (dim || !this.speed && b.prog >= 1) continue; v.smoke -= dt; if (v.smoke <= 0) {
+        const hurt = 1 - b.hp / b.mhp, age = g.nations[b.n].age; v.smoke = hurt > 0.3 && b.prog >= 1 ? 0.12 : 0.55 + Math.random() * 0.3;
+        if (b.prog < 1) this.fx.puff(v.pos, { n: 1, c: '#d8c49e', s: 0.09, v: 0.5, up: 0.4, life: 0.6 }); else if (hurt > 0.3) { const p = v.pos.clone().add(X.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.7)).multiplyScalar(1 + 0.4 / g.R); this.fx.puff(p, { n: 1, c: '#4c464c', s: 0.17, v: 0.15, up: 0.8, life: 1.7 }); if (hurt > 0.55) this.fx.puff(p, { n: 1, c: '#ff9a3d', s: 0.13, v: 0.2, up: 0.7, life: 0.45, smoke: false }); }
+        else if (this.rig.dist < 30 && (b.type === 'city' && age <= 6 || b.type === 'house' && age > 3 && age < 8 || (b.type === 'foundry' || b.type === 'refinery') && age < 8 || b.type === 'hunt')) { const o = new THREE.Vector3(b.type === 'foundry' ? 0.3 : b.type === 'city' ? 0 : 0.1, b.type === 'foundry' ? (age >= 6 ? 0.95 : 0.7) : b.type === 'hunt' ? 0.2 : b.type === 'city' ? (age === 1 ? 0.25 : 1) : 0.55, b.type === 'city' && age === 1 ? 0.62 : -0.15).applyMatrix4(v.m); if (b.type !== 'city' || age === 1 || age === 6) this.fx.puff(o, { n: 1, c: b.type === 'foundry' || b.type === 'refinery' ? '#6d666c' : '#e9ddd2', s: b.type === 'foundry' ? 0.13 : 0.075, v: 0.08, up: 0.42, life: 1.9 }); }
+      }
+    }
+    if (this.selB) { const b = g.blds.get(this.selB), v = b && this.blds.get(b.id); if (b && v) { this.fx.ring(v.pos.clone().multiplyScalar(1 + 0.07 / g.R), b.type === 'city' ? 1.55 : 0.95, b.n === g.me ? '#ffe9b0' : '#ff8f7a'); if (b.rally >= 0) { this.fx.ring(this.cellPos(b.rally), 0.32, '#ffe9b0'); } } }
+  }
+  all = false; // spectators and the end screen see everything
+  simple = false;
+  private drawUnits(dt: number, inView: (p: THREE.Vector3, r?: number) => boolean) {
+    const g = this.g, R = g.R, sm = 1 - Math.exp(-dt * 11 * Math.max(1, this.speed)), W = new THREE.Vector3();
+    for (const u of g.units.values()) {
+      const key = this.unitKey(u), dom = LINES[u.line].domain; let v = this.units.get(u.id); if (!v) this.units.set(u.id, (v = { p: new THREE.Vector3(u.x, u.y, u.z), h: new THREE.Vector3(u.hx, u.hy, u.hz), ph: hash(u.id) * 6, walk: 0, atk: 0, ad: 0, flash: 0, n: 9, key, seen: 1, lift: 0, alt: 0.1, vis: false, born: this.time }));
+      if (v.key !== key) { if (v.vis) this.fx.puff(v.p.clone().multiplyScalar(R + v.alt), { n: 5, c: '#ffe9b8', s: 0.12, v: 0.8, up: 0.9 }); v.key = key; }
+      const dx = Math.hypot(u.x - v.p.x, u.y - v.p.y, u.z - v.p.z) * R; if (dx > 5) v.p.set(u.x, u.y, u.z); else v.p.lerp(X.set(u.x, u.y, u.z), sm).normalize(); v.h.lerp(X.set(u.hx, u.hy, u.hz), sm * 0.8);
+      const seen = this.all || g.seen[u.c] || u.n === g.me; v.vis = false; const sea = dom === 'land' && atSea(g, u); const alt = dom === 'air' ? 2.3 : sea || dom === 'sea' ? 0.02 + Math.sin(this.time * 1.6 + u.id) * 0.025 : Math.max(0.02, this.planet.height(v.p.x, v.p.y, v.p.z, u.c)); v.alt += (alt - v.alt) * (dom === 'air' ? sm * 0.3 : Math.min(1, sm * 1.6));
+      W.copy(v.p).multiplyScalar(R + v.alt); if (!seen || !inView(W)) continue; v.vis = true;
+      const squad = sea ? 1 : LINES[u.line].squad === 4 && (u.line === 'inf' || u.line === 'ranged') ? 4 : u.line === 'cav' && (u.tier >= 7 || u.uq >= 0 && ['elephant', 'tank'].includes(g.civ(u.n).units[u.uq].look.mount ?? '') || u.tier === 2) ? 1 : u.line === 'inf' || u.line === 'ranged' ? 4 : LINES[u.line].squad; v.seen = squad;
+      const n = Math.max(1, Math.ceil((u.hp / u.mhp) * squad - 0.02)); if (n < v.n && v.n <= squad) this.fall(v, v.n, n); v.n = n;
+      const go = u.mv && this.speed > 0 ? 1 : 0; v.walk += (go - v.walk) * Math.min(1, dt * 9); const mach = u.line === 'cav' || u.line === 'supply' || u.line === 'scout'; v.ph += dt * this.speed * go * g.speedOf(u) * (mach ? 6.4 : 9.5);
+      let atk = 0; if (v.ad > 0) { v.ad -= dt * Math.max(0.7, this.speed); const D = u.line === 'siege' ? 0.9 : 0.5, k = 1 - Math.max(0, v.ad) / D; atk = v.atk > 0 ? Math.max(0.001, k) : -Math.exp(-k * 7); } v.flash = Math.max(0, v.flash - dt * 6);
+      const b = this.batch(sea ? `t|${g.nations[u.n]?.civ !== undefined && u.n < g.count ? g.civ(u.n).color : '#888888'}|${Math.min(8, u.tier)}` : v.key), lay = LAY[Math.min(4, squad)], sp = u.form === 2 ? 0.82 : u.form === 1 ? 1.35 : 1;
+      if (dom === 'air') { const idle = 1 - v.walk; v.lift += dt * 0.9 * (this.speed ? 1 : 0); this.frame(v.p, v.h.x, v.h.y, v.h.z, v.alt, 1.05, M); if (idle > 0.02) { const a = v.lift * 1.3 + u.id; M.multiply(N4.makeTranslation(Math.cos(a) * 1.3 * idle, Math.sin(a * 0.7) * 0.1, Math.sin(a) * 1.3 * idle)); M.multiply(N4.makeRotationY(-a * idle)); M.multiply(N4.makeRotationZ(0.35 * idle)); } b.add(M, v.ph, 0, atk, hash(u.id), v.flash, 0); }
+      else for (let i = 0; i < n; i++) { const o = lay[i] ?? [0, 0]; this.member(v, [o[0] * sp + (squad > 1 ? (hash(u.id * 5 + i) - 0.5) * 0.06 : 0), o[1] * sp + (squad > 1 ? (hash(u.id * 7 + i) - 0.5) * 0.06 : 0)], 0, M); if (u.rout > 0) M.multiply(N4.makeRotationX(0.18)); const born = this.time - v.born; if (born < 0.35) { const s = 0.3 + 0.7 * (born / 0.35); M.scale(X.set(s, s, s)); } b.add(M, v.ph + i * 1.3, v.walk, atk > 0 ? Math.min(1, Math.max(0.001, atk - i * 0.07)) : atk, hash(u.id + i), v.flash, 0); }
+      if (v.walk > 0.5 && !sea && dom === 'land' && this.rig.dist < 26 && Math.random() < dt * (mach ? 4 : 1.2)) this.fx.puff(v.p.clone().multiplyScalar(R + v.alt + 0.03), { n: 1, c: '#d8c49a', s: 0.07, v: 0.2, up: 0.2, life: 0.7 });
+      if ((sea || dom === 'sea') && v.walk > 0.5 && Math.random() < dt * 9) this.fx.puff(v.p.clone().multiplyScalar(R + 0.02).addScaledVector(v.h, -0.6), { n: 1, c: '#ffffff', s: 0.08, v: 0.25, up: 0.05, life: 0.9 });
+      const s = this.sel.has(u.id); if (s || this.hover === u.id) this.fx.ring(v.p.clone().multiplyScalar(R + (dom === 'air' ? Math.max(0.05, this.planet.height(v.p.x, v.p.y, v.p.z, u.c)) : v.alt) + 0.05), squad > 1 ? 0.5 : 0.46, u.n === g.me ? (s ? '#d9ffb0' : '#ffffff') : g.hostile(g.me, u.n) ? '#ff7a62' : '#ffe08a');
+    }
+    for (const id of this.units.keys()) if (!g.units.has(id)) this.units.delete(id);
+    for (let i = this.corpses.length - 1; i >= 0; i--) { const c = this.corpses[i]; c.t += dt; if (c.t > 2.4) { this.corpses.splice(i, 1); continue; } const k = Math.min(1, c.t / 0.45), sink = c.t > 1.6 ? (c.t - 1.6) * 0.35 : 0; M.copy(c.m).multiply(N4.makeTranslation(0, 0.03 - sink, 0)).multiply(N4.makeRotationX(-(k * k) * 1.5)); this.batch(c.key).add(M, 0, 0, 0, c.seed, 0, k * 0.6); }
+  }
+  /** Workers, caravans, deer and birds: nobody commands them, they just live here. */
+  private life(dt: number, inView: (p: THREE.Vector3, r?: number) => boolean) {
+    const g = this.g, R = g.R, P = new THREE.Vector3(), H = new THREE.Vector3(), t = g.t;
+    if (this.rig.dist < 30) for (const b of g.blds.values()) {
+      if (b.prog < 1 || !b.workers || b.type === 'silo' || !g.seen[b.c]) continue; const v = this.blds.get(b.id)!, city = g.cities.get(b.city); if (!city || !inView(v.pos, 6)) continue; const n = g.nations[b.n], key = `u|${CIVS[n.civ].id}|settler|${n.age}|-2`, a = cellDir(g, b.c), c = cellDir(g, city.c), L = dist(g.w.geo, b.c, city.c); if (L > 12) continue;
+      for (let i = 0; i < Math.min(2, b.workers); i++) { const per = L * 2.3 + 7, k = ((t + i * per * 0.5 + hash(b.id + i) * per) % per) / per, go = k < 0.42 ? k / 0.42 : k < 0.5 ? 1 : k < 0.92 ? 1 - (k - 0.5) / 0.42 : 0; if (go <= 0.02 || go >= 0.98) continue; const s = 0.9 / L + go * (1 - 1.7 / L); P.copy(c).lerp(a, s).normalize(); H.copy(a).sub(c).multiplyScalar(k < 0.5 ? 1 : -1).normalize(); const off = (hash(b.id * 3 + i) - 0.5) * 0.4; X.crossVectors(P, H).normalize(); P.addScaledVector(X, off / R).normalize(); const cell = nearest(g.w.geo, P.x, P.y, P.z, b.c); if (g.w.land[cell] < 0 || g.w.rough[cell] === 2 || (g.bAt[cell] && cell !== b.c && cell !== city.c)) continue; this.frame(P, H.x, H.y, H.z, Math.max(0.04, this.planet.height(P.x, P.y, P.z, cell)), 0.95, M); this.batch(key).add(M, t * 8 + i, 1, 0, 0, 0, 0); }
+    }
+    for (const N of g.nations) if (N.alive) for (const r of N.routes) {
+      const A = g.cities.get(r.a), B = g.cities.get(r.b); if (!A || !B) continue; const a = cellDir(g, A.c), b = cellDir(g, B.c), L = dist(g.w.geo, A.c, B.c); for (let i = 0; i < 2; i++) { const per = L * 2.2, k = ((t + (i * per) / 2 + r.a * 7) % per) / per, go = k < 0.5 ? k * 2 : 2 - k * 2; P.copy(a).lerp(b, 0.02 + go * 0.96).normalize(); if (P.angleTo(a) * R < 1.4 || P.angleTo(b) * R < 1.4) continue; const cell = nearest(g.w.geo, P.x, P.y, P.z, this.hint); if (!g.seen[cell] && !this.all || g.bAt[cell] || g.w.rough[cell] === 2) continue; X.copy(P).multiplyScalar(R); if (!inView(X)) continue; H.copy(b).sub(a).multiplyScalar(k < 0.5 ? 1 : -1).normalize(); const sea = g.w.land[cell] < 0, c = CIVS[N.civ]; this.frame(P, H.x, H.y, H.z, sea ? 0.02 : Math.max(0.04, this.planet.height(P.x, P.y, P.z, cell)), 0.85, M); this.batch(sea ? `t|${c.color}|${N.age}` : `u|${c.id}|supply|${N.age}|-1`).add(M, t * 7, 1, 0, 0, 0, 0); }
+    }
+    for (const d of this.herd) { if (g.w.feat[d.c] !== F_GAME || !g.explored[g.me][d.c]) continue; cellDir(g, d.c, P); X.copy(P).multiplyScalar(R); if (!inView(X)) continue; const e1 = T1.set(0, 1, 0).cross(P).normalize().clone(), e2 = new THREE.Vector3().crossVectors(P, e1); for (let i = 0; i < 3; i++) { const q = Math.floor(t / 7 + i * 0.37), k = Math.min(1, ((t / 7 + i * 0.37) % 1) * 3), pt = (n: number): [number, number] => [(hash(d.c * 7 + i * 31 + n) - 0.5) * 0.85, (hash(d.c * 11 + i * 17 + n) - 0.5) * 0.85], A = pt(q), B = pt(q + 1), x = A[0] + (B[0] - A[0]) * k, z = A[1] + (B[1] - A[1]) * k; P.copy(cellDir(g, d.c)).addScaledVector(e1, x / R).addScaledVector(e2, z / R).normalize(); H.copy(e1).multiplyScalar(B[0] - A[0]).addScaledVector(e2, B[1] - A[1]); this.frame(P, H.x, H.y, H.z, Math.max(0.05, this.planet.height(P.x, P.y, P.z, d.c)), 0.72, M); this.batch('a|deer').add(M, t * 9, k < 1 && this.speed ? 1 : 0, 0, i, 0, g.seen[d.c] ? 0 : 1); } }
+    for (const b of this.birds) { b.p.applyAxisAngle(b.ax, b.sp * dt); H.crossVectors(b.ax, b.p); for (let i = 0; i < b.n; i++) { const s = (i % 2 ? 1 : -1) * Math.ceil(i / 2); P.copy(b.p).addScaledVector(b.ax, (s * 0.42) / R).addScaledVector(H, (-Math.abs(s) * 0.36) / R).normalize(); X.copy(P).multiplyScalar(R + 3.2); if (!inView(X)) continue; this.frame(P, H.x, H.y, H.z, 3.2 + Math.sin(this.time + i) * 0.1, 1.5, M); this.batch('bird').add(M, 0, 0, 0, i * 0.31, 0, 0); } }
+    void QQ; void YAX;
+  }
+  private drawGhost() {
+    const G = this.ghost; if (!G) { if (this.ghostM) this.ghostM.visible = false; return; } const g = this.g, n = g.nations[g.me], key = `b|${CIVS[n.civ].id}|${G.type}|${n.age}|0,${G.type === 'post' ? g.w.rare[G.c] : -1}`;
+    if (key !== this.ghostKey) { if (this.ghostM) { this.scene.remove(this.ghostM); this.ghostM.geometry.dispose(); } this.ghostKey = key; this.ghostM = new THREE.Mesh(this.model(key).geo(), new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.8, side: THREE.DoubleSide })); this.ghostM.matrixAutoUpdate = false; this.ghostM.renderOrder = 7; this.scene.add(this.ghostM); }
+    const m = this.ghostM!, d = cellDir(g, G.c), h = new THREE.Vector3(0, -1, 0).addScaledVector(d, d.y); if (h.lengthSq() < 1e-6) h.set(1, 0, 0); this.frame(d, h.x, h.y, h.z, Math.max(0.05, g.w.elev[G.c]) + 0.05 + Math.sin(this.time * 5) * 0.02, 1, m.matrix); m.matrixWorldNeedsUpdate = true; m.visible = true; const mt = m.material as THREE.MeshLambertMaterial; mt.emissive.set(G.ok ? '#1d4a18' : '#8a1410'); mt.color.set(G.ok ? '#ffffff' : '#ff9a8a'); this.fx.ring(this.cellPos(G.c, 0.09), G.type === 'city' ? 1.5 : 0.9, G.ok ? '#c8ff9a' : '#ff6a55');
+  }
+  /** Screen position of a world point; null when behind the planet. */
+  project(p: THREE.Vector3): { x: number; y: number; d: number } | null { const c = this.rig.cam.position, R = this.g.R - 0.4, d = X.copy(p).sub(c), L = d.length(); d.divideScalar(L); const b = c.dot(d), q = b * b - (c.lengthSq() - R * R); if (q > 0 && -b - Math.sqrt(q) < L - 0.8 && -b - Math.sqrt(q) > 0) return null; const v = p.clone().project(this.rig.cam); if (v.z > 1) return null; return { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight, d: L }; }
+  dispose() { this.planet.dispose(); for (const b of this.batches.values()) b.dispose(); this.r.dispose(); }
+}
+export { IX };

@@ -1,15 +1,16 @@
 // Model builder: composes chunky low-poly shapes into one geometry with baked colours.
 // Local space: +Y up, +Z forward. Limbs are animated in the vertex shader around a pivot.
 import * as THREE from 'three';
+import { GLOW, palette, part, type Paint } from './models/kit';
 
-export const LEG_A = 1, LEG_B = 2, ARM_R = 3, ARM_L = 4, WHEEL = 5, SPIN = 6, FLAG = 7, HEAD = 8;
+export const LEG_A = 1, LEG_B = 2, ARM_R = 3, ARM_L = 4, WHEEL = 5, SPIN = 6, FLAG = 7, HEAD = 8, WING_R = 9, WING_L = 10, TURN = 11;
 type V3 = [number, number, number];
 export interface Opt { rx?: number; ry?: number; rz?: number; tx?: number; tz?: number; glow?: number; jit?: number; }
 const col = new THREE.Color(), M = new THREE.Matrix4(), E = new THREE.Euler(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3();
 let seed = 1; const rnd = () => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
 
 export class MB {
-  pos: number[] = []; nor: number[] = []; colr: number[] = []; dat: number[] = []; piv: number[] = [];
+  pos: number[] = []; nor: number[] = []; colr: number[] = []; dat: number[] = []; piv: number[] = []; idx: number[] = [];
   limbId = 0; pivot: V3 = [0, 0, 0]; private st: THREE.Matrix4[] = []; private m = new THREE.Matrix4();
   constructor() { seed = 7; }
   limb(id = 0, x = 0, y = 0, z = 0) { this.limbId = id; this.pivot = [x, y, z]; return this; }
@@ -25,7 +26,7 @@ export class MB {
       const k = 1 + (rnd() - 0.5) * jit * 2, r = Math.min(1, col.r * k), g = Math.min(1, col.g * k), bl = Math.min(1, col.b * k);
       for (let i = 1; i < f.length - 1; i++) {
         a.copy(w[f[0]]); b.copy(w[f[i]]); c.copy(w[f[i + 1]]); n.copy(b).sub(a).cross(c.clone().sub(a)); if (n.lengthSq() < 1e-14) continue; n.normalize();
-        for (const q of [a, b, c]) { this.pos.push(q.x, q.y, q.z); this.nor.push(n.x, n.y, n.z); this.colr.push(r, g, bl); this.dat.push(this.limbId, o.glow ?? 0); this.piv.push(pv.x, pv.y, pv.z); }
+        for (const q of [a, b, c]) { this.pos.push(q.x, q.y, q.z); this.nor.push(n.x, n.y, n.z); this.idx.push(this.idx.length ? this.pos.length / 3 - 1 : 0); this.colr.push(r, g, bl); this.dat.push(this.limbId, o.glow ?? 0); this.piv.push(pv.x, pv.y, pv.z); }
       }
     }
     return this;
@@ -69,11 +70,21 @@ export class MB {
     const d = new THREE.Vector3(q[0] - p[0], q[1] - p[1], q[2] - p[2]), l = d.length(), e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
     this.push(p[0], p[1], p[2], 0); this.m.multiply(new THREE.Matrix4().makeRotationFromEuler(e)); this.cyl(r, r, l, s, 0, 0, 0, color); return this.pop();
   }
+  /** A sculpted part from the Blender kit. flip mirrors it to the other side of the body. */
+  kit(name: string, paint: Paint | number[], flip = false) {
+    const q = part(name), pal = Array.isArray(paint) ? paint : palette(paint), base = this.pos.length / 3, f = flip ? -1 : 1, nm = new THREE.Matrix3().getNormalMatrix(this.m), pv = new THREE.Vector3(...this.pivot).applyMatrix4(this.m), inv = this.m.determinant() < 0 !== flip;
+    for (let i = 0; i < q.n; i++) { a.set(q.pos[i * 3] * f, q.pos[i * 3 + 1], q.pos[i * 3 + 2]).applyMatrix4(this.m); n.set(q.nor[i * 3] * f, q.nor[i * 3 + 1], q.nor[i * 3 + 2]).applyMatrix3(nm).normalize(); const k = q.mat[i] * 3, o = 0.18 + 0.82 * (q.ao[i] / 255); this.pos.push(a.x, a.y, a.z); this.nor.push(n.x, n.y, n.z); this.colr.push(pal[k] * o, pal[k + 1] * (o * 0.96 + 0.04 * o * o), pal[k + 2] * (o * 0.93 + 0.07 * o * o)); this.dat.push(this.limbId, q.mat[i] === GLOW ? 0.85 : 0); this.piv.push(pv.x, pv.y, pv.z); }
+    for (let i = 0; i < q.idx.length; i += 3) this.idx.push(base + q.idx[i], base + q.idx[i + (inv ? 2 : 1)], base + q.idx[i + (inv ? 1 : 2)]);
+    return this;
+  }
+  /** Adds another build under the current transform. */
+  join(o: MB) { const base = this.pos.length / 3, nm = new THREE.Matrix3().getNormalMatrix(this.m); for (let i = 0; i < o.pos.length; i += 3) { a.set(o.pos[i], o.pos[i + 1], o.pos[i + 2]).applyMatrix4(this.m); n.set(o.nor[i], o.nor[i + 1], o.nor[i + 2]).applyMatrix3(nm).normalize(); this.pos.push(a.x, a.y, a.z); this.nor.push(n.x, n.y, n.z); this.piv.push(a.x, a.y, a.z); this.dat.push(0, o.dat[(i / 3) * 2 + 1]); this.colr.push(o.colr[i], o.colr[i + 1], o.colr[i + 2]); } for (const k of o.idx) this.idx.push(base + k); return this; }
+  scaled(x: number, y: number, z: number) { this.m.multiply(new THREE.Matrix4().makeScale(x, y, z)); return this; }
   geo(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.colr, 3));
     g.setAttribute('aData', new THREE.Float32BufferAttribute(this.dat, 2)); g.setAttribute('aPivot', new THREE.Float32BufferAttribute(this.piv, 3));
-    g.computeBoundingSphere(); return g;
+    g.setIndex(this.idx.length > 0 && this.pos.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(this.idx, 1) : new THREE.Uint16BufferAttribute(this.idx, 1)); g.computeBoundingSphere(); return g;
   }
 }
 export const shade = (h: string, k: number) => { const q = new THREE.Color(h); q.offsetHSL(0, 0, k); return `#${q.getHexString()}`; };
