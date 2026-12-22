@@ -53,26 +53,26 @@ export class Session {
   go(c: number, d?: number) { if (c >= 0) this.v.rig.flyTo(cellDir(this.g, c), d); }
   name(n: number) { return n === this.g.me ? YOU : this.g.civ(n).name; }
   private handle(evs: Ev[]) {
-    const g = this.g, me = g.me, met = (n: number) => n === me || g.pair(me, n).met, nm = (n: number) => (met(n) ? g.civ(n).name : 'An unknown nation');
+    const g = this.g, me = g.me, met = (n: number) => n === me || g.pair(me, n).met, nm = (n: number) => (met(n) ? g.civ(n).name : 'An unknown nation'), lo = (n: number) => nm(n).replace(/^The /, 'the ').replace(/^An /, 'an ');
     for (const e of evs) switch (e.k) {
       case 'built': if (e.n === me) { const d = BLD[e.type]; if (e.type !== 'house' && g.t > 2) this.toast(`${d.name} finished`, d.icon, 'good', e.c); } else if (BLD[e.type].cat === 'wonder' && g.t > 2) this.toast(`${nm(e.n)} completed the ${BLD[e.type].name}`, BLD[e.type].icon, 'bad', met(e.n) ? e.c : -1, e.n); break;
       case 'tech': if (e.n === me) { this.toast(`${TECHS[e.tech].name} learned`, TECHS[e.tech].icon, 'good'); audio.play('tech'); } break;
       case 'age': if (e.n === me) { this.banner.value = { kind: 'age', a: e.age, t: performance.now() }; audio.play('age'); void this.save('auto'); } else if (met(e.n)) this.toast(`${nm(e.n)} entered the ${AGES[e.age - 1].name}`, 'hourglass', 'info', -1, e.n); break;
-      case 'met': if (e.a === me || e.b === me) { const o = e.a === me ? e.b : e.a; this.toast(`You met ${g.civ(o).name}`, g.civ(o).emblem, 'info', g.capital(o)?.c ?? -1, o); audio.play('meet'); } break;
-      case 'war': if (e.a === me || e.b === me) { this.banner.value = { kind: 'war', a: e.a, b: e.b, t: performance.now() }; audio.play('war'); } else if (met(e.a) && met(e.b)) this.toast(`${nm(e.a)} declared war on ${nm(e.b)}`, 'crossed-swords', 'info', -1, e.a); break;
-      case 'peace': if (e.a === me || e.b === me) { this.toast(`Peace with ${nm(e.a === me ? e.b : e.a)}`, 'peace-dove', 'good'); audio.play('meet'); } break;
-      case 'treaty': if (e.a === me || e.b === me) this.toast(`${TREATY_NAME[e.t]} ${e.on ? 'signed with' : 'ended with'} ${nm(e.a === me ? e.b : e.a)}`, 'scroll-unfurled', e.on ? 'good' : 'bad', -1, e.a === me ? e.b : e.a); break;
+      case 'met': if (e.a === me || e.b === me) { const o = e.a === me ? e.b : e.a; this.toast(`You met ${lo(o)}`, g.civ(o).emblem, 'info', g.capital(o)?.c ?? -1, o); audio.play('meet'); } break;
+      case 'war': if (e.a === me || e.b === me) { this.banner.value = { kind: 'war', a: e.a, b: e.b, t: performance.now() }; audio.play('war'); } else if (met(e.a) && met(e.b)) this.toast(`${nm(e.a)} declared war on ${lo(e.b)}`, 'crossed-swords', 'info', -1, e.a); break;
+      case 'peace': if (e.a === me || e.b === me) { this.toast(`Peace with ${lo(e.a === me ? e.b : e.a)}`, 'peace-dove', 'good'); audio.play('meet'); } break;
+      case 'treaty': if (e.a === me || e.b === me) this.toast(`${TREATY_NAME[e.t]} ${e.on ? 'signed with' : 'ended with'} ${lo(e.a === me ? e.b : e.a)}`, 'scroll-unfurled', e.on ? 'good' : 'bad', -1, e.a === me ? e.b : e.a); break;
       case 'offer': if (e.offer.to === me) audio.play('offer'); break;
       case 'reply': this.toast(`${nm(e.from)}: “${e.why}”`, g.civ(e.from).emblem, e.ok ? 'good' : 'bad', -1, e.from); break;
       case 'capture': if (e.from === me) { this.toast(`${nm(e.n)} captured ${g.cities.get(e.city)?.name ?? 'your city'}`, 'broken-wall', 'bad', g.cities.get(e.city)?.c ?? -1, e.n); this.alertC = g.cities.get(e.city)?.c ?? -1; audio.play('lost'); } else if (e.n === me) { this.toast(`${g.cities.get(e.city)?.name} is yours`, 'crown', 'good', g.cities.get(e.city)?.c ?? -1); audio.play('win'); } break;
       case 'found': if (e.n === me && g.t > 2) this.toast(`${g.cities.get(e.city)?.name} founded`, 'village', 'good', g.cities.get(e.city)?.c ?? -1); break;
       case 'ruin': if (e.n === me) this.ov.float(e.c, `+${Math.round(e.amt)} ${RES_DEFS[e.res].name}`, RES_DEFS[e.res].color); break;
-      case 'out': this.toast(e.n === me ? 'Your nation has fallen' : `${nm(e.n)} is no more`, 'tombstone', 'info', -1, e.n); break;
+      case 'out': this.toast(e.n === me ? 'Your nation has fallen' : `${nm(e.n)} fell`, 'tombstone', 'info', -1, e.n); break;
       case 'vote': this.banner.value = { kind: 'vote', a: 0, t: performance.now() }; audio.play('meet'); break;
       case 'nuke': this.toast(`${nm(e.n)} launched an atomic missile`, 'missile-launcher', 'bad', e.c, e.n); break;
       case 'spacepart': this.toast(`${nm(e.n)} finished the ${SPACE_PARTS[e.part].name}`, SPACE_PARTS[e.part].icon, e.n === me ? 'good' : 'bad', -1, e.n); break;
       case 'launch': this.toast(e.n === me ? 'The colony ship is on its way' : `${nm(e.n)} launched a colony ship`, 'rocket', e.n === me ? 'good' : 'bad', g.bldsOf[e.n].find((b) => b.type === 'space')?.c ?? -1, e.n); break;
-      case 'ecolead': this.toast(e.on ? `${nm(e.n)} leads the world economy. Four minutes to victory` : `${nm(e.n)} lost the economic lead`, 'chart', e.on === (e.n === me) ? 'good' : 'bad', -1, e.n); break;
+      case 'ecolead': this.toast(e.on ? `${nm(e.n)} took the economic lead. Four minutes to victory` : `${nm(e.n)} lost the economic lead`, 'chart', e.on === (e.n === me) ? 'good' : 'bad', -1, e.n); break;
       case 'alert': if (e.n === me) this.alert(e.kind, e.c); break;
       case 'trained': if (e.n === me) audio.play('ready', 0.5); break;
       case 'win': this.over.value = true; this.v.all = true; this.v.planet.reveal(); audio.play(e.win.n === me && e.win.kind !== 'defeat' ? 'win' : 'lost'); this.panel.value = ''; break;
@@ -196,7 +196,7 @@ export class Session {
     if (this.selB) { const b = g.blds.get(this.selB); if (b && BLD[b.type].trains) { b.rally = this.bldAt(c)?.id === b.id ? -1 : c; if (b.rally >= 0) this.v.fx.ping(this.v.cellPos(c), '#ffe9b0'); audio.play('order'); } return this.bump(); }
     const us = this.units(); if (!us.length) return; const ids = us.map((u) => u.id), t = this.unitAt(x, y), bl = this.bldAt(c); if (!g.explored[g.me][c] && !us.some((u) => u.line === 'scout')) { /* marching into the unknown is allowed */ }
     const foe = t && t.n !== g.me ? t : bl && bl.n !== g.me && this.known(bl) ? bl : null;
-    if (foe) { if (g.hostile(g.me, foe.n)) { const can = us.filter((u) => canHit(u, foe) && !LINES[u.line].civilian), rest = us.filter((u) => !can.includes(u)); if (can.length) { g.order(can.map((u) => u.id), 'attack', foe.c, foe.id); this.v.fx.ping(this.v.posOf(foe.id) ?? this.v.cellPos(c), '#ff6a4a', 1); audio.play('attack'); } if (rest.length) g.order(rest.map((u) => u.id), 'move', c); return; } if (t) { this.focusN.value = foe.n; this.warn(`You are at peace with ${g.civ(foe.n).name}`); return; } }
+    if (foe) { if (g.hostile(g.me, foe.n)) { const can = us.filter((u) => canHit(u, foe) && !LINES[u.line].civilian), rest = us.filter((u) => !can.includes(u)); if (can.length) { g.order(can.map((u) => u.id), 'attack', foe.c, foe.id); this.v.fx.ping(this.v.posOf(foe.id) ?? this.v.cellPos(c), '#ff6a4a', 1); audio.play('attack'); } if (rest.length) g.order(rest.map((u) => u.id), 'move', c); return; } if (t) { this.focusN.value = foe.n; this.warn(`You are at peace with ${g.civ(foe.n).name.replace(/^The /, 'the ')}`); return; } }
     if (us.length === 1 && us[0].line === 'settler' && !g.whyNotCity(g.me, c) && ctrl) g.order(ids, 'found', c); else g.order(ids, ctrl ? 'amove' : 'move', c); this.v.fx.ping(this.v.cellPos(c), ctrl ? '#ff8a5a' : '#c8ff9a'); audio.play('order');
   }
   sail(u: Unit) { return atSea(this.g, u); }

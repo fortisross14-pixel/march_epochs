@@ -8,7 +8,9 @@ const Q = new THREE.Quaternion(), M = new THREE.Matrix4(), S = new THREE.Vector3
 class Pool { m: THREE.InstancedMesh; n = 0; constructor(root: THREE.Object3D, geo: THREE.BufferGeometry, mat: THREE.Material, public cap: number, order = 4) { this.m = new THREE.InstancedMesh(geo, mat, cap); this.m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); this.m.frustumCulled = false; this.m.renderOrder = order; this.m.count = 0; root.add(this.m); } begin() { this.n = 0; } put(m: THREE.Matrix4, c: THREE.Color) { if (this.n >= this.cap) return; this.m.setMatrixAt(this.n, m); this.m.setColorAt(this.n++, c); } end() { this.m.count = this.n; if (this.n) { this.m.instanceMatrix.needsUpdate = true; this.m.instanceColor!.needsUpdate = true; } } }
 export class FX {
   parts: Part[] = []; shots: Shot[] = []; rings: Ring[] = []; private solid: Pool; private smoke: Pool; private bolt: Pool; private glow: Pool; private ringP: Pool; private discP: Pool; calm = false;
+  private hoops: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[] = [];
   constructor(root: THREE.Object3D) {
+    const thin = new THREE.RingGeometry(0.955, 1, 72).rotateX(-Math.PI / 2); for (let i = 0; i < 10; i++) { const h = new THREE.Mesh(thin, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 })); h.visible = false; h.renderOrder = 6; h.frustumCulled = false; root.add(h); this.hoops.push(h); }
     const ico = new THREE.IcosahedronGeometry(1, 0); const lam = (o: THREE.MeshLambertMaterialParameters) => new THREE.MeshLambertMaterial({ flatShading: true, ...o });
     this.solid = new Pool(root, ico, new THREE.MeshBasicMaterial(), 500); this.smoke = new Pool(root, new THREE.IcosahedronGeometry(1, 1), lam({ transparent: true, opacity: 0.72, depthWrite: false }), 600, 5);
     this.bolt = new Pool(root, new THREE.BoxGeometry(1, 1, 1), lam({}), 400); this.glow = new Pool(root, new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ toneMapped: false }), 300);
@@ -30,7 +32,12 @@ export class FX {
     this.shots.push({ a: a.clone(), b: b.clone(), t: 0, dur: Math.max(0.05, d / sp), arc, kind, trail: 0, end });
   }
   update(dt: number, sp: number) {
-    for (let i = this.rings.length - 1; i >= 0; i--) { const r = this.rings[i]; r.t += dt; const k = r.t / r.life; if (k >= 1) { this.rings.splice(i, 1); continue; } const e = 1 - (1 - k) ** 3; this.ring(r.p, r.r0 + (r.r1 - r.r0) * e, r.c); if (r.r1 > 1) this.ring(r.p, (r.r0 + (r.r1 - r.r0) * e) * 0.93, r.c); }
+    let hoop = 0; for (const h of this.hoops) h.visible = false;
+    for (let i = this.rings.length - 1; i >= 0; i--) {
+      const r = this.rings[i]; r.t += dt; const k = r.t / r.life; if (k >= 1) { this.rings.splice(i, 1); continue; } const e = 1 - (1 - k) ** 3, q = r.r0 + (r.r1 - r.r0) * e;
+      if (r.r1 <= 1.6) { this.ring(r.p, q, r.c); continue; } if (hoop >= this.hoops.length) continue;
+      const h = this.hoops[hoop++], R = r.p.length(); h.visible = true; h.position.copy(r.p).multiplyScalar(1 - (q * q) / (2 * R * R)); h.quaternion.setFromUnitVectors(Y, S.copy(r.p).normalize()); h.scale.setScalar(q); h.material.color.copy(r.c); h.material.opacity = 0.75 * (1 - k) ** 1.3;
+    }
     const ds = dt * Math.max(0.6, Math.min(2, sp));
     for (let i = this.shots.length - 1; i >= 0; i--) {
       const s = this.shots[i]; s.t += ds / s.dur; const k = Math.min(1, s.t), at = (q: number) => s.a.clone().lerp(s.b, q).add(S.copy(s.a).normalize().multiplyScalar(Math.sin(q * Math.PI) * s.arc)), p = at(k), n = at(Math.min(1.01, k + 0.02)).sub(at(k - 0.01)).normalize(); Q.setFromUnitVectors(Z, n);

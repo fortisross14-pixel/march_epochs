@@ -8,6 +8,8 @@ import { audio } from '../audio/audio';
 import { ICONS } from './icons.gen';
 export const Icon = ({ n, s = 20, c, class: k }: { n: string; s?: number; c?: string; class?: string }) => <svg class={`ic ${k ?? ''}`} viewBox="0 0 512 512" width={s} height={s} style={{ color: c }} fill="currentColor" aria-hidden="true" dangerouslySetInnerHTML={{ __html: ICONS[n] ?? '' }} />;
 const SHEET = { ages: [4, 2], res: [5, 4], orders: [4, 4], tech: [4, 4] } as const, FILE = { ages: 'ages', res: 'resources', orders: 'orders' } as const;
+/** Nation names inside a sentence: The Inca becomes the Inca. */
+export const mid = (n: string) => n.replace(/^The /, 'the ');
 export const px = (v?: number | string) => (typeof v === 'number' ? `${v}px` : v);
 /** A tile from the painted sheets. */
 export function Art({ sheet, i, s, h, class: k, round }: { sheet: keyof typeof SHEET; i: number; s?: number | string; h?: number | string; class?: string; round?: boolean }) {

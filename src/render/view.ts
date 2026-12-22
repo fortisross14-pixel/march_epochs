@@ -172,6 +172,6 @@ export class View {
   }
   /** Screen position of a world point; null when behind the planet. */
   project(p: THREE.Vector3): { x: number; y: number; d: number } | null { const c = this.rig.cam.position, R = this.g.R - 0.4, d = X.copy(p).sub(c), L = d.length(); d.divideScalar(L); const b = c.dot(d), q = b * b - (c.lengthSq() - R * R); if (q > 0 && -b - Math.sqrt(q) < L - 0.8 && -b - Math.sqrt(q) > 0) return null; const v = p.clone().project(this.rig.cam); if (v.z > 1) return null; return { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight, d: L }; }
-  dispose() { this.planet.dispose(); for (const b of this.batches.values()) b.dispose(); this.r.dispose(); }
+  dispose() { this.planet.dispose(); for (const b of this.batches.values()) b.dispose(); this.r.dispose(); this.r.forceContextLoss(); }
 }
 export { IX };
