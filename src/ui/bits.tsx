@@ -40,7 +40,9 @@ export function TipLayer({ tick }: { tick?: { value: number } }) {
   useLayoutEffect(() => { const d = ref.current; if (!d || !t) return; if (!t.el.isConnected) { tip.value = null; return; } const r = t.el.getBoundingClientRect(), w = d.offsetWidth, h = d.offsetHeight; let x = r.left + r.width / 2 - w / 2, y = r.top - h - 10; if (y < 8) y = r.bottom + 10; if (y + h > innerHeight - 8 || t.el.classList.contains('tech')) { y = Math.max(8, Math.min(innerHeight - h - 8, r.top)); x = r.right + 10 + w > innerWidth ? r.left - w - 10 : r.right + 10; } d.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, x))}px`; d.style.top = `${y}px`; d.style.opacity = '1'; });
   return t ? <div class="tip" ref={ref}>{t.body()}</div> : null;
 }
-export function Btn({ children, onClick, class: k = '', disabled, tip: t, on, label }: { children?: ComponentChildren; onClick?: () => void; class?: string; disabled?: boolean; tip?: () => ComponentChildren; on?: boolean; label?: string }) {
-  return <button type="button" aria-label={label} aria-disabled={disabled} class={`btn ${k} ${disabled ? 'off' : ''} ${on ? 'on' : ''}`} onClick={(e) => { (e.currentTarget as HTMLElement).blur(); audio.unlock(); if (disabled) { audio.play('no', 0.7); return; } onClick?.(); }} {...(t ? withTip(t) : {})}>{children}</button>;
+export function Btn({ children, onClick, class: k = '', disabled, tip: t, on, label }: { children?: ComponentChildren; onClick?: (e: MouseEvent) => void; class?: string; disabled?: boolean; tip?: () => ComponentChildren; on?: boolean; label?: string }) {
+  return <button type="button" aria-label={label} aria-disabled={disabled} class={`btn ${k} ${disabled ? 'off' : ''} ${on ? 'on' : ''}`} onClick={(e) => { (e.currentTarget as HTMLElement).blur(); audio.unlock(); if (disabled) { audio.play('no', 0.7); return; } onClick?.(e); }} {...(t ? withTip(t) : {})}>{children}</button>;
 }
+/** Seconds as people say them. */
+export const span = (t: number) => (t < 90 ? `${Math.max(1, Math.ceil(t))} s` : `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')} min`);
 export const Tip = ({ t, line, k, children }: { t: ComponentChildren; line?: ComponentChildren; k?: string; children?: ComponentChildren }) => <><b class="tt">{t}{k && <kbd>{k}</kbd>}</b>{line && <p>{line}</p>}{children}</>;

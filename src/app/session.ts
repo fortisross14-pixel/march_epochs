@@ -42,7 +42,7 @@ export class Session {
     const ev = g.drain(); if (ev.length) { this.v.events(ev); this.handle(ev); }
     this.hover(); this.v.sel = this.sel; this.v.selB = this.selB || (this.look && g.blds.has(this.look) ? this.look : 0); this.v.hover = this.hoverId; this.v.render(dt, this.speed, !run);
     if (t - this.ovT > 24) { this.ovT = t; this.ov.draw(dt); }
-    if (t - this.uiT > 220) { this.uiT = t; this.clean(); const cp = g.capital(g.me); if (cp && run && g.t > 30) { const w = g.winterAt(cp.c); if (w > 0.12 && this.wasW <= 0.12 && this.n.age < 6) this.alert('winter', cp.c); this.wasW = w; if (this.n.idle > 2 && this.n.idle > this.n.pop * 0.12) this.alert('jobs', cp.c); } this.bump(); audio.mood(this.n.age, [...g.byNation[g.me]].some((u) => g.t - u.hit < 6), g.winterAt(this.focusCell())); }
+    if (t - this.uiT > 220) { this.uiT = t; this.clean(); const cp = g.capital(g.me); if (cp && run && g.t > 30) { const w = g.winterAt(cp.c); if (w > 0.12 && this.wasW <= 0.12 && this.n.age < 6) this.alert('winter', cp.c); this.wasW = w; if (this.n.idle > 2 && this.n.idle > this.n.pop * 0.12 && (this.n.auto || (this.n.idle > 5 && this.n.jobs.every((j, i) => j >= this.n.slots[i])))) this.alert('jobs', cp.c); } this.bump(); audio.mood(this.n.age, [...g.byNation[g.me]].some((u) => g.t - u.hit < 6), g.winterAt(this.focusCell())); }
     if (run && g.t - this.autoT > 150) { this.autoT = g.t; if (g.t > 60) void this.save('auto'); }
     if (settings.value.autoQ && document.visibilityState === 'visible') { this.slow = this.v.fps < 26 ? this.slow + dt : Math.max(0, this.slow - dt); if (this.slow > 5 && this.v.quality > 0) { this.slow = 0; this.v.setQuality(this.v.quality - 1); this.v.fps = 45; } }
   }
@@ -56,7 +56,7 @@ export class Session {
   private handle(evs: Ev[]) {
     const g = this.g, me = g.me, met = (n: number) => n === me || g.pair(me, n).met, nm = (n: number) => (met(n) ? g.civ(n).name : 'An unknown nation'), lo = (n: number) => nm(n).replace(/^The /, 'the ').replace(/^An /, 'an ');
     for (const e of evs) switch (e.k) {
-      case 'built': if (e.n === me) { const d = BLD[e.type]; if (e.type !== 'house' && g.t > 2) this.toast(`${g.bName(me, e.type)} finished`, d.icon, 'good', e.c); } else if (BLD[e.type].cat === 'wonder' && g.t > 2) this.toast(`${nm(e.n)} completed the ${BLD[e.type].name}`, BLD[e.type].icon, 'bad', met(e.n) ? e.c : -1, e.n); break;
+      case 'built': if (e.n === me) { const d = BLD[e.type]; if (e.type !== 'house' && g.t > 2) this.toast(`${g.bName(me, e.type)} finished${!this.n.auto && d.slots && d.res !== undefined ? `: ${d.slots} jobs open` : ''}`, d.icon, 'good', e.c); } else if (BLD[e.type].cat === 'wonder' && g.t > 2) this.toast(`${nm(e.n)} completed the ${BLD[e.type].name}`, BLD[e.type].icon, 'bad', met(e.n) ? e.c : -1, e.n); break;
       case 'tech': if (e.n === me) { this.toast(`${TECHS[e.tech].name} learned`, TECHS[e.tech].icon, 'good'); audio.play('tech'); } break;
       case 'age': if (e.n === me) { this.banner.value = { kind: 'age', a: e.age, t: performance.now() }; audio.play('age'); void this.save('auto'); } else if (met(e.n)) this.toast(`${nm(e.n)} entered the ${AGES[e.age - 1].name}`, 'hourglass', 'info', -1, e.n); break;
       case 'met': if (e.a === me || e.b === me) { const o = e.a === me ? e.b : e.a; this.toast(`You met ${lo(o)}`, g.civ(o).emblem, 'info', g.capital(o)?.c ?? -1, o); audio.play('meet'); } break;
@@ -188,7 +188,7 @@ export class Session {
   click(x: number, y: number, b: number, shift: boolean, ctrl: boolean, touch: boolean) {
     const g = this.g, M = this.mode.value, c = this.cellAt(x, y); if (this.armed.value) this.armed.value = false;
     if (b === 2) { if (M.k !== 'none') return this.setMode({ k: 'none' }); return this.command(x, y, c, ctrl); } if (c < 0) { this.clear(); return; }
-    if (M.k === 'build') { const at = this.snap(M.type, c), w = g.whyNotBuild(g.me, M.type, at); if (w) return this.warn(w); if (!g.can(g.me, g.buildCost(g.me, M.type))) return this.warn('Not enough resources'); g.build(g.me, M.type, at); this.marksFor = -1; if (!shift) this.setMode({ k: 'none' }); this.bump(); return; }
+    if (M.k === 'build') { const at = this.snap(M.type, c), w = g.whyNotBuild(g.me, M.type, at); if (w) return this.warn(w); if (!g.can(g.me, g.buildCost(g.me, M.type))) return this.warn('Not enough resources'); const nb = g.build(g.me, M.type, at); if (nb && !nb.crew) this.warn(g.free(this.n) ? 'Builders will come when another site is done' : 'Placed, but nobody is free to build it'); this.marksFor = -1; if (!shift) this.setMode({ k: 'none' }); this.bump(); return; }
     if (M.k === 'amove') { g.order([...this.sel], 'amove', c); this.v.fx.ping(this.v.cellPos(c), '#ff8a5a'); audio.play('order'); if (!shift) this.setMode({ k: 'none' }); return; }
     if (M.k === 'found') { const s = this.units().find((u) => u.line === 'settler'), w = g.whyNotCity(g.me, c); if (w) return this.warn(w); if (s) { g.order([s.id], 'found', c); this.v.fx.ping(this.v.cellPos(c), '#c8ff9a'); audio.play('order'); } return this.setMode({ k: 'none' }); }
     if (M.k === 'nuke') { const s = g.blds.get(M.b); if (s) g.nukeAt(g.me, s, c); return this.setMode({ k: 'none' }); }

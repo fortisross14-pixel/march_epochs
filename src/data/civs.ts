@@ -2,7 +2,7 @@ import type { Eff } from './base';
 import type { Line } from './units';
 
 export type Helmet = 'none' | 'band' | 'feather' | 'leather' | 'crest' | 'roman' | 'kettle' | 'great' | 'nasal' | 'samurai' | 'turban' | 'fez' | 'morion' | 'tricorn' | 'bicorne' | 'bearskin' | 'pickel' | 'kepi' | 'brodie' | 'steel' | 'exo' | 'fur' | 'eagle' | 'jaguar' | 'cone' | 'plume' | 'nemes' | 'straw' | 'corinth' | 'wings' | 'turks' | 'gat' | 'beret';
-export type Weapon = 'none' | 'club' | 'spear' | 'pike' | 'sword' | 'axe' | 'katana' | 'bow' | 'longbow' | 'crossbow' | 'musket' | 'rifle' | 'mg' | 'plasma' | 'rail' | 'javelin' | 'halberd' | 'greatsword' | 'macana' | 'scimitar' | 'sling' | 'pistol' | 'lance' | 'launcher';
+export type Weapon = 'none' | 'club' | 'spear' | 'pike' | 'sword' | 'axe' | 'katana' | 'bow' | 'longbow' | 'crossbow' | 'musket' | 'rifle' | 'mg' | 'plasma' | 'rail' | 'javelin' | 'halberd' | 'greatsword' | 'macana' | 'scimitar' | 'sling' | 'pistol' | 'lance' | 'launcher' | 'hammer' | 'hatchet' | 'pick' | 'hoe';
 export type Shield = 'none' | 'hide' | 'round' | 'hoplon' | 'scutum' | 'kite' | 'oval' | 'tower';
 export interface Look { helmet?: Helmet; weapon?: Weapon; shield?: Shield; cape?: boolean; body?: string; armor?: string; mount?: 'horse' | 'elk' | 'camel' | 'elephant' | 'llama' | 'chariot' | 'tank' | 'hover'; bare?: boolean; skirt?: boolean; ship?: 'long' | 'turtle' | 'junk'; walker?: 'cart' | 'organ' }
 

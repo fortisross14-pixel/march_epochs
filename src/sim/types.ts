@@ -20,6 +20,7 @@ export interface QItem { line: Line; p: number; time: number; cost: Bag; }
 export interface Building {
   id: number; n: number; type: string; city: number; c: number; hp: number; mhp: number; prog: number; workers: number; rich: number;
   q: QItem[]; rally: number; cd: number; tgt: number; hit: number; age: number; loop: boolean; born: number;
+  crew: number;                           // citizens building, improving or enlarging it right now
   lv: number; up: number;                 // level 1-3, and progress of an upgrade (-1: none)
   pj: string; pp: number;                 // study under way, and its progress
   ms: number;                             // guided missiles in store (workers counts the atomic ones)

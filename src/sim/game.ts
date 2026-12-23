@@ -1,6 +1,6 @@
 // The rules of the world. No drawing here: this runs the same in a browser, a test, or a simulated match.
 import { ADMIN, AGES, NRES, RARES, RES, RES_DEFS, FOOD, WOOD, KNOW, zeros, type Bag, type ModKey } from '../data/base';
-import { AIR_ROOM, BLD, BUILDINGS, CARRIER_ROOM, LEVELS, SPACE_FLIGHT, SPACE_PARTS, type BuildingDef } from '../data/buildings';
+import { AIR_ROOM, BLD, BUILDINGS, BUILD_K, CARRIER_ROOM, GROW_CREW, LEVELS, SETTLERS, crewOf, workOf, SPACE_FLIGHT, SPACE_PARTS, type BuildingDef } from '../data/buildings';
 import { COUNCIL_NEED, DECREE, DECREE_TIME, GOV, GOV_TIME, PROJ, councilCost, decreeCost, govCost, type ProjectDef } from '../data/policy';
 import { CIVS } from '../data/civs';
 import { TECHS, TECHS_PER_AGE } from '../data/techs';
@@ -72,7 +72,7 @@ export class Game {
     }
     for (const c of this.w.lairs) this.lairs.push({ c, alive: 0, next: 20 + this.rng.next() * 40 });
     this.territory();
-    for (let i = 0; i < this.count; i++) { this.refresh(this.nations[i]); this.assign(this.nations[i]); this.income(this.nations[i], 0); }
+    for (let i = 0; i < this.count; i++) { this.refresh(this.nations[i]); this.assign(this.nations[i]); this.income(this.nations[i], 0); if (this.nations[i].human) this.nations[i].auto = false; }
     this.sight();
     return this;
   }
@@ -266,12 +266,12 @@ export class Game {
   build(n: number, type: string, c: number, free = false): Building | null {
     if (!this.unlocked(n, BLD[type]) || this.whyNotBuild(n, type, c)) return null;
     const cost = this.buildCost(n, type); if (!free) { if (!this.can(n, cost)) return null; this.pay(n, cost); }
-    return this.place(n, type, c, this.ownCity[c], false);
+    const b = this.place(n, type, c, this.ownCity[c], false); this.assign(this.nations[n]); return b;
   }
   place(n: number, type: string, c: number, city: number, done: boolean): Building {
     const d = BLD[type], id = this.nextId++;
     const mhp = this.bldHp(n, type);
-    const b: Building = { id, n, type, city: city || id, c, hp: done ? mhp : mhp * 0.15, mhp, prog: done ? 1 : 0, workers: 0, rich: this.richness(n, d, c), q: [], rally: -1, cd: 0, tgt: 0, hit: -99, age: this.nations[n].age, loop: false, born: this.t, lv: 1, up: -1, pj: '', pp: 0, ms: 0 };
+    const b: Building = { id, n, type, city: city || id, c, hp: done ? mhp : mhp * 0.15, mhp, prog: done ? 1 : 0, workers: 0, crew: 0, rich: this.richness(n, d, c), q: [], rally: -1, cd: 0, tgt: 0, hit: -99, age: this.nations[n].age, loop: false, born: this.t, lv: 1, up: -1, pj: '', pp: 0, ms: 0 };
     this.blds.set(id, b); this.bldsOf[n].push(b); this.bAt[c] = id; if (this.w.land[c] >= 0) this.blocked[c] = 1;
     if (this.w.feat[c] === F_TREES || this.w.feat[c] === F_ROCK || this.w.feat[c] === F_GAME) this.w.feat[c] = F_NONE;
     if (d.unique) this.uniq[type] = id;
@@ -455,31 +455,64 @@ export class Game {
     n.slots = slots;
     let pop = 0; for (const c of this.cities.values()) if (c.n === n.id) pop += c.pop;
     n.pop = pop;
-    // citizens raise the buildings too: they leave their work while a site needs them
-    let sites = 0; for (const b of this.bldsOf[n.id]) if (b.prog < 1 || b.up >= 0) sites++; for (const c of this.cities.values()) if (c.n === n.id && c.up >= 0) sites++;
-    n.builders = sites ? Math.max(1, Math.min(sites * 2, Math.round(pop * 0.25))) : 0; const work = Math.max(0, pop - n.builders);
-    let jobs = n.jobs.map((j, r) => Math.min(j, slots[r]));
-    const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
+    // whoever has no job builds: that is the whole rule. In automatic mode the advisor keeps enough people free.
+    const sites = this.sites(n.id);
     if (n.auto) {
-      jobs = zeros();
-      const need = (this.eats(n) + 0.35) * (n.res[FOOD] < 60 ? 1.35 : n.res[FOOD] > 600 + n.age * 250 ? 0.7 : 1.08);
-      const per = 0.62 * (1 + this.mod(n.id, 'rate_food') + this.mod(n.id, 'rate_all'));
-      jobs[FOOD] = Math.min(slots[FOOD], work, Math.ceil(need / per));
-      let left = work - jobs[FOOD];
-      const w = n.weight.map((x, r) => (slots[r] ? [0.15, 1, 2, 3.4][x] / (1 + n.res[r] / (r === ADMIN ? 50 + n.age * 40 : 220 + n.age * 260)) : 0));
-      while (left > 0) { let b = -1, v = 0; for (let r = 0; r < NRES; r++) if (jobs[r] < slots[r]) { const s = w[r] / (1 + jobs[r] - (r === FOOD ? Math.ceil(need / per) * 0.6 : 0)); if (s > v) { v = s; b = r; } } if (b < 0) break; jobs[b]++; left--; }
-    } else { while (sum(jobs) > work) { let b = 0; for (let r = 1; r < NRES; r++) if (jobs[r] > jobs[b]) b = r; jobs[b]--; } }
-    n.jobs = jobs; n.idle = work - sum(jobs);
-    const left = jobs.slice(); B.sort((a, b) => b.rich - a.rich);
-    for (const b of B) { const d = BLD[b.type], k = Math.min(this.slotsOf(b), left[d.res!]); b.workers = k; left[d.res!] -= k; }
+      const want = sites.reduce((k, x) => k + Math.min(x.max, x.max >= 10 ? 6 : 3), 0);
+      this.spread(n, B, slots, Math.max(0, pop - (sites.length ? Math.max(1, Math.min(want, Math.round(pop * 0.3))) : 0)));
+    } else {
+      let used = 0; for (const b of B) { b.workers = Math.min(b.workers, this.slotsOf(b)); used += b.workers; }
+      for (const b of this.bldsOf[n.id]) if (b.prog < 1 && b.type !== 'silo') b.workers = 0;
+      const J = zeros(); for (const b of B) J[BLD[b.type].res!] += b.workers;
+      while (used > pop) { let r = -1; for (let i = 0; i < NRES; i++) if (J[i] && (r < 0 || (r === FOOD) || (i !== FOOD && J[i] > J[r]))) r = i; const b = this.worst(n.id, r); if (!b) break; b.workers--; J[r]--; used--; }
+    }
+    const jobs = zeros(); for (const b of B) jobs[BLD[b.type].res!] += b.workers;
+    n.jobs = jobs; let free = pop - jobs.reduce((x, y) => x + y, 0); n.builders = 0;
+    for (const b of this.bldsOf[n.id]) b.crew = 0;
+    for (let go = true; go && free > 0;) { go = false; for (const x of sites) if (free > 0 && x.b.crew < x.max) { x.b.crew++; n.builders++; free--; go = true; } }
+    n.idle = free;
   }
   eats(n: Nation) { return n.pop * 0.14 + n.army * 0.12 * Math.max(0.35, 1 + (n.mods.upkeep ?? 0)); }
-  setJobs(n: Nation, r: number, d: number) {
-    n.auto = false;
-    if (d > 0 && n.jobs[r] < n.slots[r]) { if (n.idle <= 0) { let b = -1; for (let i = 0; i < NRES; i++) if (i !== r && n.jobs[i] > 0 && (b < 0 || n.jobs[i] > n.jobs[b])) b = i; if (b < 0) return; n.jobs[b]--; } n.jobs[r]++; }
-    if (d < 0 && n.jobs[r] > 0) n.jobs[r]--;
-    this.assign(n); this.income(n, 0);
+  /** Everything that needs builders, oldest first. Settlers raise their own new city. */
+  sites(id: number): { b: Building; max: number }[] {
+    const o: { b: Building; max: number }[] = [];
+    for (const b of this.bldsOf[id]) { if (b.type === 'city') { if ((this.cities.get(b.id)?.up ?? -1) >= 0) o.push({ b, max: GROW_CREW }); } else if (b.prog < 1 || b.up >= 0) o.push({ b, max: crewOf(BLD[b.type]) }); }
+    return o;
   }
+  /** Citizens without a job: they build, or wait for something to build. */
+  free(n: Nation) { return n.builders + n.idle; }
+  private spread(n: Nation, B: Building[], slots: number[], work: number) {
+    const jobs = zeros(), need = (this.eats(n) + 0.35) * (n.res[FOOD] < 60 ? 1.35 : n.res[FOOD] > 600 + n.age * 250 ? 0.7 : 1.08), per = 0.62 * (1 + this.mod(n.id, 'rate_food') + this.mod(n.id, 'rate_all'));
+    jobs[FOOD] = Math.min(slots[FOOD], work, Math.ceil(need / per));
+    let left = work - jobs[FOOD];
+    const w = n.weight.map((x, r) => (slots[r] ? [0.15, 1, 2, 3.4][x] / (1 + n.res[r] / (r === ADMIN ? 50 + n.age * 40 : 220 + n.age * 260)) : 0));
+    while (left > 0) { let b = -1, v = 0; for (let r = 0; r < NRES; r++) if (jobs[r] < slots[r]) { const s = w[r] / (1 + jobs[r] - (r === FOOD ? Math.ceil(need / per) * 0.6 : 0)); if (s > v) { v = s; b = r; } } if (b < 0) break; jobs[b]++; left--; }
+    B.sort((a, b) => b.rich - a.rich); for (const b of B) { const r = BLD[b.type].res!, k = Math.min(this.slotsOf(b), jobs[r]); b.workers = k; jobs[r] -= k; }
+  }
+  /** Share everybody out sensibly once, keeping some free to build. The player stays in charge afterwards. */
+  suggest(n: Nation, keep: number) { n.auto = false; const B = this.bldsOf[n.id].filter((b) => b.prog >= 1 && BLD[b.type].res !== undefined); this.spread(n, B, n.slots, Math.max(0, n.pop - keep)); this.assign(n); this.income(n, 0); }
+  private worst(id: number, r: number) { let o: Building | null = null; for (const b of this.bldsOf[id]) if (BLD[b.type].res === r && b.prog >= 1 && b.workers > 0 && (!o || b.rich < o.rich)) o = b; return o; }
+  private best(id: number, r: number) { let o: Building | null = null; for (const b of this.bldsOf[id]) if (BLD[b.type].res === r && b.prog >= 1 && b.workers < this.slotsOf(b) && (!o || b.rich > o.rich)) o = b; return o; }
+  /** Send free citizens to a workplace, or take them off it. Says why not. */
+  setWork(b: Building, d: number): string {
+    const n = this.nations[b.n]; if (BLD[b.type].res === undefined || b.prog < 1) return 'Nobody works here'; n.auto = false;
+    if (d > 0) { if (b.workers >= this.slotsOf(b)) return 'Every place here is taken'; if (this.free(n) < 1) return 'Nobody is free. Take someone off another job'; b.workers++; } else if (b.workers > 0) b.workers--;
+    this.assign(n); this.income(n, 0); return '';
+  }
+  setJobs(n: Nation, r: number, d: number): string {
+    const b = d > 0 ? this.best(n.id, r) : this.worst(n.id, r); if (!b) return d < 0 ? 'Nobody does this' : n.slots[r] ? 'Every place is taken. Build another workplace' : 'Build a workplace for this first';
+    return this.setWork(b, d);
+  }
+  /** Free one citizen, from the most crowded job that isn't food. */
+  callUp(n: Nation): string { let r = -1; for (let i = 0; i < NRES; i++) if (n.jobs[i] && (r < 0 || r === FOOD || (i !== FOOD && n.jobs[i] > n.jobs[r]))) r = i; return r < 0 ? 'Everyone is free already' : this.setJobs(n, r, -1); }
+  /** What is left to do on a site, in builder-seconds. */
+  workLeft(b: Building): number {
+    const d = BLD[b.type], city = b.type === 'city' ? this.cities.get(b.id) : null;
+    if (b.prog < 1) return workOf(d) * (1 - b.prog); if (city && city.up >= 0) return LEVELS[city.lvl].time * BUILD_K * (1 - city.up);
+    return b.up >= 0 ? workOf(d) * (b.lv === 1 ? 1.1 : 1.5) * (1 - b.up) : 0;
+  }
+  crewMax(b: Building) { return b.type === 'city' ? GROW_CREW : crewOf(BLD[b.type]); }
+  buildK(n: Nation) { return (1 + (n.mods.build_speed ?? 0)) * (n.human || !n.ai ? 1 : Math.sqrt(this.diff().aiRate)); }
   income(n: Nation, dt: number) {
     const id = n.id, rate = zeros(), m = (k: ModKey) => n.mods[k] ?? 0, D = this.diff();
     const k = n.human ? D.youRate : D.aiRate * (1 + (n.age - 1) * (this.s.diff === 'hard' ? 0.03 : 0));
@@ -674,23 +707,20 @@ export class Game {
 
   // ───────────── construction and training, every tick
   private buildings() {
-    const sites: number[] = this.nations.map(() => 0);
-    for (const b of this.blds.values()) if ((b.prog < 1 && this.t - b.hit > 3) || b.up >= 0) sites[b.n]++;
-    for (const c of this.cities.values()) if (c.up >= 0) sites[c.n]++;
-    const pace = this.nations.map((n, i) => (0.5 + 0.5 * Math.min(2, n.builders / Math.max(1, sites[i]))) * (1 + (n.mods.build_speed ?? 0)) * (n.human || !n.ai ? 1 : Math.sqrt(this.diff().aiRate)));
+    const pace = this.nations.map((n) => this.buildK(n));
     for (const c of this.cities.values()) if (c.up >= 0) {
-      const b = this.blds.get(c.b)!, n = this.nations[c.n]; if (this.t - b.hit < 3) continue; c.up += (DT / LEVELS[c.lvl].time) * pace[c.n];
+      const b = this.blds.get(c.b)!, n = this.nations[c.n]; if (this.t - b.hit < 3) continue; c.up += (DT * b.crew * pace[c.n]) / (LEVELS[c.lvl].time * BUILD_K);
       if (c.up >= 1) { c.up = -1; c.lvl++; this.rehp(b); this.terrDirty = true; this.refresh(n); this.assign(n); this.ev.push({ k: 'level', n: c.n, city: c.id, lvl: c.lvl }); }
     }
     for (const b of this.blds.values()) {
       const n = this.nations[b.n];
       if (b.prog < 1) {
         if (this.t - b.hit < 3) continue;
-        const d = (DT / BLD[b.type].time) * pace[b.n]; b.prog += d; b.hp = Math.min(b.mhp, b.hp + b.mhp * d * 0.85);
+        const d = (DT * (b.type === 'city' ? SETTLERS : b.crew) * pace[b.n]) / workOf(BLD[b.type]); b.prog += d; b.hp = Math.min(b.mhp, b.hp + b.mhp * d * 0.85);
         if (b.prog >= 1) { b.prog = 1; n.stats.built++; if (BLD[b.type].border) this.terrDirty = true; this.refresh(n); this.assign(n); if (b.type === 'un') this.un = { b: b.id, next: this.t + 240, round: 0, last: null }; this.ev.push({ k: 'built', id: b.id, n: b.n, type: b.type, c: b.c }); }
         continue;
       }
-      if (b.up >= 0 && this.t - b.hit > 3) { b.up += (DT / (BLD[b.type].time * (b.lv === 1 ? 1.1 : 1.5))) * pace[b.n]; if (b.up >= 1) { b.up = -1; b.lv++; this.rehp(b); this.refresh(n); this.assign(n); this.ev.push({ k: 'upgraded', n: b.n, id: b.id, type: b.type, lv: b.lv, c: b.c }); } }
+      if (b.up >= 0 && this.t - b.hit > 3) { b.up += (DT * b.crew * pace[b.n]) / (workOf(BLD[b.type]) * (b.lv === 1 ? 1.1 : 1.5)); if (b.up >= 1) { b.up = -1; b.lv++; this.rehp(b); this.refresh(n); this.assign(n); this.ev.push({ k: 'upgraded', n: b.n, id: b.id, type: b.type, lv: b.lv, c: b.c }); } }
       if (b.hp < b.mhp && this.t - b.hit > 12) b.hp = Math.min(b.mhp, b.hp + b.mhp * 0.006 * DT * 10 * 0.4);
       const q = b.q[0];
       if (q) {

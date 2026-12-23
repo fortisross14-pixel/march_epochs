@@ -6,7 +6,7 @@ import { buildGeo, dist } from '../src/sim/geo';
 import { makeWorld } from '../src/sim/world';
 import { declareWar, propose } from '../src/sim/diplomacy';
 import { TECHS } from '../src/data/techs';
-import { BLD, BUILDINGS } from '../src/data/buildings';
+import { BLD, BUILDINGS, workOf } from '../src/data/buildings';
 import { CIVS } from '../src/data/civs';
 import { AGES } from '../src/data/base';
 
@@ -39,6 +39,17 @@ describe('rules', () => {
     void p; let f = 0, b = 0; for (let i = 0; i < 8; i++) { f += deal(false); b += deal(true); } expect(b).toBeGreaterThan(f * 1.2);
   });
   it('signs and refuses treaties for reasons', () => { const g = game(); g.pair(0, 1).met = true; g.op[1][0] = -80; expect(propose(g, 0, 1, 'ally').ok).toBe(false); g.op[1][0] = 90; expect(propose(g, 0, 1, 'ally').ok).toBe(true); expect(g.pair(0, 1).ally).toBe(true); });
+});
+describe('citizens', () => {
+  const site = (g: Game, type: string) => { const c = g.w.land.findIndex((_, i) => !g.whyNotBuild(0, type, i)); g.nations[0].res = Array(7).fill(9e3); return g.build(0, type, c)!; };
+  it('builds with the people who have no job, faster with more of them', () => {
+    const g = game(), n = g.nations[0]; expect(n.auto).toBe(false); expect(g.free(n)).toBe(n.pop); const b = site(g, 'house'); expect(b.crew).toBe(3); expect(n.idle).toBe(n.pop - 3); run(g, 30); expect(b.prog).toBe(1); expect(b.crew).toBe(0);
+  });
+  it('waits when nobody is free, and never takes people off their jobs', () => {
+    const g = game(), n = g.nations[0], h = site(g, 'hunt'); run(g, 20); expect(h.prog).toBe(1); expect(h.workers).toBe(0); for (let i = 0; i < 4; i++) expect(g.setWork(h, 1)).toBe(''); expect(g.setWork(h, 1)).not.toBe('');
+    n.pop = 4; for (const c of g.cities.values()) if (c.n === 0) { c.pop = 4; c.grow = -9; } g.assign(n); expect(g.free(n)).toBe(0); const b = site(g, 'house'); run(g, 20); expect(b.prog).toBe(0); expect(h.workers).toBe(4); g.callUp(n); expect(b.crew).toBe(1); run(g, 20); expect(b.prog).toBeLessThan(1); run(g, 15); expect(b.prog).toBe(1); expect(h.workers).toBe(3);
+  });
+  it('makes a wonder far longer work than a farm', () => { expect(workOf(BLD.w_pyramid)).toBeGreaterThan(workOf(BLD.farm) * 20); });
 });
 describe('saves', () => {
   it('continues a loaded match exactly', () => { const g = game(9); autopilot(g); run(g, 400); const h = fromSave(toSave(g)); expect(h.units.size).toBe(g.units.size); run(h, 60); run(g, 60); expect(Math.abs(h.nations[1].pop - g.nations[1].pop)).toBeLessThanOrEqual(3); expect([...h.owner].filter((x) => x === 1).length).toBeGreaterThan(50); }, 30000);

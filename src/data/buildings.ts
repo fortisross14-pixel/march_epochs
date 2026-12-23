@@ -68,4 +68,9 @@ export const LEVELS = [
   { name: 'Town', line: 'Opens barracks, markets, temples and schools.', cost: bag({ wood: 140, stone: 50, admin: 25 }), time: 24, pop: 5, cap: 12, hp: 1, border: 0 },
   { name: 'City', line: 'Opens the palace, laboratories and wonders.', cost: bag({ wood: 320, stone: 240, admin: 60 }), time: 40, pop: 12, cap: 20, hp: 1.3, border: 0.8 },
 ] as const;
+export const BUILD_K = 2.6;
+/** Construction is counted in builder-seconds: one builder does one a second. Wonders are the work of a generation. */
+export const workOf = (d: BuildingDef) => Math.round(d.time * (d.cat === 'wonder' ? 14 : BUILD_K));
+export const crewOf = (d: BuildingDef) => (d.cat === 'wonder' ? 10 : d.time >= 26 ? 6 : d.time >= 15 ? 4 : 3);
+export const GROW_CREW = 5, SETTLERS = 2;
 export const AIR_ROOM = 6, CARRIER_ROOM = 4;

@@ -14,16 +14,18 @@ attribute vec2 aData; attribute vec3 aPivot;
 #ifdef USE_INSTANCING
 attribute vec4 iAnim; attribute vec2 iFx;
 #endif
-uniform float uTime; varying float vGlow; varying vec2 vFx;
+uniform float uTime; varying float vGlow; varying vec2 vFx; varying float vCut;
 void limbs(inout vec3 p, inout vec3 n){
 #ifdef USE_INSTANCING
   vec4 A = iAnim;
 #else
   vec4 A = vec4(uTime * 5.0, 0.0, 0.0, 0.0);
 #endif
+  vCut = A.y < 0.0 ? -A.y - p.y : 9.0; A.y = max(A.y, 0.0); // a building under way is only drawn up to this height
   float id = floor(aData.x + 0.5), a = 0.0, sw = sin(A.x), atk = max(A.z, 0.0), rec = max(-A.z, 0.0);
   vec3 q = p - aPivot; bool rx = false, rz = false, ry = false;
   if (id == 1.0) { a = sw * 0.75 * A.y; rx = true; } else if (id == 2.0) { a = -sw * 0.75 * A.y; rx = true; }
+  else if (id == 3.0 && A.z > 1.0) { float h = A.z - 1.0; a = mix(0.62, -2.15, smoothstep(0.05, 0.42, h)); a = mix(a, 0.62, smoothstep(0.5, 0.62, h)); rx = true; } // raise the tool, bring it down
   else if (id == 3.0) { a = -sw * 0.35 * A.y + (atk > 0.0 ? mix(-1.9, 0.75, smoothstep(0.0, 0.42, atk)) * (1.0 - smoothstep(0.55, 1.0, atk)) : 0.0); rx = true; }
   else if (id == 4.0) { a = sw * 0.35 * A.y; rx = true; } else if (id == 5.0) { a = A.x * 1.4; rx = true; }
   else if (id == 6.0) { a = uTime * (id + 1.0) * 1.1 + A.w; rz = true; } else if (id == 11.0) { a = uTime * 1.7; ry = true; } else if (id == 12.0) { a = uTime * 0.8 + A.w; rz = true; }
@@ -49,12 +51,14 @@ function patch(s: THREE.WebGLProgramParametersWithUniforms, kind: Kind, depth: b
   s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${plant ? `attribute vec2 aData; attribute float iCell; uniform float uTime, uSeason; varying float vGlow; varying vec2 vFx; varying float vVis; varying float vSnow; ${CELL_GLSL}` : ANIM}`);
   const head = plant ? `vec4 cel = cellAt(iCell); float grow = smoothstep(0.2, 0.55, cel.r) * (1.0 - step(0.5, cel.b)); vVis = cel.r;` : '';
   const move = plant ? `transformed.xz += sin(uTime * 1.2 + iCell) * 0.022 * transformed.y * step(aData.x, 0.5); transformed *= grow;` : 'limbs(transformed, nDummy);';
+  if (!plant && depth) s.fragmentShader = s.fragmentShader.replace('void main() {', 'varying float vCut;\nvoid main() { if (vCut < 0.0) discard;');
   if (depth) s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `${head} vec3 nDummy = vec3(0.0, 1.0, 0.0); vec3 transformed = vec3(position); ${move}`);
   else {
     s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', `vec3 objectNormal = vec3(normal); ${head} vec3 preT = vec3(position); { ${plant ? 'vec3 transformed = preT;' + move.replace('transformed *= grow;', 'transformed *= grow;') + ' preT = transformed;' : 'limbs(preT, objectNormal);'} }`);
     s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `vec3 transformed = preT; vGlow = aData.y; ${plant ? 'vFx = vec2(0.0); vSnow = cel.g * smoothstep(0.1, 0.7, objectNormal.y) * step(0.1, position.y);' : '\n#ifdef USE_INSTANCING\nvFx = iFx;\n#else\nvFx = vec2(0.0);\n#endif\n'}`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vGlow; varying vec2 vFx; uniform vec3 uMist, uRim; uniform float uTime; ${plant ? 'varying float vVis; varying float vSnow;' : ''}`);
-    s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n${plant ? 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.96, 1.0), vSnow * 0.9);' : ''}`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vGlow; varying vec2 vFx; uniform vec3 uMist, uRim; uniform float uTime; ${plant ? 'varying float vVis; varying float vSnow;' : 'varying float vCut;'}`);
+    if (!plant) s.fragmentShader = s.fragmentShader.replace('void main() {', 'void main() { if (vCut < 0.0) discard;');
+    s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n${plant ? 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.96, 1.0), vSnow * 0.9);' : 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.66, 0.38), step(vCut, 0.035) * 0.85);'}`);
     s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `
       outgoingLight = mix(outgoingLight, diffuseColor.rgb * 1.55, clamp(vGlow, 0.0, 1.0));
       outgoingLight = mix(outgoingLight, vec3(1.0, 0.93, 0.85), clamp(vFx.x, 0.0, 1.0) * 0.75);
@@ -65,8 +69,8 @@ function patch(s: THREE.WebGLProgramParametersWithUniforms, kind: Kind, depth: b
 }
 /** An instanced batch that grows as needed. Fill it every frame between begin() and end(). */
 export class Batch {
-  mesh: THREE.InstancedMesh; n = 0; anim: THREE.InstancedBufferAttribute; fx: THREE.InstancedBufferAttribute; private geo: THREE.BufferGeometry;
-  constructor(private parent: THREE.Object3D, geo: THREE.BufferGeometry, private mat: THREE.Material, private dep: THREE.Material | null, private cap = 16) { this.geo = geo; this.mesh = null!; this.anim = null!; this.fx = null!; this.make(cap); }
+  mesh: THREE.InstancedMesh; top = 1; n = 0; anim: THREE.InstancedBufferAttribute; fx: THREE.InstancedBufferAttribute; private geo: THREE.BufferGeometry;
+  constructor(private parent: THREE.Object3D, geo: THREE.BufferGeometry, private mat: THREE.Material, private dep: THREE.Material | null, private cap = 16) { this.geo = geo; this.mesh = null!; this.anim = null!; this.fx = null!; geo.computeBoundingBox(); this.top = Math.max(0.2, geo.boundingBox!.max.y); this.make(cap); }
   private make(cap: number) {
     const old = this.mesh, oa = this.anim, of = this.fx; const g = this.geo.clone(); // shares nothing heavy: attributes are cloned once per growth
     for (const k of Object.keys(this.geo.attributes)) g.setAttribute(k, this.geo.attributes[k]);

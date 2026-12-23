@@ -45,7 +45,8 @@ function helm(m: MB, h: Helmet, y: number, c: string, team: string, skin: string
   }
   void skin; void beast;
 }
-function weapon(m: MB, w: Weapon, x: number, y: number, z: number, team: string, ride = false) {
+const f2 = (t: number, a: string, b: string) => (t === 1 ? a : b), TOOLS: Weapon[] = ['hammer', 'hatchet', 'pick', 'hoe'];
+function weapon(m: MB, w: Weapon, x: number, y: number, z: number, team: string, ride = false, tier = 2) {
   const g = (a: number, c: string) => m.box(0.028, 0.045, a, x, y, z + a * 0.24, c);
   switch (w) {
     case 'club': m.tube([x, y - 0.03, z], [x, y + 0.13, z + 0.08], 0.012, WOODC); m.cyl(0.02, 0.034, 0.09, 5, x, y + 0.11, z + 0.07, DARKW, { rx: 0.5 }); break;
@@ -69,6 +70,11 @@ function weapon(m: MB, w: Weapon, x: number, y: number, z: number, team: string,
     case 'mg': g(0.22, BLACK); m.cyl(0.024, 0.02, 0.26, 6, x, y + 0.02, z + 0.2, IRON, { rx: Math.PI / 2 }); m.box(0.06, 0.05, 0.05, x - 0.04, y - 0.02, z + 0.06, '#6e6d47'); break;
     case 'plasma': m.box(0.045, 0.06, 0.26, x, y, z + 0.08, '#e6ebee'); m.box(0.028, 0.028, 0.1, x, y + 0.015, z + 0.24, '#6ff0ff', { glow: 0.9 }); break;
     case 'rail': m.box(0.04, 0.05, 0.2, x, y, z + 0.03, '#454b58'); m.box(0.012, 0.03, 0.36, x + 0.015, y + 0.01, z + 0.27, STEEL); m.box(0.012, 0.03, 0.36, x - 0.015, y + 0.01, z + 0.27, STEEL); m.box(0.014, 0.012, 0.3, x, y + 0.02, z + 0.26, '#ffc75c', { glow: 0.9 }); break;
+    // tools, a little larger than life so they read from above
+    case 'hammer': m.cyl(0.013, 0.012, 0.25, 5, x, y - 0.05, z, WOODC); m.box(0.062, 0.06, 0.13, x, y + 0.17, z, f2(tier, '#9a938a', '#5b6069')); break;
+    case 'hatchet': m.cyl(0.013, 0.012, 0.27, 5, x, y - 0.06, z, WOODC); m.box(0.02, 0.085, 0.11, x, y + 0.14, z + 0.045, f2(tier, '#9a938a', STEEL), { tz: 0.7 }); break;
+    case 'pick': m.cyl(0.013, 0.012, 0.28, 5, x, y - 0.06, z, WOODC); m.tube([x, y + 0.2, z], [x, y + 0.15, z + 0.13], 0.017, f2(tier, '#c9b79a', IRON)); m.tube([x, y + 0.2, z], [x, y + 0.15, z - 0.13], 0.017, f2(tier, '#c9b79a', IRON)); break;
+    case 'hoe': m.cyl(0.012, 0.012, 0.36, 5, x, y - 0.1, z, WOODC); m.box(0.075, 0.018, 0.085, x, y + 0.25, z + 0.04, f2(tier, '#9a938a', IRON), { rx: 0.35 }); break;
     case 'sling': m.tube([x, y, z], [x + 0.03, y + 0.17, z - 0.05], 0.006, CREAM); m.ball(0.022, x + 0.03, y + 0.18, z - 0.05, '#8c8479'); break;
   }
 }
@@ -96,7 +102,7 @@ function low(m: MB, f: Fig) {
   m.limb(ARM_R, 0.1 * big, sh - 0.02, 0);
   m.box(0.045 * big, 0.1, 0.05 * big, 0.105 * big, sh - 0.1, 0.012, sleeve); m.box(0.04, 0.045, 0.08, 0.105 * big, sh - 0.115, 0.05, f.skin);
   if (f.weapon === 'bow' || f.weapon === 'longbow') { m.limb(ARM_L, -0.1, sh - 0.02, 0); weapon(m, f.weapon, -0.1, sh - 0.075, 0.12, f.team); m.limb(0); m.box(0.045, 0.15, 0.05, 0.04, sh - 0.12, -0.085, LEATHER, { rz: 0.3 }); }
-  else weapon(m, f.weapon, 0.105 * big, sh - 0.09, 0.1, f.team, f.ride);
+  else weapon(m, f.weapon, 0.105 * big, sh - 0.09, 0.1, f.team, f.ride, f.tier);
   m.limb(two ? ARM_R : ARM_L, two ? 0.1 : -0.1 * big, sh - 0.02, 0);
   if (two) m.tube([-0.09 * big, sh - 0.03, 0.02], [0.07, sh - 0.08, 0.19], 0.024, sleeve); else { m.box(0.045 * big, 0.1, 0.05 * big, -0.105 * big, sh - 0.1, 0.012, sleeve); m.box(0.04, 0.045, 0.08, -0.105 * big, sh - 0.115, 0.05, f.skin); }
   const sx = -0.125, sy = sh - 0.09, sz = 0.085;
@@ -142,7 +148,8 @@ function figure(m: MB, f: Fig) {
   if (gun) { m.push(SX, SY, 0, -0.42); m.push(-SX, -SY, 0); m.kit(arm, pal); m.pop(); m.pop(); m.push(0.062, 0.206, 0.09, -0.2); m.kit(wp, pal); m.pop(); m.push(-SX, SY, 0, 0.72, 1, -0.28); m.push(SX, -SY, 0); m.kit(arm, pal, true); m.pop(); m.pop(); m.limb(0); }
   else if (two) { m.kit(arm, pal); m.push(0.09, 0.2, 0.1, 0, 1, f.weapon === 'pike' ? 0.05 : 0.25, 0.12); m.kit(wp, pal); m.pop(); m.push(-SX, SY, 0, 1.0, 1, -0.2); m.push(SX, -SY, 0); m.kit(arm, pal, true); m.pop(); m.pop(); m.limb(0); }
   else {
-    m.kit(arm, pal); if (wp && !bow && hasPart(wp)) { const lance = f.weapon === 'lance', pole = f.weapon === 'spear' || f.weapon === 'javelin'; if (f.ride && pole) m.push(0.107, 0.19, 0.1, 0, 1, 1.25); else m.push(0.107, 0.187, 0.1, 0, 1, lance ? 0 : pole ? 0.06 : f.weapon === 'pistol' ? 0 : 0.42); m.kit(wp, pal); m.pop(); }
+    m.kit(arm, pal); if (TOOLS.includes(f.weapon)) { m.push(0.107, 0.187, 0.1, 0, 1, 0.42); weapon(m, f.weapon, 0, 0, 0, f.team, false, f.tier); m.pop(); }
+    if (wp && !bow && hasPart(wp)) { const lance = f.weapon === 'lance', pole = f.weapon === 'spear' || f.weapon === 'javelin'; if (f.ride && pole) m.push(0.107, 0.19, 0.1, 0, 1, 1.25); else m.push(0.107, 0.187, 0.1, 0, 1, lance ? 0 : pole ? 0.06 : f.weapon === 'pistol' ? 0 : 0.42); m.kit(wp, pal); m.pop(); }
     m.limb(ARM_L, -SX, SY, 0); if (bow) { m.push(-SX, SY, 0, 0.1, 1, -0.55); m.push(SX, -SY, 0); m.kit(arm, pal, true); m.pop(); m.pop(); m.push(-0.096, 0.238, 0.075, 0.06, 1, 0, -0.12); m.kit(wp, pal); m.pop(); } else m.kit(arm, pal, true);
     if (f.shield !== 'none') { m.push(-0.128, f.shield === 'scutum' || f.shield === 'tower' ? 0.17 : 0.19, 0.112, -0.32); m.kit('s_' + f.shield, pal); m.pop(); }
     m.limb(0); if (bow) m.kit('quiver', pal);
@@ -189,7 +196,7 @@ function tank(m: MB, team: string, c: string) {
 }
 export function unitModel(civ: string, line: Line, tier: number, uq: number, team?: string, far = false): MB {
   const m = new MB(), { fig, look } = lookFor(civ, line, tier, uq); fig.low = far; if (team) fig.team = team; const T = fig.team;
-  if (line === 'inf' || line === 'sword' || line === 'ranged' || line === 'settler') { if (line === 'settler') { fig.pack = uq !== -2; fig.helmet = tier >= 6 ? 'kepi' : fig.helmet; } figure(m, fig); return m; }
+  if (line === 'inf' || line === 'sword' || line === 'ranged' || line === 'settler') { if (line === 'settler') { fig.pack = uq > -2; if (uq < -2) fig.weapon = TOOLS[-3 - uq]; fig.helmet = tier >= 6 ? 'kepi' : fig.helmet; if (uq === -3 && tier >= 6) { fig.helmet = 'steel'; fig.hcol = '#f0b429'; } } figure(m, fig); return m; }
   if (line === 'light' && tier >= 7 && uq < 0) { // armored car, skimmer
     const c = tier === 8 ? '#dfe5e8' : '#8a8257'; if (tier === 7) for (const z of [0.22, -0.22]) for (const s of [1, -1]) wheel(m, s * 0.16, 0.08, z, 0.08, '#38363a'); else { m.box(0.26, 0.04, 0.66, 0, 0.1, 0, '#6ff0ff', { glow: 0.8 }); for (const s of [1, -1]) m.box(0.16, 0.03, 0.2, s * 0.22, 0.14, -0.2, T, { tx: 0.6 }); }
     m.box(0.27, 0.13, 0.62, 0, 0.1, 0, c, { tx: 0.8, tz: 0.8 }); m.box(0.18, 0.09, 0.2, 0, 0.23, -0.04, shade(c, 0.04), { tx: 0.7, tz: 0.7 }); m.box(0.185, 0.025, 0.205, 0, 0.25, -0.04, T); m.cyl(0.02, 0.015, 0.3, 6, 0, 0.125, 0.18, BLACK, { rx: Math.PI / 2 }); return m;

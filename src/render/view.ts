@@ -14,6 +14,7 @@ import { Planet } from './planet';
 import { Rig } from './camera';
 import { FX, type ShotKind } from './fx';
 import { animal, unitModel, transport } from './models/units';
+import { Crews } from './crew';
 import { buildingModel, scaffold } from './models/buildings';
 import { bird } from './models/nature';
 import type { MB } from './mb';
@@ -53,7 +54,7 @@ export class View {
   }
   unitKey(u: Unit) { return u.line === 'beast' ? `u|england|beast|${u.mhp > 260 ? 2 : 1}|-1` : `u|${CIVS[this.g.nations[u.n].civ].id}|${u.line}|${u.tier}|${u.uq}`; }
   bldKey(b: Building) { const g = this.g, n = g.nations[b.n], city = b.type === 'city' ? g.cities.get(b.id) : null, lvl = city ? city.lvl - 1 : b.type === 'space' ? Math.max(0, n.flight >= 0 ? 0 : n.space) : b.lv - 1, wonder = b.type.startsWith('w_') || b.type === 'un'; return `b|${CIVS[n.civ].id}|${b.type}|${wonder ? Math.max(BLD[b.type].age, 4) : n.age}|${lvl},${b.type === 'post' ? g.w.rare[b.c] : -1}`; }
-  private frame(d: THREE.Vector3, hx: number, hy: number, hz: number, h: number, s: number, out: THREE.Matrix4) { UP.copy(d).normalize(); T2.set(hx, hy, hz).addScaledVector(UP, -(hx * UP.x + hy * UP.y + hz * UP.z)).normalize(); T1.crossVectors(UP, T2); out.makeBasis(T1, UP, T2); out.scale(X.set(s, s, s)); const R = this.g.R + h; out.setPosition(UP.x * R, UP.y * R, UP.z * R); return out; }
+  frame(d: THREE.Vector3, hx: number, hy: number, hz: number, h: number, s: number, out: THREE.Matrix4) { UP.copy(d).normalize(); T2.set(hx, hy, hz).addScaledVector(UP, -(hx * UP.x + hy * UP.y + hz * UP.z)).normalize(); T1.crossVectors(UP, T2); out.makeBasis(T1, UP, T2); out.scale(X.set(s, s, s)); const R = this.g.R + h; out.setPosition(UP.x * R, UP.y * R, UP.z * R); return out; }
   private addB(b: Building, old = false) {
     const g = this.g, d = cellDir(g, b.c), v: BV = { born: old ? -9 : this.time, done: b.prog >= 1 ? -9 : 0, flash: 0, hp: b.hp, known: b.n === g.me || (old && !!g.seen[b.c]), smoke: hash(b.id), m: new THREE.Matrix4(), pos: new THREE.Vector3(), ang: 0 };
     let h: THREE.Vector3; if (b.type === 'dock') { h = new THREE.Vector3(); for (let k = 0; k < 6; k++) { const m = g.w.geo.nb[b.c * 6 + k]; if (m >= 0 && g.w.land[m] < 0) h.add(cellDir(g, m).sub(d)); } if (h.lengthSq() < 1e-8) h.set(0, -1, 0); } else { h = new THREE.Vector3(0, -1, 0).addScaledVector(d, d.y); if (h.lengthSq() < 1e-6) h.set(1, 0, 0); h.normalize().applyAxisAngle(d, b.type === 'city' ? 0 : (hash(b.id * 3) - 0.5) * 0.9); }
@@ -119,8 +120,10 @@ export class View {
     for (const b of g.blds.values()) {
       let v = this.blds.get(b.id); if (!v) v = this.addB(b); if (g.seen[b.c] || b.n === g.me || this.all) v.known = true; if (b.hp < v.hp - 0.5) v.flash = Math.max(v.flash, 0.5); v.hp = b.hp; v.flash = Math.max(0, v.flash - dt * 5);
       if (!v.known || !inView(v.pos)) continue; const dim = g.seen[b.c] || this.all ? 0 : 1; let sy = 1, sx = 1;
-      if (b.prog < 1) { this.batch('scaf').add(v.m, 0, 0, 0, 0, 0, dim); sy = 0.08 + b.prog * 0.92; } else { const k = this.time - v.done; if (k >= 0 && k < 0.7) { const s = Math.exp(-k * 6) * Math.cos(k * 22) * 0.22; sy = 1 - s; sx = 1 + s * 0.6; } }
-      M.copy(v.m); if (sy !== 1 || sx !== 1) M.scale(X.set(sx, sy, sx)); this.batch(this.bldKey(b)).add(M, this.time * 5, 0, 0, hash(b.id), v.flash * 0.45, dim);
+      const bat = this.batch(this.bldKey(b)); let cut = 0; const big = b.type === 'city' ? 1.75 : 1;
+      if (b.prog < 1 || b.crew) { this.batch('scaf').add(M.copy(v.m).scale(X.set(big, Math.max(1, Math.min(2.6, bat.top / 0.72)), big)), 0, 0, 0, 0, 0, dim); }
+      if (b.prog < 1) cut = 0.05 + b.prog * bat.top; else { const k = this.time - v.done; if (k >= 0 && k < 0.7) { const s = Math.exp(-k * 6) * Math.cos(k * 22) * 0.22; sy = 1 - s; sx = 1 + s * 0.6; } }
+      M.copy(v.m); if (sy !== 1 || sx !== 1) M.scale(X.set(sx, sy, sx)); bat.add(M, this.time * 5, -cut, 0, hash(b.id), v.flash * 0.45, dim);
       if (dim || !this.speed && b.prog >= 1) continue; v.smoke -= dt; if (v.smoke <= 0) {
         const hurt = 1 - b.hp / b.mhp, age = g.nations[b.n].age; v.smoke = hurt > 0.3 && b.prog >= 1 ? 0.12 : 0.55 + Math.random() * 0.3;
         if (b.prog < 1) this.fx.puff(v.pos, { n: 1, c: '#d8c49e', s: 0.09, v: 0.5, up: 0.4, life: 0.6 }); else if (hurt > 0.3) { const p = v.pos.clone().add(X.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.7)).multiplyScalar(1 + 0.4 / g.R); this.fx.puff(p, { n: 1, c: '#4c464c', s: 0.17, v: 0.15, up: 0.8, life: 1.7 }); if (hurt > 0.55) this.fx.puff(p, { n: 1, c: '#ff9a3d', s: 0.13, v: 0.2, up: 0.7, life: 0.45, smoke: false }); }
@@ -154,12 +157,14 @@ export class View {
     for (let i = this.corpses.length - 1; i >= 0; i--) { const c = this.corpses[i]; c.t += dt; if (c.t > 2.4) { this.corpses.splice(i, 1); continue; } const k = Math.min(1, c.t / 0.45), sink = c.t > 1.6 ? (c.t - 1.6) * 0.35 : 0; M.copy(c.m).multiply(N4.makeTranslation(0, 0.03 - sink, 0)).multiply(N4.makeRotationX(-(k * k) * 1.5)); this.batch(c.key).add(M, 0, 0, 0, c.seed, 0, k * 0.6); }
   }
   /** Workers, caravans, deer and birds: nobody commands them, they just live here. */
+  crews = new Crews(this);
   private life(dt: number, inView: (p: THREE.Vector3, r?: number) => boolean) {
     const g = this.g, R = g.R, P = new THREE.Vector3(), H = new THREE.Vector3(), t = g.t;
     if (this.rig.dist < 30) for (const b of g.blds.values()) {
       if (b.prog < 1 || !b.workers || b.type === 'silo' || !g.seen[b.c]) continue; const v = this.blds.get(b.id)!, city = g.cities.get(b.city); if (!city || !inView(v.pos, 6)) continue; const n = g.nations[b.n], key = `u|${CIVS[n.civ].id}|settler|${n.age}|-2`, a = cellDir(g, b.c), c = cellDir(g, city.c), L = dist(g.w.geo, b.c, city.c); if (L > 12) continue;
       for (let i = 0; i < Math.min(2, b.workers); i++) { const per = L * 2.3 + 7, k = ((t + i * per * 0.5 + hash(b.id + i) * per) % per) / per, go = k < 0.42 ? k / 0.42 : k < 0.5 ? 1 : k < 0.92 ? 1 - (k - 0.5) / 0.42 : 0; if (go <= 0.02 || go >= 0.98) continue; const s = 0.9 / L + go * (1 - 1.7 / L); P.copy(c).lerp(a, s).normalize(); H.copy(a).sub(c).multiplyScalar(k < 0.5 ? 1 : -1).normalize(); const off = (hash(b.id * 3 + i) - 0.5) * 0.4; X.crossVectors(P, H).normalize(); P.addScaledVector(X, off / R).normalize(); const cell = nearest(g.w.geo, P.x, P.y, P.z, b.c); if (g.w.land[cell] < 0 || g.w.rough[cell] === 2 || (g.bAt[cell] && cell !== b.c && cell !== city.c)) continue; this.frame(P, H.x, H.y, H.z, Math.max(0.04, this.planet.height(P.x, P.y, P.z, cell)), 0.95, M); this.batch(key).add(M, t * 8 + i, 1, 0, 0, 0, 0); }
     }
+    this.crews.update(dt, inView);
     for (const N of g.nations) if (N.alive) for (const r of N.routes) {
       const A = g.cities.get(r.a), B = g.cities.get(r.b); if (!A || !B) continue; const a = cellDir(g, A.c), b = cellDir(g, B.c), L = dist(g.w.geo, A.c, B.c); for (let i = 0; i < 2; i++) { const per = L * 2.2, k = ((t + (i * per) / 2 + r.a * 7) % per) / per, go = k < 0.5 ? k * 2 : 2 - k * 2; P.copy(a).lerp(b, 0.02 + go * 0.96).normalize(); if (P.angleTo(a) * R < 1.4 || P.angleTo(b) * R < 1.4) continue; const cell = nearest(g.w.geo, P.x, P.y, P.z, this.hint); if (!g.seen[cell] && !this.all || g.bAt[cell] || g.w.rough[cell] === 2) continue; X.copy(P).multiplyScalar(R); if (!inView(X)) continue; H.copy(b).sub(a).multiplyScalar(k < 0.5 ? 1 : -1).normalize(); const sea = g.w.land[cell] < 0, c = CIVS[N.civ]; this.frame(P, H.x, H.y, H.z, sea ? 0.02 : Math.max(0.04, this.planet.height(P.x, P.y, P.z, cell)), 0.85, M); this.batch(sea ? `t|${c.color}|${N.age}` : `u|${c.id}|supply|${N.age}|-1`).add(M, t * 7, 1, 0, 0, 0, 0); }
     }

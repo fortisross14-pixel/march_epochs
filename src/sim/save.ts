@@ -29,7 +29,7 @@ export function fromSave(text: string): Game {
   for (const l of g.lairs) if (l.next === null) l.next = 1e9;
   unrle(d.f, g.w.feat); d.ex.forEach((e: number[], i: number) => unrle(e, g.explored[i]));
   for (const u of d.u) { g.units.set(u.id, u); g.byNation[u.n].push(u); }
-  for (const b of d.b) { g.blds.set(b.id, b); g.bldsOf[b.n].push(b); g.bAt[b.c] = b.id; if (g.w.land[b.c] >= 0) g.blocked[b.c] = 1; }
+  for (const b of d.b) { b.crew ??= 0; g.blds.set(b.id, b); g.bldsOf[b.n].push(b); g.bAt[b.c] = b.id; if (g.w.land[b.c] >= 0) g.blocked[b.c] = 1; }
   for (const c of d.c) g.cities.set(c.id, c);
   g.territory(); g.sight(); g.drain();
   return g;

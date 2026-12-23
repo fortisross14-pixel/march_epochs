@@ -31,7 +31,7 @@ export class Overlay {
     for (const b of g.blds.values()) {
       const vis = v.all || g.seen[b.c] || b.n === me; if (!vis || far) continue; const q = b.q[0], show = b.prog < 1 || (b.n === me && q) || b.hp < b.mhp * 0.98; if (!show || b.type === 'city') continue;
       const p = v.project(v.cellPos(b.c, b.prog < 1 ? 0.7 : 1.05)); if (!p || p.x < -50 || p.y < -50 || p.x > W + 50 || p.y > H + 50) continue;
-      if (b.prog < 1) { this.ring(p.x, p.y, 11, b.prog, '#ffd36b', b.n === me ? 'hammer-nails' : ''); } else if (b.hp < b.mhp * 0.98) this.bar(p.x - 21, p.y, 42, b.hp / b.mhp, b.n === me ? '#9fe07a' : '#ff8a6a');
+      if (b.prog < 1) { const none = b.n === me && !b.crew; this.ring(p.x, p.y, 11, b.prog, none ? '#ff8a6a' : '#ffd36b', b.n === me ? (none ? 'sleepy' : 'hammer-nails') : ''); } else if (b.hp < b.mhp * 0.98) this.bar(p.x - 21, p.y, 42, b.hp / b.mhp, b.n === me ? '#9fe07a' : '#ff8a6a');
       if (b.n === me && q && b.prog >= 1) this.ring(p.x, p.y - 12, 11, q.p, '#8fe3c4', LINES[q.line].icon);
     }
     // units
