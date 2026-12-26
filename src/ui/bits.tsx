@@ -8,7 +8,7 @@ import { faceOf } from '../data/heroes';
 import { audio } from '../audio/audio';
 import { ICONS } from './icons.gen';
 export const Icon = ({ n, s = 20, c, class: k }: { n: string; s?: number; c?: string; class?: string }) => <svg class={`ic ${k ?? ''}`} viewBox="0 0 512 512" width={s} height={s} style={{ color: c }} fill="currentColor" aria-hidden="true" dangerouslySetInnerHTML={{ __html: ICONS[n] ?? '' }} />;
-const SHEET = { ages: [4, 2], res: [5, 4], orders: [4, 4], tech: [4, 4], studies: [4, 4], emblems: [5, 4], leaders: [5, 4], homelands: [5, 4], power: [5, 4], worlds: [4, 4], objects: [5, 4], commanders: [5, 4], war: [4, 4] } as const, FILE: Partial<Record<Sheet, string>> = { res: 'resources' };
+const SHEET = { ages: [4, 2], res: [5, 4], orders: [4, 4], tech: [4, 4], studies: [4, 4], emblems: [5, 4], leaders: [5, 4], homelands: [5, 4], power: [5, 4], worlds: [4, 4], objects: [5, 4], commanders: [5, 4], war: [4, 4], ways: [4, 5] } as const, FILE: Partial<Record<Sheet, string>> = { res: 'resources' };
 export type Sheet = keyof typeof SHEET;
 /** Where things sit on the painted sheets. */
 export const POWER = { conquest: 0, diplomacy: 1, economy: 2, space: 3, gov: 4, decree: 14, council: 19 } as const, WORLD = { map: 0, size: 5, diff: 8, lvl: 11, win: 14, lose: 15 } as const;

@@ -37,3 +37,7 @@ cut('worlds', 4, 4, 360, 'worlds', 0.01, 82, fix={7: [((556, 494, 652, 590), (20
 cut('objects', 5, 4, 224, 'objects', 0.02, fix={10: [(182, 495, 226, 564), (262, 527, 318, 606), (350, 494, 400, 548), (430, 495, 480, 568)]})
 for i in (1, 2, 3): cut(f'commanders-{i}', 5, 4, 256, f'commanders-{i}', 0.008)
 cut('war', 4, 4, 240, 'war', 0.012)
+cut('ways', 4, 4, 240, 'ways', 0.012)
+# a fifth row: the tank traps on their own, without the bunker behind them
+im = Image.open('art-src/ways.jpg').convert('RGB'); k = im.width / 2048; w = Image.open('public/art/ways.webp').convert('RGB'); o = Image.new('RGB', (960, 1200)); o.paste(w, (0, 0))
+o.paste(im.crop(tuple(round(v * k) for v in (30, 1690, 330, 1990))).resize((240, 240), Image.LANCZOS), (0, 960)); o.save('public/art/ways.webp', quality=84, method=6)
