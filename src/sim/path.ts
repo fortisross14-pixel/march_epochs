@@ -1,5 +1,5 @@
 import type { World } from './world';
-import { OCEAN, F_TREES } from './world';
+import { F_ORE, F_ROCK, F_TREES, OCEAN } from './world';
 
 /** What a traveller may cross. sail: 0 land only, 1 coastal waters too, 2 all water. */
 export type Travel = 'land0' | 'land1' | 'land2' | 'ship1' | 'ship2';
@@ -18,7 +18,7 @@ export class Pathfinder {
     if (w.land[b] >= 0) {
       if (mode[0] === 's') return 0;
       if (w.rough[b] === 2 || this.blocked[b]) return 0;
-      const c = (w.feat[b] === F_TREES ? 1.35 : 1) * (w.rough[b] ? 1.3 : 1);
+      const f = w.feat[b], c = (f === F_TREES ? 1.8 : f === F_ROCK || f === F_ORE ? 1.8 : 1) * (w.rough[b] ? 1.3 : 1); // people walk round woods and rocks when they can
       return w.land[a] < 0 ? c + 2.5 : c;
     }
     if (mode === 'land0') return 0;

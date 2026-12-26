@@ -29,7 +29,7 @@ export class Session {
   mouse = { x: -1, y: -1, in: false }; box: { x0: number; y0: number; x1: number; y1: number } | null = null; private down: { x: number; y: number; b: number; t: number; shift: boolean } | null = null; private keys = new Set<string>(); private lastClick = { t: 0, line: '' }; hoverC = -1; hoverId = 0; private lastWarn = 0; private hurtAt = new Map<string, number>(); moved = 0; zoomed = 0; idleI = 0;
   constructor(public g: Game, public canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     this.v = new View(g, canvas); this.ov = new Overlay(this, overlay); this.v.setQuality(settings.value.quality); this.v.planet.snap(); this.v.onSound = (k, p, vol) => { const d = p.distanceTo(this.v.rig.cam.position); if (d < 60) { const s = this.v.project(p); audio.play(k, (vol ?? 1) * Math.min(1, 14 / d), s ? (s.x / innerWidth) * 2 - 1 : 0); } };
-    const c = g.capital(g.me); if (c) this.v.rig.jump(cellDir(g, c.c), 34); this.v.rig.want = 15; this.listen(); this.bump();
+    const c = g.capital(g.me); if (c) this.v.rig.jump(cellDir(g, c.c), 34); this.v.rig.want = 13; this.listen(); this.bump();
   }
   bump() { this.tick.value++; }
   get n() { return this.g.nations[this.g.me]; }

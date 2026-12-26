@@ -51,15 +51,16 @@ export function modelDepth(kind: Kind = 'model') {
 function patch(s: THREE.WebGLProgramParametersWithUniforms, kind: Kind, depth: boolean) {
   Object.assign(s.uniforms, U);
   const plant = kind === 'plant';
-  s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${plant ? `attribute vec2 aData; attribute float iCell; uniform float uTime, uSeason; varying float vGlow; varying vec2 vFx; varying float vVis; varying float vSnow; ${CELL_GLSL}` : ANIM}`);
-  const head = plant ? `vec4 cel = cellAt(iCell); float grow = smoothstep(0.2, 0.55, cel.r) * (1.0 - step(0.5, cel.b)); vVis = cel.r;` : '';
+  s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${plant ? `attribute vec2 aData; attribute float iCell; uniform float uTime, uSeason; varying float vGlow; varying vec2 vFx; varying float vVis; varying float vSnow; varying float vLeaf; ${CELL_GLSL}` : ANIM}`);
+  const head = plant ? `vec4 cel = cellAt(iCell); float grow = smoothstep(0.2, 0.55, cel.r) * (1.0 - step(0.5, cel.b)); vVis = cel.r; vLeaf = cel.a * smoothstep(0.24, 0.32, position.y) * step(aData.x, 0.5);` : '';
   const move = plant ? `transformed.xz += sin(uTime * 1.2 + iCell) * 0.022 * transformed.y * step(aData.x, 0.5); transformed *= grow;` : 'limbs(transformed, nDummy);';
   if (!plant && depth) s.fragmentShader = s.fragmentShader.replace('void main() {', 'varying float vCut;\nvoid main() { if (vCut < 0.0) discard;');
   if (depth) s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `${head} vec3 nDummy = vec3(0.0, 1.0, 0.0); vec3 transformed = vec3(position); ${move}`);
   else {
     s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', `vec3 objectNormal = vec3(normal); ${head} vec3 preT = vec3(position); { ${plant ? 'vec3 transformed = preT;' + move.replace('transformed *= grow;', 'transformed *= grow;') + ' preT = transformed;' : 'limbs(preT, objectNormal);'} }`);
     s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `vec3 transformed = preT; vGlow = aData.y; ${plant ? 'vFx = vec2(0.0); vSnow = cel.g * smoothstep(0.1, 0.7, objectNormal.y) * step(0.1, position.y);' : '\n#ifdef USE_INSTANCING\nvFx = iFx;\n#else\nvFx = vec2(0.0);\n#endif\n'}`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vGlow; varying vec2 vFx; uniform vec3 uMist, uRim; uniform float uTime; ${plant ? 'varying float vVis; varying float vSnow;' : 'varying float vCut;'}`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vGlow; varying vec2 vFx; uniform vec3 uMist, uRim; uniform float uTime; ${plant ? 'varying float vVis; varying float vSnow; varying float vLeaf;' : 'varying float vCut;'}`);
+    if (plant) s.fragmentShader = s.fragmentShader.replace('void main() {', 'void main() { if (vLeaf * 0.62 > fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))))) discard;');
     if (!plant) s.fragmentShader = s.fragmentShader.replace('void main() {', 'void main() { if (vCut < 0.0) discard;');
     s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n${plant ? 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.96, 1.0), vSnow * 0.9);' : 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.66, 0.38), step(vCut, 0.035) * 0.85);'}`);
     s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `

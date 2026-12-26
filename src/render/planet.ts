@@ -9,6 +9,9 @@ import { CELL_GLSL, U, modelDepth, modelMaterial } from './mat';
 import { grass, cloud, lair, rare, rock, ruin, tree, type TreeKind } from './models/nature';
 import type { MB } from './mb';
 
+/** Trunk or rock width by model, and tree sizes: a grown tree is about three times a man. */
+const BULK: Record<string, number> = { oak: 0.07, pine: 0.09, snowpine: 0.09, palm: 0.06, acacia: 0.06, cactus: 0.12, stone: 0.36, ore: 0.37, rare: 0.34, mt: 0.62, mtS: 0.62, lair: 0.45 };
+const TALL: Partial<Record<TreeKind, number>> = { oak: 1.25, pine: 1.2, snowpine: 1.15, palm: 1.12, acacia: 1.4, cactus: 1.2, bush: 0.85, fern: 0.95 };
 export const LIFT = 1; // elevation scale
 const COL: Record<number, string> = { [GRASS]: '#93a943', [WOODS]: '#7c9a3f', [JUNGLE]: '#5f9142', [SAVANNA]: '#bfa84c', [STEPPE]: '#b3ab5e', [DESERT]: '#e2bd78', [TAIGA]: '#86995a', [TUNDRA]: '#b3b093', [ICE]: '#eef3f6' };
 const NOISE = /* glsl */`
@@ -18,10 +21,10 @@ float vn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix
 export class Planet {
   root = new THREE.Group(); R: number; cells: THREE.DataTexture; private vis: Float32Array; private data: Uint8Array; private W: number;
   private borders: THREE.Mesh | null = null; private clouds: { m: THREE.InstancedMesh; axis: THREE.Vector3; pos: THREE.Vector3; s: number; sp: number }[] = [];
-  private chunks: { c: THREE.Vector3; m: THREE.Object3D[] }[] = []; private snowT = -1; plantMat = modelMaterial('plant'); plantDep = modelDepth('plant'); private featAt: Uint8Array;
+  private chunks: { c: THREE.Vector3; m: THREE.Object3D[] }[] = []; private snowT = -1; plantMat = modelMaterial('plant'); plantDep = modelDepth('plant'); private featAt: Uint8Array; private shade: Uint8Array;
   sky!: THREE.Mesh; glow!: THREE.Mesh; water!: THREE.ShaderMaterial; ground!: THREE.MeshLambertMaterial; private revealAll = false;
   constructor(public g: Game) {
-    const w = g.w; this.R = w.R; this.W = Math.ceil(Math.sqrt(w.n)); this.data = new Uint8Array(this.W * this.W * 4); this.vis = new Float32Array(w.n); this.featAt = w.feat.slice();
+    const w = g.w; this.R = w.R; this.W = Math.ceil(Math.sqrt(w.n)); this.data = new Uint8Array(this.W * this.W * 4); this.vis = new Float32Array(w.n); this.featAt = w.feat.slice(); this.shade = new Uint8Array(w.n);
     this.cells = new THREE.DataTexture(this.data, this.W, this.W, THREE.RGBAFormat); this.cells.magFilter = this.cells.minFilter = THREE.NearestFilter; U.uCells.value = this.cells; U.uCellsW.value = this.W;
     this.terrain(); this.sea(); this.nature(); this.skyAndSpace(); this.makeClouds(); this.snap(); this.drawBorders();
   }
@@ -113,42 +116,65 @@ export class Planet {
   }
   private small = new Set<THREE.Object3D>();
   private nature() {
-    const w = this.g.w, { p } = w.geo, R = this.R; const lots = new Map<string, { mb: () => MB; by: Map<number, number[]> }>();
-    const put = (key: string, mb: () => MB, c: number, dx: number, dz: number, s: number, ry: number, sink = 0) => { let l = lots.get(key); if (!l) lots.set(key, (l = { mb, by: new Map() })); const k = this.cellSeed[c]; let a = l.by.get(k); if (!a) l.by.set(k, (a = [])); a.push(c, dx, dz, s, ry, sink); };
+    const w = this.g.w, { p } = w.geo, R = this.R; const solid: [number, number, number, number][] = []; const lots = new Map<string, { mb: () => MB; by: Map<number, number[]> }>();
+    const put = (key: string, mb: () => MB, c: number, dx: number, dz: number, s: number, ry: number, sink = 0, tall = 1) => { let l = lots.get(key); if (!l) lots.set(key, (l = { mb, by: new Map() })); const k = this.cellSeed[c]; let a = l.by.get(k); if (!a) l.by.set(k, (a = [])); a.push(c, dx, dz, s, ry, sink, tall); const bulk = BULK[/^[a-z]+S?/.exec(key)![0]]; if (bulk && w.land[c] >= 0) solid.push([c, dx, dz, bulk * s]); };
     for (let i = 0; i < w.n; i++) {
       const f = w.feat[i], b = w.biome[i], h = (k: number) => hash(i * 13 + k);
       if (w.land[i] < 0) { if (w.rare[i] >= 0) { const r = w.rare[i]; put('rare' + r, () => rare(RARES[r].id), i, 0, 0, 1.25, h(3) * 6.28); } continue; }
-      if (w.rough[i] === 2) { if (h(1) < 0.8) { const snow = w.elev[i] > 1.35 || b === TAIGA || b === TUNDRA || b === ICE; const mv = Math.floor(h(9) * 3); put((snow ? 'mtS' : 'mt') + mv, () => rock(snow ? 'snowmountain' : 'mountain', mv), i, (h(2) - 0.5) * 0.35, (h(3) - 0.5) * 0.35, 0.85 + h(4) * 0.55, h(5) * 6.28, 0.12); } continue; }
+      if (w.rough[i] === 2) { if (h(1) < 0.8) { const snow = w.elev[i] > 1.35 || b === TAIGA || b === TUNDRA || b === ICE; const mv = Math.floor(h(9) * 3); put((snow ? 'mtS' : 'mt') + mv, () => rock(snow ? 'snowmountain' : 'mountain', mv), i, (h(2) - 0.5) * 0.35, (h(3) - 0.5) * 0.35, 0.9 + h(4) * 0.36, h(5) * 6.28, 0.12, 1.6 + h(6) * 0.35); } continue; }
       if (w.rare[i] >= 0) { const r = w.rare[i]; put('rare' + r, () => rare(RARES[r].id), i, 0, 0, 1.25, h(3) * 6.28); continue; }
       const kinds: TreeKind[] = b === JUNGLE ? ['palm', 'oak', 'fern'] : b === SAVANNA ? ['acacia', 'acacia', 'bush'] : b === DESERT ? ['palm', 'cactus'] : b === TAIGA ? ['pine', 'snowpine'] : b === TUNDRA || b === ICE ? ['snowpine'] : b === STEPPE ? ['oak', 'bush'] : ['oak', 'oak', 'pine'];
-      if (f === F_TREES) { const k = b === SAVANNA || b === STEPPE ? 2 : 3 + (h(1) > 0.6 ? 1 : 0); for (let j = 0; j < k; j++) { const a = (j / k) * 6.283 + h(j) * 1.2, r = j === 0 ? 0.05 : 0.3 + h(j + 20) * 0.22, t = kinds[Math.floor(h(j + 40) * kinds.length)], v = h(j + 50) > 0.5 ? 1 : 0; put(t + (t === 'oak' || t === 'palm' ? v : ''), () => tree(t, v), i, Math.sin(a) * r, Math.cos(a) * r, (t === 'palm' ? 0.6 : 0.74) + h(j + 60) * 0.32, h(j + 70) * 6.28); } }
-      else if (f === F_ROCK) put('stone', () => rock('stone'), i, 0, 0, 1.25 + h(2) * 0.4, h(3) * 6.28);
-      else if (f === F_ORE) put('ore', () => rock('ore'), i, 0, 0, 1.25 + h(2) * 0.4, h(3) * 6.28);
+      if (f === F_TREES) { const k = b === SAVANNA || b === STEPPE ? 2 : 3 + (h(1) > 0.6 ? 1 : 0); for (let j = 0; j < k; j++) { const a = (j / k) * 6.283 + h(j) * 1.2, r = j === 0 ? 0.05 : 0.3 + h(j + 20) * 0.22, t = kinds[Math.floor(h(j + 40) * kinds.length)], v = h(j + 50) > 0.5 ? 1 : 0; put(t + (t === 'oak' || t === 'palm' ? v : ''), () => tree(t, v), i, Math.sin(a) * r, Math.cos(a) * r, TALL[t]! * (0.82 + h(j + 60) * 0.36), h(j + 70) * 6.28, 0, t === 'oak' || t === 'acacia' ? 1.18 : 1.1); } }
+      else if (f === F_ROCK) put('stone', () => rock('stone'), i, 0, 0, 1.02 + h(2) * 0.3, h(3) * 6.28);
+      else if (f === F_ORE) put('ore', () => rock('ore'), i, 0, 0, 1.02 + h(2) * 0.3, h(3) * 6.28);
       else if (f === F_OIL) put('oil', () => rock('oil'), i, 0, 0, 1.1, h(3) * 6.28);
       else if (f === F_RUIN) put('ruin', ruin, i, 0, 0, 1, h(3) * 6.28);
       else if (f !== F_GAME && w.rough[i] === 0) { // a little life between things
         if (b !== ICE) { const gc = b === DESERT ? '#c2a552' : b === SAVANNA || b === STEPPE ? '#c4ac48' : b === TUNDRA || b === TAIGA ? '#8f9a5c' : '#86a63c'; for (let j = 0; j < 2; j++) if (h(j + 80) < (b === DESERT ? 0.25 : 0.6)) put('grass' + gc, () => grass(gc), i, (h(j + 83) - 0.5) * 0.9, (h(j + 86) - 0.5) * 0.9, 0.9 + h(j + 89) * 0.7, h(j + 92) * 6.28); }
         if (h(5) < 0.13 && b !== DESERT && b !== ICE) put('bush', () => tree('bush'), i, (h(6) - 0.5) * 0.7, (h(7) - 0.5) * 0.7, 0.55 + h(8) * 0.4, h(9) * 6.28);
         else if (h(5) < 0.19) put('pebble', () => rock('pebble'), i, (h(6) - 0.5) * 0.7, (h(7) - 0.5) * 0.7, 0.8 + h(8) * 0.5, h(9) * 6.28);
-        else if (h(5) < 0.23 && (b === DESERT || b === GRASS || b === SAVANNA)) { const t: TreeKind = b === DESERT ? 'cactus' : b === SAVANNA ? 'acacia' : 'oak'; put(t + (t === 'oak' ? '0' : ''), () => tree(t), i, (h(6) - 0.5) * 0.6, (h(7) - 0.5) * 0.6, 0.8 + h(8) * 0.3, h(9) * 6.28); }
+        else if (h(5) < 0.23 && (b === DESERT || b === GRASS || b === SAVANNA)) { const t: TreeKind = b === DESERT ? 'cactus' : b === SAVANNA ? 'acacia' : 'oak'; put(t + (t === 'oak' ? '0' : ''), () => tree(t), i, (h(6) - 0.5) * 0.6, (h(7) - 0.5) * 0.6, (0.8 + h(8) * 0.3) * TALL[t]!, h(9) * 6.28); }
       }
     }
-    for (const c of w.lairs) put('lair', lair, c, 0, 0, 1.1, hash(c) * 6.28);
+    for (const c of w.lairs) put('lair', lair, c, 0, 0, 1.1, hash(c) * 6.28); this.place(solid);
     const up = new THREE.Vector3(), q = new THREE.Quaternion(), t1 = new THREE.Vector3(), t2 = new THREE.Vector3(), m4 = new THREE.Matrix4(), B = new THREE.Matrix4();
     for (const [key, l] of lots) {
-      const base = l.mb().geo();
+      const base = l.mb().geo(); if (!/^(oak|pine|snowpine|palm|acacia|bush|fern|grass)/.test(key)) { const f = base.attributes.aData; for (let i = 0; i < f.count; i++) f.setX(i, 1); } // stone does not sway
       for (const [s, a] of l.by) {
         const g = base.clone(); for (const k of ['position', 'normal', 'color', 'aData']) g.setAttribute(k, base.attributes[k]); g.deleteAttribute('aPivot');
-        const N = a.length / 6, im = new THREE.InstancedMesh(g, this.plantMat, N), ic = new Float32Array(N);
+        const N = a.length / 7, im = new THREE.InstancedMesh(g, this.plantMat, N), ic = new Float32Array(N);
         for (let i = 0; i < N; i++) {
-          const [c, dx, dz, sc, ry, sink] = a.slice(i * 6, i * 6 + 6); up.set(p[c * 3], p[c * 3 + 1], p[c * 3 + 2]); t1.set(0, 1, 0).cross(up); if (t1.lengthSq() < 1e-3) t1.set(1, 0, 0).cross(up); t1.normalize(); t2.copy(t1).cross(up);
+          const [c, dx, dz, sc, ry, sink, tall] = a.slice(i * 7, i * 7 + 7); up.set(p[c * 3], p[c * 3 + 1], p[c * 3 + 2]); t1.set(0, 1, 0).cross(up); if (t1.lengthSq() < 1e-3) t1.set(1, 0, 0).cross(up); t1.normalize(); t2.copy(t1).cross(up);
           const P = up.clone().addScaledVector(t1, dx / R).addScaledVector(t2, dz / R).normalize(), h = Math.max(w.land[c] < 0 ? -0.05 : 0.03, this.height(P.x, P.y, P.z, c)) - 0.02 - sink;
-          B.makeBasis(t1, up, t2.clone()); q.setFromRotationMatrix(B); q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry)); m4.compose(P.multiplyScalar(R + h), q, new THREE.Vector3(sc, sc, sc)); im.setMatrixAt(i, m4); ic[i] = c;
+          B.makeBasis(t1, up, t2.clone()); q.setFromRotationMatrix(B); q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry)); m4.compose(P.multiplyScalar(R + h), q, new THREE.Vector3(sc, sc * tall, sc)); im.setMatrixAt(i, m4); ic[i] = c;
         }
         g.setAttribute('iCell', new THREE.InstancedBufferAttribute(ic, 1)); im.customDepthMaterial = this.plantDep; im.castShadow = im.receiveShadow = true; im.frustumCulled = false; this.root.add(im); if (/^(grass|pebble|bush|fern)/.test(key)) { im.castShadow = key[0] !== 'g'; this.small.add(im); } this.chunks[s]?.m.push(im);
       }
     }
   }
+  /** Things nobody can walk through: per cell, where they stand (three numbers each) and how wide they are. */
+  private solids = new Map<number, number[]>();
+  private place(solid: [number, number, number, number][]) {
+    const { p } = this.g.w.geo, up = new THREE.Vector3(), t1 = new THREE.Vector3(), t2 = new THREE.Vector3();
+    for (const [c, dx, dz, r] of solid) { up.set(p[c * 3], p[c * 3 + 1], p[c * 3 + 2]); t1.set(0, 1, 0).cross(up); if (t1.lengthSq() < 1e-3) t1.set(1, 0, 0).cross(up); t1.normalize(); t2.copy(t1).cross(up); up.addScaledVector(t1, dx / this.R).addScaledVector(t2, dz / this.R).normalize(); let l = this.solids.get(c); if (!l) this.solids.set(c, (l = [])); l.push(up.x, up.y, up.z, r); }
+  }
+  /** How far someone at P, facing H, must step aside (sideways, in world units) to clear trunks, rocks, mountains and houses near cell c.
+      Depends only on where they are, so a person walking past curves smoothly around. */
+  aside(P: THREE.Vector3, H: THREE.Vector3, c: number, wide: number, houses = true): number {
+    const g = this.g, { nb, p } = g.w.geo, R = this.R, sx = P.y * H.z - P.z * H.y, sy = P.z * H.x - P.x * H.z, sz = P.x * H.y - P.y * H.x, sl = Math.hypot(sx, sy, sz) || 1, hl = Math.hypot(H.x, H.y, H.z) || 1; let off = 0;
+    for (let pass = 0; pass < 2; pass++) for (let k = -1; k < 6; k++) {
+      const m = k < 0 ? c : nb[c * 6 + k]; if (m < 0) continue;
+      const push = (x: number, y: number, z: number, r: number) => {
+        const dx = (P.x - x) * R, dy = (P.y - y) * R, dz = (P.z - z) * R, a = Math.abs((dx * H.x + dy * H.y + dz * H.z) / hl), side = (dx * sx + dy * sy + dz * sz) / sl + off, q = (r + wide) * 1.06, t = a / (q * 1.75); if (t >= 1) return;
+        const need = q * (1 - t * t * (3 - 2 * t)); if (Math.abs(side) < need) off += (side < 0 ? -need : need) - side;
+      };
+      if (g.bAt[m] > 0) { if (houses && g.w.land[m] >= 0) { const b = g.blds.get(g.bAt[m]); if (b) push(p[m * 3], p[m * 3 + 1], p[m * 3 + 2], b.type === 'city' ? 1.12 : b.type === 'farm' ? 0.2 : 0.55); } continue; }
+      if (this.gone(m)) continue; const l = this.solids.get(m); if (l) for (let i = 0; i < l.length; i += 4) push(l[i], l[i + 1], l[i + 2], l[i + 3]);
+    }
+    return Math.max(-1.3, Math.min(1.3, off));
+  }
+  /** Someone is under the trees here: the leaves turn see-through. */
+  under(c: number, cam: THREE.Vector3) { const w = this.g.w, { nb, p } = w.geo, x = p[c * 3], y = p[c * 3 + 1], z = p[c * 3 + 2], l = cam.length(), d = (cam.x * x + cam.y * y + cam.z * z) / l; for (let k = -1; k < 6; k++) { const m = k < 0 ? c : nb[c * 6 + k]; if (m < 0 || w.feat[m] !== F_TREES) continue; if (k >= 0 && ((p[m * 3] - x) * cam.x + (p[m * 3 + 1] - y) * cam.y + (p[m * 3 + 2] - z) * cam.z) / l * this.R < 0.55 * Math.sqrt(Math.max(0, 1 - d * d))) continue; this.shade[m] = 1; } } // only the trees between them and the eye
   private skyAndSpace() {
     const R = this.R;
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(R * 14, 32, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { uUp: U.uFocus, uFar: U.uFar, uSun: U.uSun, uTime: U.uTime }, vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -177,8 +203,9 @@ export class Planet {
     for (let i = 0; i < w.n; i++) {
       const v = this.vis[i], t = this.targets(i); if (v !== t) { this.vis[i] = Math.abs(t - v) < 0.01 ? t : v + (t - v) * k; d[i * 4] = this.vis[i] * 255; } else d[i * 4] = v * 255;
       if (snow) d[i * 4 + 1] = Math.min(255, (w.land[i] >= 0 || w.elev[i] > -0.4 ? g.winterAt(i) : 0) * 255);
-      d[i * 4 + 2] = this.gone(i) ? 255 : 0;
+      d[i * 4 + 2] = this.gone(i) ? 255 : 0; const z = d[i * 4 + 3], zt = this.shade[i] * 255; if (z !== zt) d[i * 4 + 3] = z < zt ? Math.min(zt, z + 60) : Math.max(zt, z - 40);
     }
+    this.shade.fill(0);
     this.cells.needsUpdate = true;
   }
   private gone(i: number) { const f = this.featAt[i]; return this.g.bAt[i] > 0 && this.g.w.rough[i] < 2 || (f !== this.g.w.feat[i] && (f === F_TREES || f === F_ROCK || f === F_RUIN)); }

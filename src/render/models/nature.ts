@@ -2,7 +2,11 @@ import { creature, steed } from './units';
 import { MB, FLAG, HEAD, LEG_A, LEG_B, shade } from '../mb';
 
 export type TreeKind = 'oak' | 'pine' | 'palm' | 'acacia' | 'cactus' | 'snowpine' | 'bush' | 'fern';
-export function tree(k: TreeKind, v = 0): MB {
+/** Raises the leaves on a longer trunk, so there is room to walk underneath. */
+function stilts(m: MB, up: number): MB { for (let i = 1; i < m.pos.length; i += 3) { const t = Math.min(1, Math.max(0, (m.pos[i] - 0.03) / 0.09)); m.pos[i] += up * t * t * (3 - 2 * t); } return m; }
+const LIFT: Partial<Record<TreeKind, number>> = { oak: 0.05, pine: 0.16, snowpine: 0.16 };
+export function tree(k: TreeKind, v = 0): MB { return stilts(grow(k, v), LIFT[k] ?? 0); }
+function grow(k: TreeKind, v: number): MB {
   const m = new MB();
   const leaf = (c1: string, c2: string, c3: string, wood = '#7a4f30') => ({ c1, c2, c3, wood });
   switch (k) {

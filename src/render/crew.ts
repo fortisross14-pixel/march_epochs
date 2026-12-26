@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { CIVS } from '../data/civs';
 import { dist, nearest } from '../sim/geo';
-import { cellDir } from './view';
+import { WORKER, cellDir } from './view';
 import type { Building } from '../sim/types';
 import type { View } from './view';
 
@@ -38,8 +38,8 @@ export class Crews {
   private basis(c: number, from: number) { const g = this.v.g, d = cellDir(g, c); if (from >= 0) E1.copy(cellDir(g, from)).sub(d); else E1.set(0, 1, 0).cross(d); E1.addScaledVector(d, -E1.dot(d)).normalize(); E2.crossVectors(d, E1); }
   private at(c: number, a: number, r: number) { const g = this.v.g, d = cellDir(g, c); P.copy(d).addScaledVector(E1, (Math.cos(a) * r) / g.R).addScaledVector(E2, (Math.sin(a) * r) / g.R).normalize(); H.copy(d).sub(P).normalize(); }
   private draw(hint: number, n: number, tool: number, phase: number, walk: number, atk: number, seed: number): boolean {
-    const g = this.v.g, c = nearest(g.w.geo, P.x, P.y, P.z, hint), wet = g.w.land[c] < 0; if (wet && g.w.land[hint] >= 0) return false; const N = g.nations[n];
-    this.v.frame(P, H.x, H.y, H.z, wet ? 0.1 : Math.max(0.04, this.v.planet.height(P.x, P.y, P.z, c)) + (c === hint && tool !== -2 ? 0.03 : 0), 0.95, M); this.v.batch(`u|${CIVS[N.civ].id}|settler|${N.age}|${tool}`).add(M, phase, walk, atk, seed, 0, 0); return true;
+    const g = this.v.g; this.v.sidestep(P, H, this.v.planet.aside(P, H, nearest(g.w.geo, P.x, P.y, P.z, hint), 0.07, false)); const c = nearest(g.w.geo, P.x, P.y, P.z, hint), wet = g.w.land[c] < 0; if (wet && g.w.land[hint] >= 0) return false; const N = g.nations[n];
+    this.v.frame(P, H.x, H.y, H.z, wet ? 0.1 : Math.max(0.04, this.v.planet.height(P.x, P.y, P.z, c)) + (c === hint && tool !== -2 ? 0.03 : 0), WORKER, M); this.v.batch(`u|${CIVS[N.civ].id}|settler|${N.age}|${tool}`).add(M, phase, walk, atk, seed, 0, 0); return true;
   }
   private move(b: Building, G: Gang, from: number, L: number, dt: number, inView: (p: THREE.Vector3, r?: number) => boolean) {
     const g = this.v.g, R = g.R, show = inView(this.v.cellPos(b.c), L + 2), end = L - G.r - 0.9; this.basis(b.c, from); const A = from >= 0 ? cellDir(g, from).clone() : null, B = cellDir(g, b.c).clone();
@@ -53,7 +53,7 @@ export class Crews {
       x.t += dt; const to = x.i * 2.4 + Math.floor((x.t + x.i * 1.3) / 5.5) * 0.85, d = wrap(to - x.a), w = (dt * 1.15) / G.r; let walk = 0; if (Math.abs(d) > w + 0.001) { x.a += Math.sign(d) * w; walk = 1; } else x.a += d;
       if (!show) continue; this.at(b.c, x.a, G.r); if (walk) { T.crossVectors(P, H).normalize().multiplyScalar(Math.sign(d) * -1); H.copy(T); this.draw(b.c, b.n, G.tool, x.t * 9, 1, 0, x.i); continue; }
       const was = x.h; x.h = (x.h + dt * (G.tool === -3 ? 1.25 : 0.95)) % 1; const ok = this.draw(b.c, b.n, G.tool, 0, 0, 1.001 + x.h, x.i);
-      if (ok && was < 0.62 && x.h >= 0.62 && this.v.rig.dist < 24) { P.addScaledVector(H, 0.24 / R).normalize(); T.copy(P).multiplyScalar(R + Math.max(0.04, g.w.elev[b.c]) + 0.16); this.v.fx.puff(T, { n: 2, c: G.tool === -5 || (G.tool === -3 && g.nations[b.n].age > 2 && x.i % 2) ? '#d9d2c8' : G.tool === -6 ? '#a9794a' : '#e6bd7c', s: 0.035, v: 0.55, up: 0.8, life: 0.4, smoke: false, g: 4 }); this.v.onSound?.(G.tool === -3 ? 'hammer' : G.tool === -5 ? 'pick' : 'chop', T, 0.5); }
+      if (ok && was < 0.62 && x.h >= 0.62 && this.v.rig.dist < 24) { P.addScaledVector(H, 0.17 / R).normalize(); T.copy(P).multiplyScalar(R + Math.max(0.04, g.w.elev[b.c]) + 0.12); this.v.fx.puff(T, { n: 2, c: G.tool === -5 || (G.tool === -3 && g.nations[b.n].age > 2 && x.i % 2) ? '#d9d2c8' : G.tool === -6 ? '#a9794a' : '#e6bd7c', s: 0.035, v: 0.55, up: 0.8, life: 0.4, smoke: false, g: 4 }); this.v.onSound?.(G.tool === -3 ? 'hammer' : G.tool === -5 ? 'pick' : 'chop', T, 0.5); }
     }
   }
 }

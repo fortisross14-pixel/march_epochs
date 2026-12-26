@@ -352,7 +352,8 @@ export class Game {
       const used = new Set<number>();
       // closest spots to the front rank, along the direction of travel
       const lead = sorted[0]; const P = this.w.geo.p;
-      const score = (s: number) => dist(this.w.geo, s, c) + 0.35 * (P[s * 3] * lead.x + P[s * 3 + 1] * lead.y + P[s * 3 + 2] * lead.z) * 0;
+      const woods = (s: number) => (s !== c && [F_TREES, F_ROCK, F_ORE].includes(this.w.feat[s]) ? 0.7 : 0); // rather stand in the open
+      const score = (s: number) => woods(s) + dist(this.w.geo, s, c) + 0.35 * (P[s * 3] * lead.x + P[s * 3 + 1] * lead.y + P[s * 3 + 2] * lead.z) * 0;
       const list = spots.map((s) => ({ s, v: score(s) })).sort((a, b) => a.v - b.v);
       for (const u of sorted) {
         const air = LINES[u.line].domain === 'air', sea = LINES[u.line].domain === 'sea';

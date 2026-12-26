@@ -36,7 +36,7 @@ export class Overlay {
     }
     // units
     for (const u of g.units.values()) {
-      const uv = v.units.get(u.id); if (!uv?.vis) continue; const p = v.project(uv.p.clone().multiplyScalar(R + uv.alt + (far ? 0.3 : 0.92))); if (!p || p.x < -30 || p.x > W + 30 || p.y < -30 || p.y > H + 30) continue;
+      const uv = v.units.get(u.id); if (!uv?.vis) continue; const p = v.project(uv.p.clone().multiplyScalar(R + uv.alt + (far ? 0.3 : 0.62))); if (!p || p.x < -30 || p.x > W + 30 || p.y < -30 || p.y > H + 30) continue;
       const mine = u.n === me, wild = u.n === g.wild, col = wild ? '#8d8378' : g.civ(u.n).color, sel = s.sel.has(u.id);
       if (far && !wild) { const r = sel ? 11 : 9; c.fillStyle = sel ? '#fff3cf' : 'rgba(24,22,24,.85)'; c.beginPath(); c.arc(p.x, p.y, r + 1.6, 0, 7); c.fill(); c.fillStyle = col; c.beginPath(); c.arc(p.x, p.y, r, 0, 7); c.fill(); this.icon(LINES[u.line].icon, p.x, p.y, r * 1.45, '#fff8e6'); continue; }
       const hurt = u.hp < u.mhp * 0.985; if (sel || hurt || s.hoverId === u.id || g.t - u.hit < 5) { const w = 30; this.bar(p.x - w / 2, p.y, w, u.hp / u.mhp, mine ? '#9fe07a' : wild || g.hostile(me, u.n) ? '#ff7a5c' : '#ffe08a'); if (mine && u.mor < 60) this.bar(p.x - w / 2, p.y + 6, w, u.mor / 100, u.rout > 0 ? '#ff5b4a' : '#7cc7e8', 2.5); }

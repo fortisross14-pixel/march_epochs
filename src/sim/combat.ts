@@ -21,9 +21,15 @@ function advance(g: Game, u: Unit, x: number, y: number, z: number, step: number
   const d = angle(g, u, x, y, z);
   face(u, x, y, z);
   const k = d <= step ? 1 : step / d;
-  u.x += (x - u.x) * k; u.y += (y - u.y) * k; u.z += (z - u.z) * k;
+  const ox = u.x, oy = u.y, oz = u.z; u.x += (x - u.x) * k; u.y += (y - u.y) * k; u.z += (z - u.z) * k;
   const l = Math.hypot(u.x, u.y, u.z); u.x /= l; u.y /= l; u.z /= l;
-  u.c = nearest(g.w.geo, u.x, u.y, u.z, u.c); u.mv = true; u.still = 0;
+  const c = nearest(g.w.geo, u.x, u.y, u.z, u.c);
+  if (c !== u.c && g.w.land[c] >= 0 && g.w.rough[c] === 2 && g.w.rough[u.c] < 2 && !airborne(u) && !afloat(u)) { // a mountain: slide along its foot. Houses are walked around on screen only, so towns can still be stormed
+    const p = g.w.geo.p, bx = p[c * 3], by = p[c * 3 + 1], bz = p[c * 3 + 2], d0 = Math.hypot(ox - bx, oy - by, oz - bz), d1 = Math.hypot(u.x - bx, u.y - by, u.z - bz) || 1, f = Math.max(1, d0 / d1);
+    u.x = bx + (u.x - bx) * f; u.y = by + (u.y - by) * f; u.z = bz + (u.z - bz) * f; const m = Math.hypot(u.x, u.y, u.z); u.x /= m; u.y /= m; u.z /= m; const e = nearest(g.w.geo, u.x, u.y, u.z, u.c);
+    if (e !== u.c && g.w.rough[e] === 2) { u.x = ox; u.y = oy; u.z = oz; } else u.c = e;
+  } else u.c = c;
+  u.mv = true; u.still = 0;
   return d <= step + 0.02;
 }
 export const atSea = (g: Game, u: Unit) => LINES[u.line].domain === 'land' && g.w.land[u.c] < 0;
@@ -253,7 +259,9 @@ function fly(g: Game, u: Unit) {
 function clearTo(g: Game, u: Unit, c: number, bld: boolean): boolean {
   if (afloat(u)) return false;
   const p = g.w.geo.p, mx = u.x + p[c * 3], my = u.y + p[c * 3 + 1], mz = u.z + p[c * 3 + 2], l = Math.hypot(mx, my, mz), m = nearest(g.w.geo, mx / l, my / l, mz / l, u.c);
-  return (g.canStand(m) || m === u.c) && (bld || g.canStand(c));
+  if (!(g.canStand(m) || m === u.c) || !(bld || g.canStand(c))) return false;
+  for (const t of [0.2, 0.35, 0.65, 0.8]) { const x = u.x + (p[c * 3] - u.x) * t, y = u.y + (p[c * 3 + 1] - u.y) * t, z = u.z + (p[c * 3 + 2] - u.z) * t, q = Math.hypot(x, y, z); if (g.w.rough[nearest(g.w.geo, x / q, y / q, z / q, u.c)] === 2) return false; } // a mountain between: take the path round it
+  return true;
 }
 function follow(g: Game, u: Unit, step: number) {
   if (u.pi >= u.path.length) return;
@@ -266,7 +274,7 @@ function follow(g: Game, u: Unit, step: number) {
   if (last) { if (advance(g, u, x, y, z, step)) u.pi++; }
   else {
     // cut corners: aim between this waypoint and the next
-    const e = u.path[u.pi + 1]; x = x * 0.62 + p[e * 3] * 0.38; y = y * 0.62 + p[e * 3 + 1] * 0.38; z = z * 0.62 + p[e * 3 + 2] * 0.38; const l = Math.hypot(x, y, z);
+    const e = u.path[u.pi + 1], tight = !air && [0, 1, 2, 3, 4, 5].some((k) => { const m = g.w.geo.nb[c * 6 + k]; return m >= 0 && g.w.rough[m] === 2; }); if (tight) { if (advance(g, u, x, y, z, step) || angle(g, u, x, y, z) < 0.25) u.pi++; return; } x = x * 0.62 + p[e * 3] * 0.38; y = y * 0.62 + p[e * 3 + 1] * 0.38; z = z * 0.62 + p[e * 3 + 2] * 0.38; const l = Math.hypot(x, y, z);
     advance(g, u, x / l, y / l, z / l, step);
     if (u.c === c || angle(g, u, x / l, y / l, z / l) < 0.3) u.pi++;
   }

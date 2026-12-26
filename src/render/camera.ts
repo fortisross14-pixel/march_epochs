@@ -3,7 +3,7 @@ import * as THREE from 'three';
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 export class Rig {
   cam = new THREE.PerspectiveCamera(38, 1, 0.3, 1200); focus = new THREE.Vector3(0, 0, 1); north = new THREE.Vector3(0, 1, 0); // north: the "up on screen" tangent
-  dist = 17; want = 17; min = 6.5; max: number; tiltBias = 0; shake = 0; private fly: { to: THREE.Vector3; d: number } | null = null; private vel = new THREE.Vector2(); private spin = 0;
+  dist = 17; want = 17; min = 5.5; max: number; tiltBias = 0; shake = 0; private fly: { to: THREE.Vector3; d: number } | null = null; private vel = new THREE.Vector2(); private spin = 0;
   constructor(public R: number, public ground: (d: THREE.Vector3) => number) { this.max = R * 2.7; }
   get far() { return clamp((this.dist - this.R * 0.55) / (this.R * 0.9), 0, 1); }
   jump(d: THREE.Vector3, dist?: number) { this.focus.copy(d).normalize(); this.fix(); this.fly = null; if (dist) this.dist = this.want = dist; }
