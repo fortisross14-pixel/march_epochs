@@ -12,7 +12,7 @@ import { F_GAME, F_NONE, F_OIL, F_ORE, F_ROCK, F_TREES } from './world';
 /** Things on wheels, tracks or air cushions. */
 export const vehicle = (u: { line: Line; tier: number }) => u.tier >= 7 && (u.line === 'cav' || u.line === 'light' || u.line === 'siege' || u.line === 'supply');
 /** People small enough to lie down in a trench. */
-export const DUG_IN: Line[] = [...FOOT, 'eng', 'guer', 'scout', 'general'];
+export const DUG_IN: Line[] = [...FOOT, 'eng', 'guer', 'para', 'scout', 'general'];
 const friend = (g: Game, a: number, b: number) => a === b || (a < g.count && b < g.count && g.pair(a, b).ally);
 /** Does this nation know what is buried here? */
 export const knowsOf = (g: Game, n: number, F: Field) => F.k !== 'mine' || (n < g.count && (friend(g, n, F.n) || (F.sp & (1 << n)) > 0));

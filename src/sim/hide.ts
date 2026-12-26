@@ -10,7 +10,7 @@ import { F_TREES } from './world';
 
 /** Squads that fit in one building, seconds of standing still before the woods hide you, how close an enemy must come to notice. */
 export const ROOM = 2, STILL = 4, NOTICE = 2.2;
-const WOODS: Line[] = ['inf', 'sword', 'ranged', 'cav', 'light', 'scout', 'general', 'eng', 'guer'];
+const WOODS: Line[] = ['inf', 'sword', 'ranged', 'cav', 'light', 'scout', 'general', 'eng', 'guer', 'para'];
 export const insideOf = (g: Game, b: Building) => { const l: Unit[] = []; for (const n of g.byNation) for (const u of n) if (u.in === b.id) l.push(u); return l; };
 /** A building guerrillas of this nation can vanish into: at home, or in a city taken from them. */
 export function canHide(g: Game, n: number, b: Building): string {

@@ -7,6 +7,7 @@ import { CIVS } from '../data/civs';
 import { TECHS, TECHS_PER_AGE } from '../data/techs';
 import { AIR_REACH, LINES, NAVY, counter, type Line } from '../data/units';
 import { declareWar, propose, setTreaty, ballot } from './diplomacy';
+import { JUMP_REACH, boarding, harbours, jump, lootable } from './raid';
 import { hideout, suspect } from './hide';
 import { F_TREES } from './world';
 import { front, nextLine, startDig, fieldCost } from './field';
@@ -34,7 +35,7 @@ export function aiThink(g: Game, n: Nation) {
   army(g, n, save);
   roles(g, n, cities);
   command(g, n, cities);
-  entrench(g, n, cities, save); smokeOut(g, n);
+  entrench(g, n, cities, save); smokeOut(g, n); raid(g, n);
   war(g, n, cities);
   if (g.t > ai.offerT) { ai.offerT = g.t + 22 + g.rng.next() * 26; talk(g, n); }
   endgame(g, n);
@@ -161,6 +162,22 @@ function defend(g: Game, n: Nation, cities: City[], save: Bag | null, have: Reco
   if (g.rng.next() < 0.12) for (const c of cities) { if (whyNotRoad(g, c)) continue; const to = roadTo(g, c)!; if (roadCost(g, c, to).every((v, r) => n.res[r] > v * 2.2) && affordable(g, n, roadCost(g, c, to), save)) return startRoad(g, c); }
   return false;
 }
+/** Paratroopers: down onto a workplace far from the enemy's soldiers, then break things until relieved. */
+function behind(g: Game, n: Nation, u: Unit, cities: City[]) {
+  const foes = wars(g, n.id); if (!foes.length) return; const o = g.owner[u.c];
+  if (o >= 0 && g.hostile(n.id, o)) { const b = g.bldsOf[o].filter((x) => !isWall(x.type) && x.type !== 'city' && dist(g.w.geo, x.c, u.c) < 9).sort((a, b) => dist(g.w.geo, a.c, u.c) - dist(g.w.geo, b.c, u.c))[0]; if (b) g.order([u.id], 'attack', b.c, b.id); return; }
+  if (boarding(g, u) < 0) { const B = g.bldsOf[n.id].filter((b) => b.type === 'airbase' && b.prog >= 1 && g.w.land[b.c] === g.w.land[u.c])[0]; g.order([u.id], 'move', nearLand(g, B?.c ?? cities[0].c)); return; }
+  if (g.rng.next() > { easy: 0.05, medium: 0.15, hard: 0.25 }[g.s.diff]) return; let best = -1, bv = -1e9;
+  for (const f of foes) { const men = g.byNation[f].filter(soldier); for (const b of g.bldsOf[f]) { const d = dist(g.w.geo, b.c, u.c); if (isWall(b.type) || b.type === 'city' || d > JUMP_REACH - 2 || !g.explored[n.id][b.c]) continue; const guard = men.reduce((k, e) => k + (dist(g.w.geo, e.c, b.c) < 6 ? 1 : 0), 0), v = (['airbase', 'silo', 'oilwell', 'market', 'siegeworks'].includes(b.type) ? 3 : 1) - guard * 1.5 + g.rng.next(); if (v > bv) { bv = v; best = b.c; } } }
+  if (best < 0 || bv < 0) return; const at = disc(g.w.geo, best, 3).find((x) => g.canStand(x)); if (at !== undefined) jump(g, g.byNation[n.id].filter((x) => x.line === 'para' && !x.sky && x.o.k === 'idle' && boarding(g, x) >= 0), at);
+}
+/** Fast riders slip past the army and empty the farms. */
+function raid(g: Game, n: Nation) {
+  const D = g.s.diff; if (g.rng.next() > { easy: 0.05, medium: 0.16, hard: 0.26 }[D]) return; const foes = wars(g, n.id); if (!foes.length) return;
+  const R = g.byNation[n.id].filter((u) => u.line === 'light' && u.o.k !== 'attack' && !u.tgt && u.hp > u.mhp * 0.6 && u.rout <= 0).slice(0, 3); if (R.length < (n.ai!.aggr > 0.6 ? 1 : 2)) return; let best: Building | null = null, bv = -1e9;
+  for (const f of foes) { if (g.nations[f].human && D === 'easy' && g.rng.next() < 0.5) continue; const men = g.byNation[f].filter(soldier); for (const b of g.bldsOf[f]) { if (!lootable(g, b) || !g.explored[n.id][b.c] || g.w.land[b.c] !== g.w.land[R[0].c]) continue; const v = 3 - dist(g.w.geo, b.c, R[0].c) * 0.12 - men.reduce((k, e) => k + (dist(g.w.geo, e.c, b.c) < 5 ? 0.8 : 0), 0) - (g.cities.get(b.city)!.wl && dist(g.w.geo, b.c, g.cities.get(b.city)!.c) < 4 ? 4 : 0) + g.rng.next(); if (v > bv) { bv = v; best = b; } } }
+  if (best && bv > -1) { for (const u of R) u.led = 0; g.order(R.map((u) => u.id), 'attack', best.c, best.id); }
+}
 /** Someone shoots from inside one of our own houses: pull it down. Cheap houses go first. */
 function smokeOut(g: Game, n: Nation) {
   for (const b of g.bldsOf[n.id]) if (suspect(g, b) && BLD[b.type].cat !== 'wonder' && !BLD[b.type].perNation && g.rng.next() < { easy: 0.06, medium: 0.14, hard: 0.22 }[g.s.diff]) { g.demolish(b.id); return; }
@@ -217,6 +234,7 @@ function army(g: Game, n: Nation, save: Bag | null) {
   }
   if (n.age >= 3 && atWar && cnt('supply') < 1) train('supply'); if (n.age >= 6 && atWar && cnt('eng') < 2) train('eng');
   if (n.age >= 5 && atWar && cnt('guer') < (threat || lost(g, id) ? (g.s.diff === 'easy' ? 1 : 3) : 0)) train('guer');
+  if (n.age >= 7 && atWar && cnt('para') < (g.s.diff === 'easy' ? 1 : 3)) train('para', 1.1);
   const sea = g.w.landSize.length > 1 || g.w.map === 'ring' ? (g.w.map === 'islands' ? 2 : 1) : 0;
   if (n.age >= 3 && cnt('ship') < (atWar ? 3 : 1) * sea) train('ship', 1.2);
   if (n.age >= 5 && cnt('capital') < (atWar ? 2 : 1) * sea) train('capital', 1.3);
@@ -250,13 +268,16 @@ export function site(g: Game, n: Nation): number {
   return best;
 }
 function roles(g: Game, n: Nation, cities: City[]) {
+  const shut = cities.find((c) => c.blk > 0);
   for (const u of g.byNation[n.id]) {
-    if (u.o.k !== 'idle' || u.rout > 0) continue;
+    if (u.o.k !== 'idle' || u.rout > 0 || u.sky) continue;
+    if (u.line === 'para') { behind(g, n, u, cities); continue; }
+    if (shut && (u.line === 'ship' || u.line === 'capital' || u.line === 'sub') && !u.tgt) { const D = harbours(g, shut)[0], sea = disc(g.w.geo, D?.c ?? shut.c, 4).filter((x) => g.w.land[x] < 0 && g.w.sea[x] === g.w.sea[u.c]); if (sea.length) { g.order([u.id], 'amove', g.rng.pick(sea)); continue; } } // break the blockade
     if (u.in) continue; if (u.line === 'guer') { const b = hideout(g, u, 40); if (b) g.order([u.id], 'hide', b.c, b.id); continue; }
     if (u.line === 'scout') g.order([u.id], 'explore', u.c);
     else if (u.line === 'settler') { const s = site(g, n); if (s >= 0) g.order([u.id], 'found', s); }
     else if (AIR_REACH[u.line]) { if (u.down && u.fuel >= 0.95 && u.hp > u.mhp * 0.6 && g.rng.next() < 0.25) sortie(g, n, u); }
-    else if (NAVY.includes(u.line) && n.ai!.target >= 0 && g.pair(n.id, n.ai!.target).war && g.rng.next() < 0.15) { const h = g.homeCell(u), T = g.citiesOf(n.ai!.target); void h; const c = T.length ? g.rng.pick(T) : null, sea = c ? disc(g.w.geo, c.c, 6).filter((x) => g.w.land[x] < 0 && (n.techs[IX.navigation] || g.w.net[x] === g.w.net[u.c])) : []; if (sea.length) g.order([u.id], 'amove', g.rng.pick(sea)); }
+    else if (NAVY.includes(u.line) && n.ai!.target >= 0 && g.pair(n.id, n.ai!.target).war && g.rng.next() < 0.15) { const h = g.homeCell(u), T = g.citiesOf(n.ai!.target); void h; const c = T.length ? g.rng.pick(T) : null, sea = c ? disc(g.w.geo, harbours(g, c)[0]?.c ?? c.c, 4.5).filter((x) => g.w.land[x] < 0 && (n.techs[IX.navigation] || g.w.net[x] === g.w.net[u.c])) : []; if (sea.length) g.order([u.id], 'amove', g.rng.pick(sea)); }
     else if (NAVY.includes(u.line) && g.rng.next() < 0.06 && n.ai!.mode !== 'attack') { const c = g.rng.pick(cities), sea = disc(g.w.geo, c.c, 9).filter((x) => g.w.land[x] < 0); if (sea.length) g.order([u.id], 'amove', g.rng.pick(sea)); }
   }
 }

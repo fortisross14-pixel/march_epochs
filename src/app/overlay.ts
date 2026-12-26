@@ -4,6 +4,7 @@ import { BLD } from '../data/buildings';
 import { LINES } from '../data/units';
 import { FIELD } from '../data/field';
 import { lying, suspect } from '../sim/hide';
+import { sacked } from '../sim/raid';
 import { SPEC } from '../data/heroes';
 import { cellDir } from '../render/view';
 import type { Session } from './session';
@@ -41,6 +42,10 @@ export class Overlay {
     // who hides where
     const holes = new Map<number, number>(); for (const u of g.byNation[me]) if (u.in) holes.set(u.in, (holes.get(u.in) ?? 0) + 1);
     if (!far) for (const b of g.blds.values()) { const own = holes.get(b.id) ?? 0, sus = !own && suspect(g, b) && (b.n === me || g.seen[b.c]); if (!own && !sus) continue; const p = v.project(v.cellPos(b.c, 1.35)); if (!p || p.x < -30 || p.x > W + 30 || p.y < -30 || p.y > H + 30) continue; const on = own && g.byNation[me].some((u) => u.in === b.id && s.sel.has(u.id)); c.fillStyle = on ? '#fff3cf' : 'rgba(24,22,24,.9)'; c.beginPath(); c.arc(p.x, p.y, 14, 0, 7); c.fill(); c.strokeStyle = own ? '#9fe07a' : `rgba(255,122,92,${0.6 + 0.4 * Math.sin(this.t * 6)})`; c.lineWidth = 2.5; c.stroke(); this.icon('hooded-figure', p.x, p.y, 18, on ? '#37302a' : own ? '#fff8e6' : '#ff9a7c'); if (own > 1) { c.fillStyle = '#fbf0d8'; c.font = `800 12px ${F}`; c.textAlign = 'center'; c.fillText(String(own), p.x + 13, p.y - 11); } }
+    // closed harbours and plundered places
+    const sign = (at: number, up: number, icon: string, col: string) => { const p = v.project(v.cellPos(at, up)); if (!p || p.x < -30 || p.x > W + 30 || p.y < -30 || p.y > H + 30) return; c.fillStyle = 'rgba(24,22,24,.9)'; c.beginPath(); c.arc(p.x, p.y, 14, 0, 7); c.fill(); c.strokeStyle = col; c.lineWidth = 2.5; c.stroke(); this.icon(icon, p.x, p.y, 18, col); };
+    if (!far) for (const x of g.cities.values()) if (x.blk && (x.n === me || x.blk - 1 === me)) for (const b of g.bldsOf[x.n]) if (b.type === 'dock' && b.city === x.id) sign(b.c, 1.3, 'anchor', x.n === me ? '#ff8a6a' : '#9fe07a');
+    if (!far) for (const b of g.bldsOf[me]) if (sacked(g, b)) sign(b.c, 1.2, 'torch', '#ff9a4a');
     // lines being dug
     if (!far) for (const d of g.digs) if (d.n === me) { const p = v.project(v.cellPos(d.cells[Math.min(d.at, d.cells.length - 1)], 0.7)), none = !d.crew && !d.eng; if (p && p.x > -30 && p.x < W + 30 && p.y > -30 && p.y < H + 30) this.ring(p.x, p.y, 11, (d.at + d.p) / d.cells.length, none ? '#ff8a6a' : '#ffd36b', none ? 'sleepy' : FIELD[d.k].icon); }
     // treasures still out there

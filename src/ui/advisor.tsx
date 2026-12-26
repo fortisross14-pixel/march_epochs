@@ -38,6 +38,7 @@ const NEXT = (s: Session): [string, string] | null => {
   if (n.age >= 3 && !g.byNation[g.me].some((u) => FOOT.includes(u.line) || RIDERS.includes(u.line))) return ['You have no army', 'Neighbours notice that sort of thing.'];
   if (n.age >= 6 && !g.digs.length && ![...g.field.values()].some((f) => f.n === g.me) && g.nations.some((o) => o.id < g.count && o.id !== g.me && o.alive && g.pair(g.me, o.id).war)) return ['Walls no longer hold', 'Open the Front tab and draw a trench facing the enemy.'];
   if (n.age >= 5) { const c = [...g.cities.values()].find((x) => (x.first === g.me || x.was === g.me) && g.hostile(g.me, x.n)); if (c && !g.byNation[g.me].some((u) => u.line === 'guer')) return [`${c.name} is under the enemy`, 'Train Guerrillas in the Barracks and hide them in its buildings.']; }
+  { const c = g.citiesOf(g.me).find((x) => x.blk); if (c && !g.byNation[g.me].some((u) => u.line === 'ship' || u.line === 'capital')) return [`${c.name} is cut off from the sea`, 'Build warships in the Harbor and drive the enemy fleet away.']; }
   const up = g.citiesOf(g.me).find((c) => !g.whyNotLevel(c)); if (up) return [`${up.name} can grow`, `Select it and make it a ${up.lvl === 1 ? 'Town' : 'City'}.`];
   if (n.vault.length && n.heroes.length) return ['Something in the treasury', 'Press J and give it to a commander.'];
   if (g.hoards.some((h) => g.explored[g.me][h.c] && !h.guard)) return ['A treasure nobody guards', 'Look for the chest on the map and send a squad.'];

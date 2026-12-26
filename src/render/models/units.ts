@@ -191,8 +191,9 @@ function tank(m: MB, team: string, c: string) {
 }
 const AIMS = new Map<string, boolean>();
 /** Does this unit shoot from the shoulder or draw a bow? key: civ|line|tier|uq */
-export function aims(key: string): boolean { let a = AIMS.get(key); if (a === undefined) { const [c, l, t, u] = key.split('|'); a = ['inf', 'sword', 'ranged', 'cav', 'light'].includes(l) && !((l === 'cav' || l === 'light') && +t >= 7) && aimed(lookFor(c, l as Line, +t, +u).fig.weapon); AIMS.set(key, a); } return a; }
+export function aims(key: string): boolean { let a = AIMS.get(key); if (a === undefined) { const [c, l, t, u] = key.split('|'); a = l === 'guer' || l === 'para' || ['inf', 'sword', 'ranged', 'cav', 'light'].includes(l) && !((l === 'cav' || l === 'light') && +t >= 7) && aimed(lookFor(c, l as Line, +t, +u).fig.weapon); AIMS.set(key, a); } return a; }
 export function unitModel(civ: string, line: Line, tier: number, uq: number, team?: string, far = false, mid = false): MB {
+  if (line === 'para') { const m = new MB(), { fig } = lookFor(civ, 'sword', tier, -1); fig.low = far; fig.mid = mid; if (team) fig.team = team; Object.assign(fig, { helmet: tier === 8 ? 'exo' : 'steel', weapon: tier === 8 ? 'plasma' : 'rifle', shield: 'none', pack: true, skirt: false, bare: false }); figure(m, fig); return m; }
   if (line === 'guer') { const m = new MB(), { fig } = lookFor(civ, 'ranged', tier, -1); fig.low = far; fig.mid = mid; if (team) fig.team = team; Object.assign(fig, { helmet: tier === 5 ? 'straw' : tier === 8 ? 'band' : 'beret', hcol: '#4d4a35', weapon: tier === 5 ? 'musket' : 'rifle', shield: 'none', armor: undefined, body: tier === 8 ? '#3d4348' : '#6d6846', pants: '#4a4436', cape: true, pack: false, skirt: false, bare: false }); figure(m, fig); return m; }
   const eng = line === 'eng', m = new MB(), { fig, look } = lookFor(civ, eng ? 'inf' : line, tier, eng ? -1 : uq); if (eng) { fig.weapon = 'pick'; fig.pack = true; fig.shield = 'none'; line = 'inf'; } fig.low = far; fig.mid = mid; if (team) fig.team = team; const T = fig.team;
   if (line === 'inf' || line === 'sword' || line === 'ranged' || line === 'settler') { if (line === 'settler') { fig.pack = uq > -2; if (uq < -2) fig.weapon = TOOLS[-3 - uq]; fig.helmet = tier >= 6 ? 'kepi' : ['morion', 'kettle'].includes(fig.helmet) ? 'straw' : fig.helmet; if (uq === -3 && tier >= 6 || tier >= 7) { fig.helmet = 'steel'; fig.hcol = '#f0b429'; } } figure(m, fig); return m; }
@@ -276,6 +277,8 @@ function ship(m: MB, T: string, tier: number, look: Look, cap = false) {
   else { m.poly([[-0.3, 0, -0.7], [0.3, 0, -0.7], [0, 0, 0.95], [-0.14, 0.24, -0.62], [0.14, 0.24, -0.62], [0, 0.17, 0.4]], [[0, 2, 5, 3], [2, 1, 4, 5], [1, 0, 3, 4], [3, 5, 4], [0, 1, 2]], 0, -0.03, 0, '#dbe2e6'); m.box(0.2, 0.18, 0.28, 0, 0.18, -0.3, '#c6d0d6', { tx: 0.5, tz: 0.6 }); m.box(0.14, 0.02, 0.7, 0, 0.17, 0.05, '#ffc75c', { glow: 0.8, tx: 0.4 }); m.box(0.62, 0.02, 0.1, 0, 0.0, -0.6, '#6ff0ff', { glow: 0.8 }); m.box(0.32, 0.03, 0.16, 0, 0.1, -0.5, T); }
 }
 /** What land troops float on when they cross water. */
+/** An open parachute, to hang over a soldier's head. */
+export function chute(T: string): MB { const m = new MB(); m.dome(0.26, 0.17, 8, 0, 0.72, 0, T); m.dome(0.265, 0.05, 8, 0, 0.72, 0, CREAM); for (let i = 0; i < 4; i++) { const a = i * 1.571 + 0.785; m.tube([Math.cos(a) * 0.24, 0.74, Math.sin(a) * 0.24], [0, 0.34, 0], 0.006, CREAM); } return m; }
 export function transport(tier: number, T: string): MB {
   const m = new MB();
   if (tier <= 3) { hull(m, 0.4, 0.15, 0.95, -0.06, '#8a5c38', 0.5); m.cyl(0.018, 0.014, 0.55, 5, 0, 0.05, 0, DARKW); sail(m, 0.42, 0.3, 0.26, 0.02, CREAM, T); }
