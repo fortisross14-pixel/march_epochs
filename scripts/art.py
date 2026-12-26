@@ -5,13 +5,20 @@ def patch(t, box, src, blur=5):
     """Covers a small area of a 700-unit tile with another area of the same tile, with soft edges."""
     k = t.width / 700; b = [round(v * k) for v in box]; w, h = b[2] - b[0], b[3] - b[1]; x, y = (round(v * k) for v in src)
     m = Image.new('L', (w, h), 0); ImageDraw.Draw(m).ellipse((2, 2, w - 3, h - 3), fill=255); t.paste(t.crop((x, y, x + w, y + h)), (b[0], b[1]), m.filter(ImageFilter.GaussianBlur(blur * k)))
+def wipe(t, box):
+    """Paints a small area of a 700-unit tile over with the background found at its left and right."""
+    k = t.width / 700; x0, y0, x1, y1 = (round(v * k) for v in box); px = t.load()
+    row = lambda x, y: [sum(px[x + i, min(y1 + 9, y + j)][c] for i in range(-3, 4) for j in range(0, 9, 4)) / 21 for c in range(3)]
+    for y in range(y0, y1):
+        a, b = row(x0 - 4, y), row(x1 + 4, y)
+        for x in range(x0, x1): f = (x - x0) / (x1 - x0); px[x, y] = tuple(round(a[c] + (b[c] - a[c]) * f) for c in range(3))
 def cut(src, cols, rows, size, out, inset=0.012, q=84, fix={}):
     im = Image.open(f'art-src/{src}.jpg').convert('RGB'); W, H = im.size; w, h = W / cols, H / rows
     sheet = Image.new('RGB', (cols * size, rows * size))
     for r in range(rows):
         for c in range(cols):
             k = inset * w; t = im.crop((round(c * w), round(r * h), round((c + 1) * w), round((r + 1) * h)))
-            for f in fix.get(r * cols + c, []): patch(t, *f)
+            for f in fix.get(r * cols + c, []): patch(t, *f) if len(f) == 2 else wipe(t, f)
             t = t.crop((round(k), round(k), round(w - k), round(h - k))).resize((size, size), Image.LANCZOS)
             sheet.paste(t, (c * size, r * size))
     sheet.save(f'public/art/{out}.webp', quality=q, method=6)
@@ -26,3 +33,7 @@ cut('homelands', 5, 4, 440, 'homelands', 0.006, 80)
 cut('power', 5, 4, 192, 'power', 0.03, fix={12: [((372, 152, 462, 214), (285, 160))]})
 for i in (1, 2): cut(f'studies-{i}', 4, 4, 200, f'studies-{i}', 0.03)
 cut('worlds', 4, 4, 360, 'worlds', 0.01, 82, fix={7: [((556, 494, 652, 590), (20, 580))]})
+# the fleece hangs on its branch without the hooves
+cut('objects', 5, 4, 224, 'objects', 0.02, fix={10: [(182, 495, 226, 564), (262, 527, 318, 606), (350, 494, 400, 548), (430, 495, 480, 568)]})
+for i in (1, 2, 3): cut(f'commanders-{i}', 5, 4, 256, f'commanders-{i}', 0.008)
+cut('war', 4, 4, 240, 'war', 0.012)

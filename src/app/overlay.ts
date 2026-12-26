@@ -11,6 +11,7 @@ export function iconPath(n: string): Path2D { let p = P2.get(n); if (!p) { p = n
 interface Float { c: number; text: string; col: string; t: number; }
 const F = '"Alegreya Sans", sans-serif';
 const SHEET = new Image(); SHEET.src = './art/emblems.webp';
+const OBJ = new Image(); OBJ.src = './art/objects.webp';
 export class Overlay {
   x: CanvasRenderingContext2D; floats: Float[] = []; pulses: { c: number; t: number }[] = []; private msg = ''; private msgT = 0; private rects: { id: number; x: number; y: number; w: number; h: number }[] = []; private t = 0;
   constructor(private s: Session, private cv: HTMLCanvasElement) { this.x = cv.getContext('2d')!; }
@@ -30,13 +31,13 @@ export class Overlay {
     if (this.cv.width !== Math.round(W * D) || this.cv.height !== Math.round(H * D)) { this.cv.width = Math.round(W * D); this.cv.height = Math.round(H * D); } c.setTransform(D, 0, 0, D, 0, 0); c.clearRect(0, 0, W, H); this.rects = []; const dist = v.rig.dist, far = dist > 31, me = g.me; c.textBaseline = 'middle';
     // buildings: work under way
     for (const b of g.blds.values()) {
-      const vis = v.all || g.seen[b.c] || b.n === me; if (!vis || far) continue; const q = b.q[0], wall = b.type === 'wall' || b.type === 'gate', show = (b.prog < 1 && !wall) || (b.n === me && q) || b.hp < b.mhp * 0.98; if (!show || b.type === 'city') continue;
+      const vis = v.all || g.seen[b.c] || b.n === me; if (!vis || far) continue; const q = b.q[0], wall = b.type === 'wall' || b.type === 'gate', show = (b.prog < 1 && !wall) || (b.n === me && q) || (wall ? b.prog >= 1 && b.hp < b.mhp * 0.9 : b.hp < b.mhp * 0.98); if (!show || b.type === 'city') continue;
       const p = v.project(v.cellPos(b.c, b.prog < 1 ? 0.7 : 1.05)); if (!p || p.x < -50 || p.y < -50 || p.x > W + 50 || p.y > H + 50) continue;
       if (b.prog < 1 && !wall) { const none = b.n === me && !b.crew; this.ring(p.x, p.y, 11, b.prog, none ? '#ff8a6a' : '#ffd36b', b.n === me ? (none ? 'sleepy' : 'hammer-nails') : ''); } else if (b.hp < b.mhp * 0.98) this.bar(p.x - 21, p.y, 42, b.hp / b.mhp, b.n === me ? '#9fe07a' : '#ff8a6a');
       if (b.n === me && q && b.prog >= 1) this.ring(p.x, p.y - 12, 11, q.p, '#8fe3c4', LINES[q.line].icon);
     }
     // treasures still out there
-    for (const h of g.hoards) { if (!g.explored[me][h.c] && !v.all) continue; const p = v.project(v.cellPos(h.c, far ? 0.4 : 0.95)); if (!p || p.x < -30 || p.x > W + 30 || p.y < -30 || p.y > H + 30) continue; c.fillStyle = 'rgba(40,28,12,.9)'; c.beginPath(); c.arc(p.x, p.y, 13, 0, 7); c.fill(); c.strokeStyle = '#ffd36b'; c.lineWidth = 2; c.stroke(); this.icon('open-treasure-chest', p.x, p.y, 17, '#ffd36b'); }
+    for (const h of g.hoards) { if (!g.explored[me][h.c] && !v.all) continue; const p = v.project(v.cellPos(h.c, far ? 0.4 : 0.95)); if (!p || p.x < -30 || p.x > W + 30 || p.y < -30 || p.y > H + 30) continue; c.fillStyle = 'rgba(40,28,12,.9)'; c.beginPath(); c.arc(p.x, p.y, 16, 0, 7); c.fill(); c.strokeStyle = '#ffd36b'; c.lineWidth = 2.5; c.stroke(); if (OBJ.complete && OBJ.naturalWidth) { const w = OBJ.naturalWidth / 5; c.save(); c.beginPath(); c.arc(p.x, p.y, 15, 0, 7); c.clip(); c.imageSmoothingQuality = 'high'; c.drawImage(OBJ, 4.04 * w, 3.04 * w, w * 0.92, w * 0.92, p.x - 15, p.y - 15, 30, 30); c.restore(); } else this.icon('open-treasure-chest', p.x, p.y, 17, '#ffd36b'); }
     // units
     const grp = new Map<number, number>(); s.groups.forEach((l, i) => l.forEach((x) => grp.set(x, i)));
     for (const u of g.units.values()) {

@@ -13,7 +13,7 @@ import { HelpBox, SettingsBox } from './settings';
 void fmt;
 const K = 'moe2-last'; const last = (): Partial<{ civ: string; size: SizeId; diff: Difficulty; map: MapId }> => { try { return JSON.parse(localStorage.getItem(K) ?? '{}'); } catch { return {}; } };
 export function Title({ start, load }: { start: (s: GS) => void; load: (id: string) => void }) {
-  const v = useSignal<'' | 'new' | 'load' | 'set' | 'help' | 'about'>(''); useEffect(() => { void loadSlots(); warm('emblems', 'leaders', 'homelands', 'worlds', 'power'); }, []); const go = (x: typeof v.value) => () => { audio.play('page'); v.value = x; }; const auto = slots.value[0];
+  const v = useSignal<'' | 'new' | 'load' | 'set' | 'help' | 'about'>(''); useEffect(() => { void loadSlots(); warm('emblems', 'leaders', 'homelands', 'worlds', 'power', 'objects', 'war', 'commanders'); }, []); const go = (x: typeof v.value) => () => { audio.play('page'); v.value = x; }; const auto = slots.value[0];
   if (v.value === 'new') return <NewGame start={start} back={go('')} />;
   return <div class="title"><div class="tmain"><h1>March of<br />Epochs</h1><p class="tagline">One small planet. Eight ages. Your people.</p>
     <div class="mlist">{auto && <Btn class="gold big" onClick={() => load(auto.id)}>Continue <small>{auto.name}, {AGES[auto.age - 1].name}</small></Btn>}<Btn class={`big ${auto ? '' : 'gold'}`} onClick={go('new')}>New game</Btn>{slots.value.length > 0 && <Btn class="big" onClick={go('load')}>Load</Btn>}<Btn class="big" onClick={go('set')}>Settings</Btn><Btn class="big" onClick={go('help')}>Controls</Btn></div><button class="credit" type="button" onClick={go('about')}>Credits</button></div>

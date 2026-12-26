@@ -135,3 +135,12 @@ kbd { font: 800 .74em/1 var(--sans); background: #fbf0d8; color: #37302a; paddin
 @media (max-height: 800px) { .navb .disc { width: 50px; height: 48px; } .hcard { min-height: 280px; } }
 .deck.unit { width: max-content; }
 @media (max-width: 1180px) { .deck.unit { width: auto; } }
+
+/* painted commanders, objects and war pictures */
+.hero > .art, .htop > .art { border-radius: 14px; } .htop > .art { box-shadow: 0 0 0 3px #f3dfb4, 0 4px 0 3px rgba(40,26,16,.6); margin: 3px; } .hero.down > .art, .hcard.down .htop > .art { filter: grayscale(1) brightness(.6); } .face > .art { border-radius: inherit; }
+.slot { overflow: hidden; } .slot > .art { border-radius: 11px; } .slot.rare > .art { box-shadow: none; } .slot.rare::after { content: ''; position: absolute; inset: 0; border-radius: 12px; box-shadow: inset 0 0 0 2.5px #ffcf5c; pointer-events: none; } .slot { position: relative; }
+.hcard .spec { padding: 4px 8px 4px 4px; } .hcard .spec > .art { border-radius: 9px; } .grp > .art { border-radius: 8px; } .works .btn, .works .done { padding: 3px 12px 4px 4px; } .works .art { border-radius: 7px; }
+.toast > .art { margin: -3px 0 -4px -5px; border-radius: 9px; } .craft .pic > .art { border-radius: 12px 12px 0 0; }
+.fate .btn { flex-direction: column; align-items: center; padding: 6px 12px 8px; gap: 5px; min-width: 104px; } .fate .row { align-items: stretch; } .hlow .btn.small > .art { margin: -3px 0 -4px -6px; border-radius: 6px; }
+.deck.unit { max-width: calc(100vw - 400px); } .cards.tr .card { min-width: 78px; } .cards.more { mask-image: linear-gradient(90deg, #000 calc(100% - 34px), transparent); } .cards.less { mask-image: linear-gradient(90deg, transparent, #000 34px); } .cards.more.less { mask-image: linear-gradient(90deg, transparent, #000 34px calc(100% - 34px), transparent); }
+.deck.unit .info:has(~ .cards .craft) { min-width: 140px; max-width: 158px; } @media (max-width: 1420px) { .deck.unit:has(.craft) .face { display: none; } } @media (max-width: 1180px) { .deck.unit { max-width: none; } }

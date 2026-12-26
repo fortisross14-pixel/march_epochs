@@ -72,6 +72,12 @@ export const HERO_NAMES: Record<string, string[]> = {
   mali: ['Sundiata', 'Amina', 'Sogolon', 'Askia'], aztec: ['Tlacaelel', 'Cuauhtémoc', 'Ahuitzotl', 'Cuitláhuac'], inca: ['Rumiñahui', 'Cura Ocllo', 'Cahuide', 'Quisquis'], america: ['Washington', 'Tubman', 'Grant', 'Sherman'],
 };
 
+/** Tiles on the painted commanders sheets: three sheets of twenty countries, in the order the names are used. */
+export const faceOf = (civ: string, i: number, name: string) => { const k = HERO_NAMES[civ].indexOf(name); return (k < 0 ? 0 : k % 3) * 20 + i; };
+export const itemArt = (id: string) => ITEMS.findIndex((x) => x.id === id);
+/** Tiles on the war sheet. The six specialities come first, in the order of SPECS. */
+export const WAR = { wall: 6, road: 9, broken: 10, army: 11, group: 12, keep: 13, loot: 14, free: 15 } as const, CHEST = 19;
+
 /** Town walls: palisade, stone, bastions. */
 export interface WallDef { name: string; age: number; tech?: string; cost: Bag; work: number; hp: number; till: number; line: string; }
 export const WALLS: WallDef[] = [
