@@ -26,7 +26,7 @@ export class Planet {
   constructor(public g: Game) {
     const w = g.w; this.R = w.R; this.W = Math.ceil(Math.sqrt(w.n)); this.data = new Uint8Array(this.W * this.W * 4); this.vis = new Float32Array(w.n); this.featAt = w.feat.slice(); this.shade = new Uint8Array(w.n);
     this.cells = new THREE.DataTexture(this.data, this.W, this.W, THREE.RGBAFormat); this.cells.magFilter = this.cells.minFilter = THREE.NearestFilter; U.uCells.value = this.cells; U.uCellsW.value = this.W;
-    this.terrain(); this.sea(); this.nature(); this.skyAndSpace(); this.makeClouds(); this.snap(); this.drawBorders();
+    this.terrain(); this.sea(); this.nature(); this.skyAndSpace(); this.makeClouds(); this.snap(); this.drawBorders(); this.drawRoads();
   }
   /** Ground height above sea level at a direction (0 at sea), from the cell under it and its neighbours. */
   height(x: number, y: number, z: number, c: number): number {
@@ -168,7 +168,7 @@ export class Planet {
         const dx = (P.x - x) * R, dy = (P.y - y) * R, dz = (P.z - z) * R, a = Math.abs((dx * H.x + dy * H.y + dz * H.z) / hl), side = (dx * sx + dy * sy + dz * sz) / sl + off, q = (r + wide) * 1.06, t = a / (q * 1.75); if (t >= 1) return;
         const need = q * (1 - t * t * (3 - 2 * t)); if (Math.abs(side) < need) off += (side < 0 ? -need : need) - side;
       };
-      if (g.bAt[m] > 0) { if (houses && g.w.land[m] >= 0) { const b = g.blds.get(g.bAt[m]); if (b) push(p[m * 3], p[m * 3 + 1], p[m * 3 + 2], b.type === 'city' ? 1.12 : b.type === 'farm' ? 0.2 : 0.55); } continue; }
+      if (g.bAt[m] > 0) { if (!g.wall[m] && houses && g.w.land[m] >= 0) { const b = g.blds.get(g.bAt[m]); if (b) push(p[m * 3], p[m * 3 + 1], p[m * 3 + 2], b.type === 'city' ? 1.12 : b.type === 'farm' ? 0.2 : 0.55); } continue; }
       if (this.gone(m)) continue; const l = this.solids.get(m); if (l) for (let i = 0; i < l.length; i += 4) push(l[i], l[i + 1], l[i + 2], l[i + 3]);
     }
     return Math.max(-1.3, Math.min(1.3, off));
@@ -227,6 +227,20 @@ export class Planet {
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); geo.setAttribute('aC', new THREE.Float32BufferAttribute(ac, 1));
     this.borders = new THREE.Mesh(geo, (this.bMat ??= new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexColors: true, uniforms: U, vertexShader: `attribute float aC; varying vec4 vC; ${CELL_GLSL} void main(){ vC = color; vC.a *= smoothstep(0.35, 0.6, cellAt(aC).r); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position.z -= 0.0006 * gl_Position.w; }`, fragmentShader: `varying vec4 vC; void main(){ gl_FragColor = vec4(vC.rgb * 1.15, vC.a); \n#include <colorspace_fragment>\n }` })));
     this.borders.renderOrder = 2; this.borders.frustumCulled = false; this.root.add(this.borders);
+  }
+  private roads: THREE.Mesh | null = null;
+  /** Roads follow the ground as ribbons: earth, then stone, then asphalt. Broken stretches turn to rubble. */
+  drawRoads() {
+    if (this.roads) { this.root.remove(this.roads); this.roads.geometry.dispose(); this.roads = null; } const g = this.g, { p } = g.w.geo, R = this.R, pos: number[] = [], col: number[] = [], ac: number[] = [], K = new THREE.Color(), D = new THREE.Vector3(), S = new THREE.Vector3(); if (!g.roads.length) return;
+    for (const r of g.roads) {
+      const A = g.cities.get(r.a), B = g.cities.get(r.b); if (!A || !B) continue; const age = g.nations[A.n].age, done = r.k >= 1, cells = r.cells.slice(0, Math.floor(r.k * r.cells.length + 1e-6)), C = [A.c, ...cells.filter((c) => c !== A.c && c !== B.c), ...(done ? [B.c] : [])]; if (C.length < 2) continue; const v = C.map((c) => new THREE.Vector3(p[c * 3], p[c * 3 + 1], p[c * 3 + 2]));
+      const curve = new THREE.CatmullRomCurve3(v, false, 'centripetal'), n = (C.length - 1) * 5, base = age <= 2 ? '#a98253' : age <= 5 ? '#b3a58c' : '#6f6c6a', wide = age <= 2 ? 0.13 : 0.16; let last: number[] | null = null, lc = C[0];
+      for (let i = 0; i <= n; i++) {
+        const f = (i / n) * (C.length - 1), c = C[Math.min(C.length - 1, Math.round(f))]; curve.getPoint(i / n, D).normalize(); curve.getTangent(i / n, S); const side = S.clone().cross(D).normalize(), cut = g.road[c] === 2, row: number[] = []; for (const [k, al] of [[-1.55, 0], [-1, 1], [1, 1], [1.55, 0]] as const) { const q = D.clone().addScaledVector(side, (k * wide) / R).normalize(), h = R + Math.max(0.03, this.height(q.x, q.y, q.z, c)) + 0.035; row.push(q.x * h, q.y * h, q.z * h, cut ? al * 0.35 : al * 0.92); }
+        K.set(cut ? '#5d4a3c' : base); K.offsetHSL(0, 0, i % 2 ? 0.018 : -0.012); if (last) for (let k = 0; k < 3; k++) for (const [w, j] of [[0, k], [1, k], [1, k + 1], [0, k], [1, k + 1], [0, k + 1]] as const) { const s = w ? row : last; pos.push(s[j * 4], s[j * 4 + 1], s[j * 4 + 2]); col.push(K.r, K.g, K.b, s[j * 4 + 3]); ac.push(w ? c : lc); } last = row; lc = c;
+      }
+    }
+    if (!pos.length) return; const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); geo.setAttribute('aC', new THREE.Float32BufferAttribute(ac, 1)); this.roads = new THREE.Mesh(geo, this.bMat!); this.roads.renderOrder = 1; this.roads.frustumCulled = false; this.root.add(this.roads);
   }
   private bMat?: THREE.ShaderMaterial; private acc = 0;
   update(dt: number, cam: THREE.Vector3, far: number) {

@@ -2,6 +2,7 @@
 import { AGES } from '../data/base';
 import { BLD } from '../data/buildings';
 import { LINES } from '../data/units';
+import { SPEC } from '../data/heroes';
 import { cellDir } from '../render/view';
 import type { Session } from './session';
 import { ICONS } from '../ui/icons.gen';
@@ -29,17 +30,22 @@ export class Overlay {
     if (this.cv.width !== Math.round(W * D) || this.cv.height !== Math.round(H * D)) { this.cv.width = Math.round(W * D); this.cv.height = Math.round(H * D); } c.setTransform(D, 0, 0, D, 0, 0); c.clearRect(0, 0, W, H); this.rects = []; const dist = v.rig.dist, far = dist > 31, me = g.me; c.textBaseline = 'middle';
     // buildings: work under way
     for (const b of g.blds.values()) {
-      const vis = v.all || g.seen[b.c] || b.n === me; if (!vis || far) continue; const q = b.q[0], show = b.prog < 1 || (b.n === me && q) || b.hp < b.mhp * 0.98; if (!show || b.type === 'city') continue;
+      const vis = v.all || g.seen[b.c] || b.n === me; if (!vis || far) continue; const q = b.q[0], wall = b.type === 'wall' || b.type === 'gate', show = (b.prog < 1 && !wall) || (b.n === me && q) || b.hp < b.mhp * 0.98; if (!show || b.type === 'city') continue;
       const p = v.project(v.cellPos(b.c, b.prog < 1 ? 0.7 : 1.05)); if (!p || p.x < -50 || p.y < -50 || p.x > W + 50 || p.y > H + 50) continue;
-      if (b.prog < 1) { const none = b.n === me && !b.crew; this.ring(p.x, p.y, 11, b.prog, none ? '#ff8a6a' : '#ffd36b', b.n === me ? (none ? 'sleepy' : 'hammer-nails') : ''); } else if (b.hp < b.mhp * 0.98) this.bar(p.x - 21, p.y, 42, b.hp / b.mhp, b.n === me ? '#9fe07a' : '#ff8a6a');
+      if (b.prog < 1 && !wall) { const none = b.n === me && !b.crew; this.ring(p.x, p.y, 11, b.prog, none ? '#ff8a6a' : '#ffd36b', b.n === me ? (none ? 'sleepy' : 'hammer-nails') : ''); } else if (b.hp < b.mhp * 0.98) this.bar(p.x - 21, p.y, 42, b.hp / b.mhp, b.n === me ? '#9fe07a' : '#ff8a6a');
       if (b.n === me && q && b.prog >= 1) this.ring(p.x, p.y - 12, 11, q.p, '#8fe3c4', LINES[q.line].icon);
     }
+    // treasures still out there
+    for (const h of g.hoards) { if (!g.explored[me][h.c] && !v.all) continue; const p = v.project(v.cellPos(h.c, far ? 0.4 : 0.95)); if (!p || p.x < -30 || p.x > W + 30 || p.y < -30 || p.y > H + 30) continue; c.fillStyle = 'rgba(40,28,12,.9)'; c.beginPath(); c.arc(p.x, p.y, 13, 0, 7); c.fill(); c.strokeStyle = '#ffd36b'; c.lineWidth = 2; c.stroke(); this.icon('open-treasure-chest', p.x, p.y, 17, '#ffd36b'); }
     // units
+    const grp = new Map<number, number>(); s.groups.forEach((l, i) => l.forEach((x) => grp.set(x, i)));
     for (const u of g.units.values()) {
       const uv = v.units.get(u.id); if (!uv?.vis) continue; const p = v.project(uv.p.clone().multiplyScalar(R + uv.alt + (far ? 0.3 : 0.62))); if (!p || p.x < -30 || p.x > W + 30 || p.y < -30 || p.y > H + 30) continue;
       const mine = u.n === me, wild = u.n === g.wild, col = wild ? '#8d8378' : g.civ(u.n).color, sel = s.sel.has(u.id);
-      if (far && !wild) { const r = sel ? 11 : 9; c.fillStyle = sel ? '#fff3cf' : 'rgba(24,22,24,.85)'; c.beginPath(); c.arc(p.x, p.y, r + 1.6, 0, 7); c.fill(); c.fillStyle = col; c.beginPath(); c.arc(p.x, p.y, r, 0, 7); c.fill(); this.icon(LINES[u.line].icon, p.x, p.y, r * 1.45, '#fff8e6'); continue; }
+      if (far && !wild) { const r = sel ? 11 : 9; c.fillStyle = sel ? '#fff3cf' : 'rgba(24,22,24,.85)'; c.beginPath(); c.arc(p.x, p.y, r + 1.6, 0, 7); c.fill(); c.fillStyle = col; c.beginPath(); c.arc(p.x, p.y, r, 0, 7); c.fill(); this.icon(LINES[u.line].icon, p.x, p.y, r * 1.45, '#fff8e6'); if (u.hero) { c.strokeStyle = '#ffd36b'; c.lineWidth = 2.5; c.beginPath(); c.arc(p.x, p.y, r + 2.6, 0, 7); c.stroke(); } if (mine && grp.has(u.id)) { c.fillStyle = '#fbf0d8'; c.beginPath(); c.arc(p.x + r, p.y - r, 6.5, 0, 7); c.fill(); c.fillStyle = '#37302a'; c.font = `800 11px ${F}`; c.textAlign = 'center'; c.fillText(String(grp.get(u.id)), p.x + r, p.y - r + 0.5); } continue; }
       const hurt = u.hp < u.mhp * 0.985; if (sel || hurt || s.hoverId === u.id || g.t - u.hit < 5) { const w = 30; this.bar(p.x - w / 2, p.y, w, u.hp / u.mhp, mine ? '#9fe07a' : wild || g.hostile(me, u.n) ? '#ff7a5c' : '#ffe08a'); if (mine && u.mor < 60) this.bar(p.x - w / 2, p.y + 6, w, u.mor / 100, u.rout > 0 ? '#ff5b4a' : '#7cc7e8', 2.5); }
+      if (mine && grp.has(u.id)) { const k = grp.get(u.id)!, X = p.x - 23, Y = p.y + 2; c.fillStyle = sel ? '#ffd36b' : 'rgba(24,22,24,.85)'; c.beginPath(); c.roundRect(X - 7, Y - 8, 14, 15, 4); c.fill(); c.fillStyle = sel ? '#37302a' : '#fbf0d8'; c.font = `800 12px ${F}`; c.textAlign = 'center'; c.fillText(String(k), X, Y + 0.5); }
+      if (u.hero && u.n < g.count) { const h = g.nations[u.n].heroes.find((x) => x.id === u.hero), Y = p.y - 15; if (h) { c.fillStyle = 'rgba(24,22,24,.9)'; c.beginPath(); c.arc(p.x, Y, 11.5, 0, 7); c.fill(); c.fillStyle = col; c.beginPath(); c.arc(p.x, Y, 10, 0, 7); c.fill(); this.icon(SPEC[h.spec].icon, p.x, Y, 14, '#fff8e6'); for (let i = 0; i < h.lv; i++) { c.fillStyle = '#ffd36b'; c.beginPath(); c.arc(p.x + (i - (h.lv - 1) / 2) * 5.5, Y - 14.5, 2, 0, 7); c.fill(); } } continue; }
       if (u.rout > 0) this.icon('run', p.x, p.y - 11, 15, '#fff0d8'); else if (mine && u.xp > 60 && sel) this.icon('rank-3', p.x + 21, p.y + 1, 10, '#ffd36b');
     }
     // cities
@@ -49,7 +55,7 @@ export class Overlay {
       c.globalAlpha = v.all || g.seen[x.c] || x.n === me ? 1 : 0.72; c.fillStyle = 'rgba(16,14,16,.4)'; c.beginPath(); c.roundRect(X, Y + 3, w, h, h / 2); c.fill(); c.fillStyle = on ? '#4a3d2c' : 'rgba(35,38,40,.94)'; c.beginPath(); c.roundRect(X, Y, w, h, h / 2); c.fill(); c.strokeStyle = on ? '#ffdf94' : civ.color; c.lineWidth = 1.6; c.stroke();
       c.fillStyle = civ.color; c.beginPath(); c.arc(X + h / 2, p.y, h / 2 - 1, 0, 7); c.fill(); this.emblem(g.nations[x.n].civ, civ.emblem, X + h / 2, p.y, h - 3); c.fillStyle = '#fbf0d8'; c.textAlign = 'left'; c.fillText(x.name, X + h + 5, p.y + 0.5); if (x.cap) this.icon('crown', X + h / 2, Y - 5, 12, '#ffd36b');
       c.fillStyle = '#ffd36b'; c.textAlign = 'right'; c.fillText(String(x.pop), X + w - 10 * k, p.y + 0.5); if (b && b.hp < b.mhp * 0.99) this.bar(p.x - 34, Y + h + 4, 68, b.hp / b.mhp, x.n === me ? '#9fe07a' : '#ff7a5c', 5);
-      if (x.n === me && b?.q[0] && !far) this.ring(X + w + 15, p.y, 10, b.q[0].p, '#8fe3c4', LINES[b.q[0].line].icon); if (x.unrest > 0 && x.n === me) this.icon('uprising', X + w + (b?.q[0] ? 38 : 14), p.y, 16, '#ffb08a'); c.globalAlpha = 1;
+      if (x.n === me && b?.q[0] && !far) this.ring(X + w + 15, p.y, 10, b.q[0].p, '#8fe3c4', LINES[b.q[0].line].icon); if (x.n === me && !far && (x.up >= 0 || x.job)) { const none = b && !b.crew; this.ring(X - 15, p.y, 10, x.job ? x.jp : x.up, none ? '#ff8a6a' : '#ffd36b', none ? 'sleepy' : x.job === 'wall' ? 'stone-wall' : x.job === 'road' ? 'stone-path' : 'hammer-nails'); } if (x.unrest > 0 && x.n === me) this.icon('uprising', X + w + (b?.q[0] ? 38 : 14), p.y, 16, '#ffb08a'); c.globalAlpha = 1;
     }
     // rally line
     if (s.selB) { const b = g.blds.get(s.selB); if (b && b.rally >= 0) { const a = v.project(v.cellPos(b.c, 0.3)), z = v.project(v.cellPos(b.rally, 0.1)); if (a && z) { c.strokeStyle = 'rgba(255,233,176,.8)'; c.setLineDash([7, 6]); c.lineDashOffset = -this.t * 22; c.lineWidth = 2; c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(z.x, z.y); c.stroke(); c.setLineDash([]); this.icon('rally-the-troops', z.x, z.y - 9, 20, '#ffe9b0'); } } }

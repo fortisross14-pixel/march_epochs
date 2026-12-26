@@ -23,6 +23,9 @@ const GOALS: Goal[] = [
   { id: 'town', t: 'Grow a Post into a Town', line: 'Select your new Post. It needs 5 citizens and some administration.', done: (s) => [...s.g.cities.values()].filter((c) => c.n === s.g.me && c.lvl > 1).length > 1 || s.n.age > 4 },
   { id: 'office', t: 'Set up an Office', line: 'Learn Writing first. Officials gather administration.', done: (s) => has(s, 'office') || s.n.age > 4, tab: 'works' },
   { id: 'court', t: 'Build a Palace', line: 'Your capital must be a City. Then pick a government.', done: (s) => has(s, 'palace') || s.n.age > 5, tab: 'city' },
+  { id: 'wall', t: 'Wall in your capital', line: 'Select the city and order a Palisade. Your people use the gates.', done: (s) => [...s.g.cities.values()].some((c) => c.n === s.g.me && (c.wl > 0 || c.job === 'wall')) || s.n.age > 4 },
+  { id: 'hero', t: 'Choose a commander', line: 'Press J. It costs administration, and squads can join them.', done: (s) => s.n.heroes.length > 0 || s.n.age > 5 },
+  { id: 'group', t: 'Number your troops', line: 'Select some, press Shift + 1. After that, 1 selects them.', done: (s) => s.groups.some((x) => x.length > 0) || s.n.age > 5 },
   { id: 'trade', t: 'Open a market', line: 'Then offer trade to a neighbour under Nations.', done: (s) => has(s, 'market'), tab: 'economy' },
 ];
 const passed = new WeakMap<object, Set<string>>();
@@ -34,6 +37,8 @@ const NEXT = (s: Session): [string, string] | null => {
   if (n.age >= 3 && !has(s, 'mine') && n.rate[4] < 2) return ['No iron yet', 'Place an Iron Mine near ore.']; if (n.age >= 6 && !has(s, 'oilwell') && n.rate[5] < 2) return ['No oil yet', 'Oil Wells go on black seeps.'];
   if (n.age >= 3 && !g.byNation[g.me].some((u) => FOOT.includes(u.line) || RIDERS.includes(u.line))) return ['You have no army', 'Neighbours notice that sort of thing.'];
   const up = g.citiesOf(g.me).find((c) => !g.whyNotLevel(c)); if (up) return [`${up.name} can grow`, `Select it and make it a ${up.lvl === 1 ? 'Town' : 'City'}.`];
+  if (n.vault.length && n.heroes.length) return ['Something in the treasury', 'Press J and give it to a commander.'];
+  if (g.hoards.some((h) => g.explored[g.me][h.c] && !h.guard)) return ['A treasure nobody guards', 'Look for the chest on the map and send a squad.'];
   if (n.age >= 2 && !n.dec && n.govT <= 0 && has(s, 'palace') && n.gov === 'chiefdom') return ['Choose a government', 'Open the Court with K.'];
   if (n.cities < n.cityLimit && n.age >= 2 && n.age < 7) return ['Room for another city', `You may have ${n.cityLimit}. Train Settlers.`]; if (n.age >= 7) return ['Choose how to win', 'Open Victory to compare the four ways.'];
   return n.age < 8 && !g.whyNotAge(g.me) ? [`The ${AGES[n.age].name} awaits`, 'You can afford to advance now.'] : null;

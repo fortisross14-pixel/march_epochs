@@ -16,9 +16,10 @@ import { FX, type ShotKind } from './fx';
 import { aims, animal, unitModel, transport } from './models/units';
 import { Crews } from './crew';
 import { buildingModel, scaffold } from './models/buildings';
-import { bird } from './models/nature';
+import { bird, hoard } from './models/nature';
 import type { MB } from './mb';
 import { F_GAME } from '../sim/world';
+import { isWall, ringOf } from '../sim/works';
 
 interface UV { p: THREE.Vector3; q: THREE.Vector3; off: number[]; c: number; h: THREE.Vector3; ph: number; walk: number; atk: number; ad: number; aim: number; flash: number; n: number; key: string; seen: number; lift: number; alt: number; vis: boolean; born: number; }
 interface BV { born: number; done: number; flash: number; hp: number; known: boolean; smoke: number; m: THREE.Matrix4; pos: THREE.Vector3; ang: number; }
@@ -26,7 +27,7 @@ interface Corpse { key: string; m: THREE.Matrix4; t: number; seed: number; }
 const LAY: Record<number, [number, number][]> = { 1: [[0, 0]], 2: [[-0.17, 0], [0.17, 0]], 3: [[0, 0.24], [-0.24, -0.16], [0.24, -0.16]], 4: [[-0.17, 0.16], [0.17, 0.16], [-0.17, -0.16], [0.17, -0.16]] };
 const onFoot = (key: string) => /^.\|\w+\|(inf|sword|ranged|settler)\|/.test(key);
 /** Drawn size by kind of unit. A man stands about a third as tall as a tree, and below the eaves of a house. */
-const SZ = 0.76, sizeOf = (key: string) => (/\|(ship|capital|sub|carrier)\||^t/.test(key) ? 1.08 : /\|siege\||\|(cav|light)\|[78]/.test(key) ? 0.92 : /\|supply\|/.test(key) ? 0.72 : SZ);
+const SZ = 0.76, sizeOf = (key: string) => (/\|general\|/.test(key) ? 0.9 : /\|(ship|capital|sub|carrier)\||^t/.test(key) ? 1.08 : /\|siege\||\|(cav|light)\|[78]/.test(key) ? 0.92 : /\|supply\|/.test(key) ? 0.72 : SZ);
 export const WORKER = 0.68;
 const D1 = new THREE.Vector3(), S1 = new THREE.Vector3(), X = new THREE.Vector3(), T1 = new THREE.Vector3(), T2 = new THREE.Vector3(), UP = new THREE.Vector3(), M = new THREE.Matrix4(), N4 = new THREE.Matrix4(), QQ = new THREE.Quaternion(), YAX = new THREE.Vector3(0, 1, 0);
 export const cellDir = (g: Game, c: number, o = new THREE.Vector3()) => o.set(g.w.geo.p[c * 3], g.w.geo.p[c * 3 + 1], g.w.geo.p[c * 3 + 2]);
@@ -58,7 +59,7 @@ export class View {
   }
   model(key: string): MB {
     const [k, a, b, c, d] = key.split('|');
-    if (k === 'u' || k === 'v' || k === 'm') return unitModel(a, b as Line, +c, +d, undefined, k === 'v', k === 'm'); if (k === 'b') { const [type, age, lvl, ex] = [b, +c, +d.split(',')[0], +d.split(',')[1]]; return buildingModel(a, type, age, lvl, ex); } if (k === 't') return transport(+b, a); if (k === 'a') return animal(a as 'deer'); if (k === 'scaf') return scaffold(); return bird();
+    if (k === 'u' || k === 'v' || k === 'm') return unitModel(a, b as Line, +c, +d, undefined, k === 'v', k === 'm'); if (k === 'b') { const [type, age, lvl, ex] = [b, +c, +d.split(',')[0], +d.split(',')[1]]; return buildingModel(a, type, age, lvl, ex); } if (k === 't') return transport(+b, a); if (k === 'a') return animal(a as 'deer'); if (k === 'scaf') return scaffold(); if (k === 'hoard') return hoard(); return bird();
   }
   unitKey(u: Unit) { return u.line === 'beast' ? `u|england|beast|${u.mhp > 260 ? 2 : 1}|-1` : `u|${CIVS[this.g.nations[u.n].civ].id}|${u.line}|${u.tier}|${u.uq}`; }
   bldKey(b: Building) { const g = this.g, n = g.nations[b.n], city = b.type === 'city' ? g.cities.get(b.id) : null, lvl = city ? city.lvl - 1 : b.type === 'space' ? Math.max(0, n.flight >= 0 ? 0 : n.space) : b.lv - 1, wonder = b.type.startsWith('w_') || b.type === 'un'; return `b|${CIVS[n.civ].id}|${b.type}|${wonder ? Math.max(BLD[b.type].age, 4) : n.age}|${lvl},${b.type === 'post' ? g.w.rare[b.c] : -1}`; }
@@ -102,6 +103,10 @@ export class View {
       else if (e.k === 'launch') { const s = g.bldsOf[e.n].find((b) => b.type === 'space'); if (s) { const p = this.cellPos(s.c, 0.5); this.fx.shoot(p, p.clone().multiplyScalar(2.2), 'nuke'); for (let i = 0; i < 6; i++) this.fx.puff(p, { n: 8, c: '#fff2e0', s: 0.4, v: 2, up: 0.3, life: 2.2 }); this.rig.shake = 0.6; this.onSound('nuke', p, 0.5); } }
       else if (e.k === 'ruin' && e.n === g.me) { const p = this.cellPos(e.c, 0.3); this.fx.puff(p, { n: 12, c: '#ffd45e', s: 0.07, v: 1.4, up: 2.4, life: 0.9, smoke: false, g: 4 }); this.onSound('coin', p); }
       else if (e.k === 'territory') this.planet.drawBorders();
+      else if (e.k === 'roads') this.planet.drawRoads();
+      else if (e.k === 'walls') { this.wallT = 0; const c = g.cities.get(e.city); if (c && g.seen[c.c]) for (const b of g.bldsOf[c.n]) if (b.city === c.id && isWall(b.type)) this.fx.puff(this.cellPos(b.c, 0.3), { n: 3, c: '#efe0c4', s: 0.15, v: 0.7, up: 0.4, life: 0.7 }); if (c && e.n === g.me) this.onSound('built', this.cellPos(c.c)); }
+      else if (e.k === 'hero' && e.c >= 0 && (e.n === g.me || g.seen[e.c])) { const p = this.cellPos(e.c, 0.15); this.fx.wave(p, e.what === 'fell' ? '#ff7a62' : '#ffd877', e.what === 'fell' ? 5 : 2.6, 1.1); if (e.what === 'level') this.fx.puff(p, { n: 12, c: '#ffd45e', s: 0.07, v: 1.2, up: 2.2, life: 0.9, smoke: false, g: 3 }); }
+      else if (e.k === 'item' && e.how !== 'made' && e.c >= 0 && (e.n === g.me || g.seen[e.c])) { const p = this.cellPos(e.c, 0.3); this.fx.puff(p, { n: 16, c: '#ffd45e', s: 0.08, v: 1.6, up: 2.6, life: 1, smoke: false, g: 4 }); this.fx.wave(p, '#ffd877', 3, 1); this.onSound('coin', p); }
     }
   }
   private fall(v: UV, from: number, to: number) { const l = LAY[Math.min(4, Math.max(1, v.seen))]; for (let i = to; i < from; i++) { const o = l[i] ?? [0, 0]; this.member(v, o, 0, M, i); if (this.corpses.length < 160) this.corpses.push({ key: v.key, m: M.clone(), t: 0, seed: i }); } }
@@ -123,15 +128,43 @@ export class View {
     for (const b of this.batches.values()) b.begin(); this.fx.begin(); this.simple = rig.dist > (this.quality > 1 ? 24 : 18); this.count();
     const cd = rig.cam.position.clone().normalize(), lim = Math.cos(Math.min(2.6, Math.acos(Math.min(1, R / rig.cam.position.length())) + 0.12)); const fr = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(rig.cam.projectionMatrix, rig.cam.matrixWorldInverse)), sph = new THREE.Sphere(new THREE.Vector3(), 2.6);
     const inView = (p: THREE.Vector3, r = 2.6) => { if ((p.x * cd.x + p.y * cd.y + p.z * cd.z) / p.length() < lim) return false; sph.center.copy(p); sph.radius = r; return fr.intersectsSphere(sph); };
-    this.drawBuildings(dt, inView); this.drawUnits(dt, inView); if (rig.dist < 42) this.life(dt, inView);
+    this.drawBuildings(dt, inView); this.drawWalls(dt, inView); this.drawHoards(dt, inView); this.drawUnits(dt, inView); if (rig.dist < 42) this.life(dt, inView);
     for (const m of this.marks) this.fx.disc(this.cellPos(m.c, 0.05), m.r ?? 0.42, m.col); if (this.range) this.fx.ring(this.cellPos(this.range.c, 0.3), this.range.r, this.range.col);
     this.fx.update(dt, this.speed); this.drawGhost(); this.fx.end(); for (const b of this.batches.values()) b.end();
     this.r.render(this.scene, rig.cam); this.fps += (1 / Math.max(dt, 0.001) - this.fps) * 0.05;
+  }
+  // ───────────── town walls: a post on every cell and stretches between neighbours
+  private walls: { key: string; m: THREE.Matrix4; b: number; o: number }[] = []; private wallSig = -1; private wallT = 0;
+  private buildWalls() {
+    const g = this.g, R = g.R; let sig = 0; for (const b of g.blds.values()) if (isWall(b.type)) sig = (Math.imul(sig, 31) + b.id * 7 + b.lv * 3 + b.n) | 0; if (sig === this.wallSig) return; this.wallSig = sig; this.walls = [];
+    const h = (c: number) => { const d = cellDir(g, c, S1); return Math.max(0.04, this.planet.height(d.x, d.y, d.z, c)); }, at = (c: number) => cellDir(g, c).multiplyScalar(R + h(c));
+    for (const city of g.cities.values()) {
+      const ring = ringOf(g, city.c), inR = new Set(ring), mid = cellDir(g, city.c), civ = CIVS[g.nations[city.n].civ].id, wall = (c: number) => { const b = g.bAt[c] ? g.blds.get(g.bAt[c]) : null; return b && isWall(b.type) && b.city === city.id ? b : null; };
+      for (const c of ring) {
+        const b = wall(c); if (!b) continue; if (!this.blds.has(b.id)) this.addB(b, true); const key = (t: string, x: number) => `b|${civ}|${t}|4|${b.lv - 1},${x}`, A = at(c), up = cellDir(g, c), near: number[] = []; for (let k = 0; k < 6; k++) { const m = g.w.geo.nb[c * 6 + k]; if (m >= 0 && inR.has(m)) near.push(m); }
+        const out = up.clone().sub(mid); if (near.length > 1) { const t = cellDir(g, near[0]).sub(cellDir(g, near[1])), o = new THREE.Vector3().crossVectors(t, up); out.copy(o.dot(out) < 0 ? o.negate() : o); } const M0 = new THREE.Matrix4(); this.frame(up, out.x, out.y, out.z, h(c), 1, M0); this.walls.push({ key: key(b.type, 0), m: M0, b: b.id, o: b.id });
+        for (const m of near) {
+          const o = wall(m), solid = !o && (g.bAt[m] > 0 || g.w.rough[m] === 2) && g.w.land[m] >= 0; if (o ? m < c : !solid) continue; const B = at(m), D = B.clone().sub(A), L = D.length(), s = b.type === 'gate' ? 0.42 / L : 0, e = o ? (o.type === 'gate' ? 1 - 0.42 / L : 1) : 0.62; if (e - s < 0.08) continue;
+          const P = A.clone().addScaledVector(D, s), Q = A.clone().addScaledVector(D, e), X2 = Q.clone().sub(P), C = P.clone().add(Q).multiplyScalar(0.5), U2 = C.clone().normalize(), Z = new THREE.Vector3().crossVectors(X2, U2).normalize(), O = C.clone().normalize().sub(mid); if (Z.dot(O) < 0) { Z.negate(); X2.negate(); } this.walls.push({ key: key('wall', 1), m: new THREE.Matrix4().makeBasis(X2, U2, Z).setPosition(C), b: b.id, o: o ? o.id : b.id });
+        }
+      }
+    }
+  }
+  private drawWalls(dt: number, inView: (p: THREE.Vector3, r?: number) => boolean) {
+    const g = this.g; this.wallT -= dt; if (this.wallT <= 0) { this.wallT = 0.3; this.buildWalls(); } if (this.rig.far > 0.5) return;
+    for (const w of this.walls) {
+      const b = g.blds.get(w.b), o = w.o === w.b ? b : g.blds.get(w.o), v = this.blds.get(w.b); if (!b || !o || !v || !v.known || !inView(X.setFromMatrixPosition(w.m).clone(), 0.9)) continue; const bat = this.batch(w.key), p = Math.min(b.prog, o.prog); bat.add(w.m, 0, p < 1 ? -(0.04 + p * bat.top) : 0, 0, 0.5, v.flash * 0.5, g.seen[b.c] || this.all ? 0 : 1);
+    }
+  }
+  /** Chests nobody has opened yet. */
+  private drawHoards(dt: number, inView: (p: THREE.Vector3, r?: number) => boolean) {
+    const g = this.g; if (this.rig.far > 0.5) return; for (const h of g.hoards) { if (!g.explored[g.me][h.c] && !this.all) continue; const p = this.cellPos(h.c, 0); if (!inView(p)) continue; const d = cellDir(g, h.c), n = new THREE.Vector3(0, -1, 0).addScaledVector(d, d.y); if (n.lengthSq() < 1e-6) n.set(1, 0, 0); this.frame(d, n.x, n.y, n.z, Math.max(0.05, this.planet.height(d.x, d.y, d.z, h.c)), 1, M); this.batch('hoard').add(M, 0, 0, 0, 0, 0, g.seen[h.c] || this.all ? 0 : 1); if (this.speed && Math.random() < dt * 2.2) this.fx.puff(this.cellPos(h.c, 0.4), { n: 1, c: '#ffe08a', s: 0.04, v: 0.35, up: 0.8, life: 0.8, smoke: false }); }
   }
   private drawBuildings(dt: number, inView: (p: THREE.Vector3, r?: number) => boolean) {
     const g = this.g;
     for (const b of g.blds.values()) {
       let v = this.blds.get(b.id); if (!v) v = this.addB(b); if (g.seen[b.c] || b.n === g.me || this.all) v.known = true; if (b.hp < v.hp - 0.5) v.flash = Math.max(v.flash, 0.5); v.hp = b.hp; v.flash = Math.max(0, v.flash - dt * 5);
+      if (isWall(b.type)) { if (this.speed && b.prog >= 1 && b.hp < b.mhp * 0.6 && v.known && (v.smoke -= dt) <= 0) { v.smoke = 0.35; if (inView(v.pos)) this.fx.puff(v.pos.clone().multiplyScalar(1 + 0.4 / g.R), { n: 1, c: '#6a6064', s: 0.13, v: 0.15, up: 0.7, life: 1.3 }); } continue; }
       if (!v.known || !inView(v.pos)) continue; const dim = g.seen[b.c] || this.all ? 0 : 1; let sy = 1, sx = 1;
       const bat = this.batch(this.bldKey(b)); let cut = 0; const big = b.type === 'city' ? 1.75 : 1;
       if (b.prog < 1 || b.crew) { this.batch('scaf').add(M.copy(v.m).scale(X.set(big, Math.max(1, Math.min(2.6, bat.top / 0.72)), big)), 0, 0, 0, 0, 0, dim); }

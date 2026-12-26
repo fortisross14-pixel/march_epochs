@@ -11,6 +11,7 @@ import type { Session } from '../app/session';
 import { audio } from '../audio/audio';
 import { Leader, POWER, Scene, WORLD, Art, Bar, Btn, Cost, Emblem, Icon, Res, Ring, Tip, fmt, mid } from './bits';
 import { SpaceB } from './hud';
+import { HeroesBody, HeroesSub } from './heroes';
 import { SettingsBox, HelpBox } from './settings';
 type P = { s: Session };
 const Panel = ({ s, title, sub, children, class: k = '' }: { s: Session; title: string; sub?: ComponentChildren; children: ComponentChildren; class?: string }) => <div class="veil" onPointerDown={(e) => { if (e.target === e.currentTarget) s.panel.value = ''; }}><section class={`panel ${k}`} role="dialog" aria-label={title}><header><h2>{title}</h2><div class="sub">{sub}</div><Btn class="sq close" label="Close" onClick={() => (s.panel.value = '')}><Icon n="cancel" s={16} /></Btn></header><div class="body">{children}</div></section></div>;
@@ -94,7 +95,7 @@ function Menu({ s, quit }: { s: Session; quit: () => void }) {
 }
 export function Panels({ s, quit }: { s: Session; quit: () => void }) {
   void s.tick.value; if (s.over.value) return null;
-  switch (s.panel.value) { case 'tech': return <TechPanel s={s} />; case 'nations': return <Nations s={s} />; case 'economy': return <Economy s={s} />; case 'victory': return <Victory s={s} />; case 'court': return <Court s={s} />; case 'menu': return <Menu s={s} quit={quit} />; default: return null; }
+  switch (s.panel.value) { case 'tech': return <TechPanel s={s} />; case 'nations': return <Nations s={s} />; case 'economy': return <Economy s={s} />; case 'victory': return <Victory s={s} />; case 'court': return <Court s={s} />; case 'heroes': return <Panel s={s} title="Commanders" class="heroes" sub={<HeroesSub s={s} />}><HeroesBody s={s} /></Panel>; case 'menu': return <Menu s={s} quit={quit} />; default: return null; }
 }
 
 // ───────────── the end

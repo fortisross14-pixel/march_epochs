@@ -1,5 +1,6 @@
 // The whole match as plain JSON. The planet itself is rebuilt from its seed.
 import { CIVS } from '../data/civs';
+import { enlist, hideTreasures, tally } from './heroes';
 import { Game } from './game';
 import type { Settings } from './types';
 
@@ -12,7 +13,7 @@ export interface SaveMeta { name: string; civ: string; age: number; t: number; a
 export function toSave(g: Game): string {
   return JSON.stringify({
     v: SAVE_VERSION, s: { ...g.s, civs: g.nations.slice(0, g.count).map((n) => n.civ) }, t: g.t, tick: g.tick, id: g.nextId, rng: g.rng.s, n: g.nations, u: [...g.units.values()], b: [...g.blds.values()], c: [...g.cities.values()],
-    p: g.pairs, op: g.op, gr: g.grudge, of: g.offers, un: g.un, win: g.win, uq: g.uniq, l: g.lairs, ex: g.explored.map(rle), f: rle(g.w.feat),
+    p: g.pairs, op: g.op, gr: g.grudge, of: g.offers, un: g.un, win: g.win, uq: g.uniq, l: g.lairs, ex: g.explored.map(rle), f: rle(g.w.feat), rd: g.roads, cut: [...g.cutAt], ho: g.hoards, ch: g.choices, gp: g.groups,
   }, r4);
 }
 export function meta(g: Game): SaveMeta { const n = g.nations[g.me]; return { name: CIVS[n.civ].name, civ: CIVS[n.civ].id, age: n.age, t: g.t, at: Date.now(), diff: g.s.diff, size: g.s.size }; }
@@ -28,9 +29,15 @@ export function fromSave(text: string): Game {
   g.t = d.t; g.tick = d.tick; g.nextId = d.id; g.rng.s = d.rng; g.nations = d.n; g.pairs = d.p; g.op = d.op; g.grudge = d.gr; g.offers = d.of; g.un = d.un; g.win = d.win; g.uniq = d.uq; g.lairs = d.l;
   for (const l of g.lairs) if (l.next === null) l.next = 1e9;
   unrle(d.f, g.w.feat); d.ex.forEach((e: number[], i: number) => unrle(e, g.explored[i]));
-  for (const u of d.u) { g.units.set(u.id, u); g.byNation[u.n].push(u); }
-  for (const b of d.b) { b.crew ??= 0; g.blds.set(b.id, b); g.bldsOf[b.n].push(b); g.bAt[b.c] = b.id; if (g.w.land[b.c] >= 0) g.blocked[b.c] = 1; }
-  for (const c of d.c) g.cities.set(c.id, c);
-  g.territory(); g.sight(); g.drain();
+  for (const n of g.nations) { n.heroes ??= []; n.vault ??= []; }
+  for (const u of d.u) { u.led ??= 0; u.hero ??= 0; u.near ??= false; u.fort ??= 0; u.guard ??= 0; g.units.set(u.id, u); g.byNation[u.n].push(u); }
+  for (const b of d.b) { b.crew ??= 0; g.blds.set(b.id, b); g.bldsOf[b.n].push(b); g.bAt[b.c] = b.id; if (g.w.land[b.c] >= 0) g.blocked[b.c] = 1; if (b.type === 'wall' || b.type === 'gate') g.wall[b.c] = b.type === 'gate' ? 2 : 1; b.q = b.q.filter((q: { line: string }) => q.line !== 'general'); }
+  for (const c of d.c) { c.wl ??= 0; c.gap ??= 0; c.job ??= ''; c.jp ??= 0; c.jl ??= 0; c.show ??= ''; g.cities.set(c.id, c); }
+  g.roads = d.rd ?? []; g.cutAt = new Map(d.cut ?? []); g.choices = d.ch ?? []; if (d.gp) g.groups = d.gp; if (g.roads.length) g.redoRoads();
+  g.territory();
+  // generals from before commanders had names, and a planet that had no treasures yet
+  for (const n of g.nations.slice(0, g.count)) { for (const h of n.heroes) tally(h); for (const u of [...g.byNation[n.id]]) if (u.line === 'general' && !u.hero) { if (n.heroes.length < 3) enlist(g, n.id, ['shield', 'siege', 'riders'][n.heroes.length], u.c, u); else g.kill(u); } }
+  if (d.ho) g.hoards = d.ho; else hideTreasures(g);
+  g.sight(); g.drain();
   return g;
 }

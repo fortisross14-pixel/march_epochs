@@ -1,4 +1,5 @@
 import type { Bag, ModKey } from '../data/base';
+import type { ArmyEff } from '../data/heroes';
 import type { Line } from '../data/units';
 import type { MapId, SizeId } from './world';
 
@@ -15,7 +16,13 @@ export interface Unit {
   buff: number; march: number; ab: number; base: number; mv: boolean; dmgBy: number; repath: number;
   // aircraft: where they live, seconds of fuel, on the ground
   home: number; fuel: number; down: boolean;
+  led: number; hero: number;              // the commander this squad follows; the commander this unit is
+  near: boolean; fort: number;            // close to its commander; sheltered by walls of this level
+  guard: number;                          // a beast that guards a treasure: its cell + 1
 }
+export interface Hero { id: number; name: string; spec: string; xp: number; lv: number; items: string[]; u: number; back: number; wins: number; s: ArmyEff; }
+export interface Hoard { c: number; item: string; guard: number; }
+export interface Road { a: number; b: number; cells: number[]; k: number; }
 export interface QItem { line: Line; p: number; time: number; cost: Bag; }
 export interface Building {
   id: number; n: number; type: string; city: number; c: number; hp: number; mhp: number; prog: number; workers: number; rich: number;
@@ -25,7 +32,11 @@ export interface Building {
   pj: string; pp: number;                 // study under way, and its progress
   ms: number;                             // guided missiles in store (workers counts the atomic ones)
 }
-export interface City { lvl: number; up: number;  id: number; b: number; n: number; name: string; c: number; pop: number; grow: number; first: number; cap: boolean; capBy: number; capT: number; unrest: number; }
+export interface City {
+  wl: number; gap: number;                // walls: level 0-3, and pieces missing
+  job: '' | 'wall' | 'road'; jp: number; jl: number; // what the whole town is building, its progress, the wall level it will be
+  show: string;                           // treasure on display
+  lvl: number; up: number;  id: number; b: number; n: number; name: string; c: number; pop: number; grow: number; first: number; cap: boolean; capBy: number; capT: number; unrest: number; }
 export interface Route { a: number; b: number; v: number; }
 export interface Nation {
   id: number; civ: number; human: boolean; alive: boolean; age: number; res: Bag; rate: number[]; gross: number[];
@@ -36,6 +47,7 @@ export interface Nation {
   weight: number[]; auto: boolean; jobs: number[]; slots: number[];
   routes: Route[]; tradeV: number; gdp: number; power: number; land: number;
   starve: number; trade: number[]; // trade: price pressure per resource
+  heroes: Hero[]; vault: string[];
   space: number; spaceP: number; flight: number; ecoT: number; bad: number;
   ai: AIState | null; stats: { kills: number; lost: number; built: number; taken: number; wars: number }; hist: number[];
 }
@@ -73,6 +85,10 @@ export type Ev =
   | { k: 'launch'; n: number } | { k: 'spacepart'; n: number; part: number } | { k: 'ecolead'; n: number; on: boolean }
   | { k: 'win'; win: Win }
   | { k: 'alert'; n: number; kind: 'attack' | 'starve' | 'winter' | 'pop' | 'idle' | 'rout' | 'crash'; c: number }
+  | { k: 'walls'; n: number; city: number; lvl: number; fresh: boolean } | { k: 'road'; n: number; a: number; b: number; on: boolean } | { k: 'roads' }
+  | { k: 'fate'; n: number; from: number; city: number; f: 'keep' | 'loot' | 'free'; to: number }
+  | { k: 'hero'; n: number; id: number; what: 'hired' | 'level' | 'fell' | 'back'; by: number; c: number }
+  | { k: 'item'; n: number; item: string; how: 'found' | 'made' | 'taken' | 'lost'; c: number; from: number }
   | { k: 'territory' } | { k: 'grow'; n: number; c: number };
 
 export interface Settings { seed: number; size: SizeId; civ: number; diff: Difficulty; civs?: number[]; map?: MapId; }

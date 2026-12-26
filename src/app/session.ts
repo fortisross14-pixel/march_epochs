@@ -2,7 +2,7 @@
 import { signal } from '@preact/signals';
 import * as THREE from 'three';
 import { AGES, RARES, RES_DEFS } from '../data/base';
-import { BLD, LEVELS, SPACE_PARTS } from '../data/buildings';
+import { BLD, LEVELS, SPACE_PARTS, type BCat } from '../data/buildings';
 import { DECREE, GOV, PROJ } from '../data/policy';
 import { AIR_REACH, LINES, type Line } from '../data/units';
 import { TECHS } from '../data/techs';
@@ -11,27 +11,31 @@ import { TREATY_NAME } from '../sim/diplomacy';
 import { disc, dist, nearest } from '../sim/geo';
 import { DT, type Game } from '../sim/game';
 import { meta, toSave } from '../sim/save';
-import type { Building, Ev, Unit } from '../sim/types';
+import type { Building, Ev, Hero, Unit } from '../sim/types';
+import { ARMY_MAX, ITEM, WALLS } from '../data/heroes';
+import { armyOf, canJoin, heroOf, heroUnit, join, leave } from '../sim/heroes';
+import { isWall } from '../sim/works';
 import { View, cellDir } from '../render/view';
 import { audio } from '../audio/audio';
 import { Overlay } from './overlay';
 import { saveSlot, settings } from './store';
 
 export interface Toast { id: number; text: string; icon: string; tone: 'info' | 'good' | 'bad'; c: number; at: number; n?: number; }
-export type Panel = '' | 'tech' | 'nations' | 'economy' | 'victory' | 'court' | 'menu';
+export type Panel = '' | 'tech' | 'nations' | 'economy' | 'victory' | 'court' | 'heroes' | 'menu';
 export type Mode = { k: 'none' } | { k: 'build'; type: string } | { k: 'amove' } | { k: 'found' } | { k: 'nuke'; b: number } | { k: 'missile'; b: number };
 const YOU = 'You';
 export class Session {
   tick = signal(0); toasts = signal<Toast[]>([]); panel = signal<Panel>(''); mode = signal<Mode>({ k: 'none' }); banner = signal<{ kind: 'age' | 'war' | 'vote'; a: number; b?: number; t: number } | null>(null);
-  tab = signal<'economy' | 'works' | 'city' | 'military' | 'wonder'>('economy'); armed = signal(false); focusN = signal(-1); over = signal(false);
+  tab = signal<BCat>('economy'); armed = signal(false); focusN = signal(-1); over = signal(false);
   v: View; ov: Overlay; sel = new Set<number>(); selB = 0; look = 0; // look: a rival unit being inspected
-  speed = 1; paused = false; groups: number[][] = Array.from({ length: 10 }, () => []); alertC = -1; private acc = 0; private last = 0; private raf = 0; private uiT = 0; private ovT = 0; private tid = 1; private autoT = 0; private slow = 0; private off: (() => void)[] = [];
+  speed = 1; paused = false; alertC = -1; private acc = 0; private last = 0; private raf = 0; private uiT = 0; private ovT = 0; private tid = 1; private autoT = 0; private slow = 0; private off: (() => void)[] = [];
   mouse = { x: -1, y: -1, in: false }; box: { x0: number; y0: number; x1: number; y1: number } | null = null; private down: { x: number; y: number; b: number; t: number; shift: boolean } | null = null; private keys = new Set<string>(); private lastClick = { t: 0, line: '' }; hoverC = -1; hoverId = 0; private lastWarn = 0; private hurtAt = new Map<string, number>(); moved = 0; zoomed = 0; idleI = 0;
   constructor(public g: Game, public canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     this.v = new View(g, canvas); this.ov = new Overlay(this, overlay); this.v.setQuality(settings.value.quality); this.v.planet.snap(); this.v.onSound = (k, p, vol) => { const d = p.distanceTo(this.v.rig.cam.position); if (d < 60) { const s = this.v.project(p); audio.play(k, (vol ?? 1) * Math.min(1, 14 / d), s ? (s.x / innerWidth) * 2 - 1 : 0); } };
     const c = g.capital(g.me); if (c) this.v.rig.jump(cellDir(g, c.c), 34); this.v.rig.want = 13; this.listen(); this.bump();
   }
   bump() { this.tick.value++; }
+  get groups() { return this.g.groups; }
   get n() { return this.g.nations[this.g.me]; }
   start() { this.last = performance.now(); const f = (t: number) => { this.raf = requestAnimationFrame(f); this.frame(t); }; this.raf = requestAnimationFrame(f); }
   destroy() { cancelAnimationFrame(this.raf); this.off.forEach((f) => f()); this.v.dispose(); }
@@ -81,6 +85,11 @@ export class Session {
       case 'spacepart': this.toast(`${nm(e.n)} finished the ${SPACE_PARTS[e.part].name}`, SPACE_PARTS[e.part].icon, e.n === me ? 'good' : 'bad', -1, e.n); break;
       case 'launch': this.toast(e.n === me ? 'The colony ship is on its way' : `${nm(e.n)} launched a colony ship`, 'rocket', e.n === me ? 'good' : 'bad', g.bldsOf[e.n].find((b) => b.type === 'space')?.c ?? -1, e.n); break;
       case 'ecolead': this.toast(e.on ? `${nm(e.n)} took the economic lead. ${Math.round(g.ecoTime(e.n) / 60)} minutes to victory` : `${nm(e.n)} lost the economic lead`, 'chart', e.on === (e.n === me) ? 'good' : 'bad', -1, e.n); break;
+      case 'walls': if (e.n === me) { const c = g.cities.get(e.city)!; this.toast(e.fresh ? `${c.name} has its ${WALLS[e.lvl - 1].name}` : `The walls of ${c.name} are whole again`, 'stone-wall', 'good', c.c); } break;
+      case 'road': if (e.n === me) { const a = g.cities.get(e.a), b = g.cities.get(e.b); if (a && b) this.toast(e.on ? `The road from ${a.name} to ${b.name} is open` : `Enemies cut the road from ${a.name} to ${b.name}`, 'stone-path', e.on ? 'good' : 'bad', e.on ? a.c : g.roads.find((r) => r.a === e.a && r.b === e.b)?.cells.find((c) => g.road[c] === 2) ?? a.c); } break;
+      case 'fate': { const c = g.cities.get(e.city)?.name ?? 'the city'; if (e.n === me) this.toast(e.f === 'loot' ? `${c} was looted` : `${c} now belongs to ${lo(e.to)}`, e.f === 'loot' ? 'open-treasure-chest' : 'peace-dove', 'good'); else if (met(e.n) && (e.from === me || e.to === me || g.explored[me][g.cities.get(e.city)?.c ?? 0])) this.toast(e.f === 'loot' ? `${nm(e.n)} looted ${c}` : e.to === me ? `${nm(e.n)} gave ${c} back to you` : `${nm(e.n)} gave ${c} to ${lo(e.to)}`, e.f === 'loot' ? 'open-treasure-chest' : 'peace-dove', e.to === me ? 'good' : e.from === me ? 'bad' : 'info', -1, e.n); break; }
+      case 'hero': { const h = g.nations[e.n].heroes.find((x) => x.id === e.id); if (!h) break; if (e.n === me) { const T = { hired: [`${h.name} is ready to lead`, 'good'], level: [`${h.name} reached level ${h.lv}${h.lv === 2 || h.lv === 4 ? ' and can carry one more object' : ''}`, 'good'], fell: [`${h.name} was wounded and is out of the fight`, 'bad'], back: [`${h.name} is back`, 'good'] }[e.what] as [string, Toast['tone']]; this.toast(T[0], 'overlord-helm', T[1], e.c); if (e.what === 'level') { this.ov.float(e.c, `Level ${h.lv}`, '#ffd36b'); audio.play('win', 0.5); } else if (e.what === 'fell') audio.play('lost', 0.6); } else if (e.what === 'fell' && e.by === me) { this.toast(`You defeated ${h.name} of ${lo(e.n)}`, 'overlord-helm', 'good', e.c); audio.play('win', 0.6); } break; }
+      case 'item': { const d = ITEM[e.item]; if (e.n === me) { this.toast(e.how === 'found' ? `Treasure found: ${d.name}` : e.how === 'made' ? `${d.name} is ready. Give it to a commander` : `You won the ${d.name}`, d.icon, 'good', e.c); if (e.how !== 'made') audio.play('win', 0.7); else audio.play('built'); } else if (e.how === 'taken' && e.from === me) this.toast(`${nm(e.n)} took the ${d.name}`, d.icon, 'bad', e.c, e.n); else if (e.how === 'found' && met(e.n)) this.toast(`${nm(e.n)} found the ${d.name}`, d.icon, 'info', -1, e.n); break; }
       case 'alert': if (e.n === me) this.alert(e.kind, e.c); break;
       case 'trained': if (e.n === me) audio.play('ready', 0.5); break;
       case 'win': this.over.value = true; this.v.all = true; this.v.planet.reveal(); audio.play(e.win.n === me && e.win.kind !== 'defeat' ? 'win' : 'lost'); this.panel.value = ''; break;
@@ -124,11 +133,11 @@ export class Session {
     if (['Space', 'Tab', 'ArrowUp', 'ArrowDown'].includes(k)) e.preventDefault(); if (k === 'Escape') { if (!e.repeat) this.escape(); return; }
     if (this.panel.value === 'menu') return; if (this.armed.value && /^Key/.test(k) && !e.repeat) { const l = k.slice(3), d = Object.values(BLD).find((b) => b.key === l); if (l !== 'B' || d) { this.armed.value = false; if (d) { if (!this.g.unlocked(this.g.me, d)) this.warn('Not available yet'); else { this.tab.value = d.cat; this.setBuild(d.id); } } return; } }
     this.keys.add(k); if (e.repeat) return;
-    const D = /^Digit(\d)$/.exec(k); if (D) { const i = +D[1]; e.preventDefault(); if (e.ctrlKey || e.altKey) { this.groups[i] = [...this.sel]; this.toast(`Group ${i} set`, 'flying-flag', 'info'); } else { const ids = this.groups[i].filter((u) => this.g.units.has(u)); if (ids.length) { const same = ids.length === this.sel.size && ids.every((u) => this.sel.has(u)); this.select(ids); if (same) this.go(this.g.units.get(ids[0])!.c); } } return; }
+    const D = /^Digit(\d)$/.exec(k); if (D) { const i = +D[1]; e.preventDefault(); if (e.shiftKey || e.ctrlKey || e.altKey) this.setGroup(i); else this.pickGroup(i); return; }
     const pan = (p: Panel) => { this.panel.value = this.panel.value === p ? '' : p; audio.play('page'); };
     switch (k) {
       case 'KeyB': this.selB = 0; this.sel.clear(); this.look = 0; this.armed.value = true; this.panel.value = ''; this.bump(); break;
-      case 'KeyT': pan('tech'); break; case 'KeyN': pan('nations'); break; case 'KeyM': pan('economy'); break; case 'KeyV': pan('victory'); break; case 'KeyK': pan('court'); break;
+      case 'KeyT': pan('tech'); break; case 'KeyN': pan('nations'); break; case 'KeyM': pan('economy'); break; case 'KeyV': pan('victory'); break; case 'KeyK': pan('court'); break; case 'KeyJ': pan('heroes'); break; case 'KeyU': this.cmd(this.army().some((u) => !u.led && !u.hero) ? 'join' : 'leave'); break;
       case 'KeyH': { const c = this.g.capital(this.g.me); if (c) this.go(c.c, 15); break; } case 'Space': if (this.alertC >= 0) this.go(this.alertC, 14); else { const c = this.g.capital(this.g.me); if (c) this.go(c.c, 15); } break;
       case 'KeyP': this.togglePause(); break; case 'Equal': case 'NumpadAdd': this.setSpeed(1); break; case 'Minus': case 'NumpadSubtract': this.setSpeed(-1); break;
       case 'KeyF': if (this.army().length) this.setMode({ k: 'amove' }); break; case 'KeyX': this.cmd('stop'); break; case 'KeyC': this.cmd('stance'); break; case 'KeyG': this.cmd('form'); break;
@@ -149,13 +158,22 @@ export class Session {
   units() { return [...this.sel].map((i) => this.g.units.get(i)).filter((u): u is Unit => !!u); }
   army() { return this.units().filter((u) => !LINES[u.line].civilian); }
   idle() { return this.g.byNation[this.g.me].filter((u) => u.o.k === 'idle' && !u.tgt && (LINES[u.line].civilian || u.line === 'scout') && u.line !== 'supply'); }
+  /** Gives a number to whoever is selected. Without a number, the first free one. A squad belongs to one group at a time. */
+  setGroup(i = 0) {
+    const us = this.units().filter((u) => u.line !== 'settler').map((u) => u.id); if (!us.length) return this.warn('Select some troops first'); const live = (k: number) => this.groups[k].some((x) => this.g.units.has(x)); if (!i) i = [1, 2, 3, 4, 5, 6, 7, 8, 9].find((k) => !live(k) || this.groups[k].every((x) => !this.g.units.has(x) || us.includes(x))) ?? 9;
+    for (let k = 0; k < 10; k++) this.groups[k] = this.groups[k].filter((x) => !us.includes(x) && this.g.units.has(x)); this.groups[i] = us; audio.play('ready', 0.6); this.ov.note(`Group ${i}: press ${i} to select them`); this.bump();
+  }
+  pickGroup(i: number) { const ids = this.groups[i].filter((u) => this.g.units.has(u)); if (!ids.length) return this.warn(`Group ${i} is empty. Shift + ${i} fills it`); const same = ids.length === this.sel.size && ids.every((u) => this.sel.has(u)); this.select(ids); if (same) this.go(this.g.units.get(ids[0])!.c); }
+  /** A commander and everyone who follows. */
+  pickHero(h: Hero) { const u = heroUnit(this.g, h); if (!u) return; const ids = [u.id, ...armyOf(this.g, this.g.me, h.id).map((x) => x.id)], same = this.sel.has(u.id) && ids.length === this.sel.size; this.select(ids); if (same) this.go(u.c); }
   nextIdle() { const l = this.idle(); if (!l.length) { this.warn('No scouts or settlers are waiting'); return; } const u = l[this.idleI++ % l.length]; this.select([u.id]); this.go(u.c); }
   allArmy() { this.select(this.g.byNation[this.g.me].filter((u) => !LINES[u.line].civilian && u.line !== 'scout' && LINES[u.line].domain === 'land').map((u) => u.id)); }
   cmd(k: string) {
     const g = this.g, us = this.units(), ids = us.map((u) => u.id); if (!us.length) return; audio.play('click');
     if (k === 'stop') g.stop(ids); else if (k === 'stance') { const s = ((us[0].stance + 1) % 3) as 0 | 1 | 2; us.forEach((u) => (u.stance = s)); } else if (k === 'form') { const s = ((us[0].form + 1) % 3) as 0 | 1 | 2; us.forEach((u) => (u.form = s)); }
     else if (k === 'explore') g.order(ids.filter((i) => g.units.get(i)!.line === 'scout'), 'explore', us[0].c); else if (k === 'amove') this.setMode({ k: 'amove' }); else if (k === 'found') this.setMode({ k: 'found' });
-    else if (k === 'rally' || k === 'march') { const G = us.filter((u) => u.line === 'general'); if (!G.length) return; const ok = G.filter((u) => u.ab <= g.t); if (!ok.length) return this.warn(`Ready in ${Math.ceil(G[0].ab - g.t)} s`); g.ability(ok.map((u) => u.id), k); for (const u of ok) { const p = this.v.posOf(u.id); if (p) this.v.fx.wave(p.clone().multiplyScalar(1 + 0.1 / g.R), k === 'rally' ? '#ffd877' : '#a8e6ff', 6, 1); } audio.play('horn'); }
+    else if (k === 'join') { const list = us.filter((u) => canJoin(u) && !u.led); if (!list.length) return; const own = us.find((u) => u.hero), H = own ? heroOf(g, g.me, own.hero) : this.n.heroes.filter((h) => heroUnit(g, h) && armyOf(g, g.me, h.id).length < ARMY_MAX).sort((a, b) => dist(g.w.geo, heroUnit(g, a)!.c, list[0].c) - dist(g.w.geo, heroUnit(g, b)!.c, list[0].c))[0]; if (!H) return this.warn(this.n.heroes.length ? 'Every army is full' : 'You have no commander yet'); const k2 = join(g, H, g.me, list.map((u) => u.id)); if (!k2) return this.warn(`${H.name} leads ${ARMY_MAX} squads already`); this.toast(`${k2} ${k2 > 1 ? 'squads follow' : 'squad follows'} ${H.name}`, 'three-friends', 'good'); }
+    else if (k === 'leave') { leave(g, ids); } else if (k === 'rally' || k === 'march') { const G = us.filter((u) => u.line === 'general'); if (!G.length) return; const ok = G.filter((u) => u.ab <= g.t); if (!ok.length) return this.warn(`Ready in ${Math.ceil(G[0].ab - g.t)} s`); g.ability(ok.map((u) => u.id), k); for (const u of ok) { const p = this.v.posOf(u.id); if (p) this.v.fx.wave(p.clone().multiplyScalar(1 + 0.1 / g.R), k === 'rally' ? '#ffd877' : '#a8e6ff', 6, 1); } audio.play('horn'); }
     this.bump();
   }
 
@@ -166,7 +184,7 @@ export class Session {
     let b: Unit | null = null, m = 1e9; const r = Math.max(15, Math.min(34, 420 / this.v.rig.dist));
     for (const u of this.g.units.values()) { const v = this.v.units.get(u.id); if (!v?.vis) continue; const p = this.v.project(v.p.clone().multiplyScalar(this.g.R + v.alt + 0.25)); if (!p) continue; const d = Math.hypot(p.x - x, p.y - y); if (d < r && d < m) { m = d; b = u; } } return b;
   }
-  bldAt(c: number): Building | null { if (c < 0) return null; const g = this.g, id = g.bAt[c]; if (id) return g.blds.get(id) ?? null; for (const x of disc(g.w.geo, c, 1.4)) { const b = g.bAt[x] ? g.blds.get(g.bAt[x]) : null; if (b && (dist(g.w.geo, x, c) < 0.9 || b.type === 'city')) return b; } return null; }
+  bldAt(c: number): Building | null { if (c < 0) return null; const g = this.g, id = g.bAt[c]; if (id) return g.blds.get(id) ?? null; for (const x of disc(g.w.geo, c, 1.4)) { const b = g.bAt[x] ? g.blds.get(g.bAt[x]) : null; if (b && !isWall(b.type) && (dist(g.w.geo, x, c) < 0.9 || b.type === 'city')) return b; } return null; }
   known(b: Building) { return b.n === this.g.me || !!this.g.explored[this.g.me][b.c]; }
   private wasW = 1; private marksFor = -1; private hovT = 0;
   private hover() {
@@ -195,10 +213,10 @@ export class Session {
     if (M.k === 'missile') { const s = g.blds.get(M.b), w = s ? g.missileAt(g.me, s, c) : ''; if (w) return this.warn(w); return this.setMode({ k: 'none' }); }
     const pl = this.ov.hit(x, y); if (pl) { const city = g.cities.get(pl); if (city) { if (city.n === g.me) this.selectB(city.b); else { this.clear(); this.look = city.b; } this.bump(); return; } }
     const u = this.unitAt(x, y);
-    if (u && u.n === g.me) { const now = performance.now(), dbl = now - this.lastClick.t < 360 && this.lastClick.line === u.line; this.lastClick = { t: now, line: u.line }; if (dbl || ctrl) return this.select(g.byNation[g.me].filter((o) => o.line === u.line && this.v.units.get(o.id)?.vis).map((o) => o.id), shift); if (shift && this.sel.has(u.id)) { this.sel.delete(u.id); return this.bump(); } return this.select([u.id], shift); }
+    if (u && u.n === g.me) { const now = performance.now(), dbl = now - this.lastClick.t < 360 && this.lastClick.line === u.line; this.lastClick = { t: now, line: u.line }; if (dbl || ctrl) return this.select(g.byNation[g.me].filter((o) => o.line === u.line && this.v.units.get(o.id)?.vis).map((o) => o.id), shift); if (shift && this.sel.has(u.id)) { this.sel.delete(u.id); return this.bump(); } return u.hero && !shift ? this.pickHero(heroOf(g, g.me, u.hero)!) : this.select([u.id], shift); }
     if (touch && this.sel.size) return this.command(x, y, c, false);
     if (u) { this.clear(); this.look = u.id; return this.bump(); }
-    const bl = this.bldAt(c); if (bl && this.known(bl)) { if (bl.n === g.me) return this.selectB(bl.id); this.clear(); this.look = bl.id; return this.bump(); }
+    const bl = this.bldAt(c); if (bl && this.known(bl)) { if (bl.n === g.me) return this.selectB(isWall(bl.type) ? g.cities.get(bl.city)?.b ?? bl.id : bl.id); this.clear(); this.look = bl.id; return this.bump(); }
     this.clear();
   }
   private command(x: number, y: number, c: number, ctrl: boolean) {

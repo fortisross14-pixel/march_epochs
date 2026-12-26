@@ -30,6 +30,11 @@ export function rock(kind: 'stone' | 'ore' | 'mountain' | 'snowmountain' | 'oil'
   return kind === 'snowmountain' ? m.kit('n_mountS' + (v % 3), { c1: '#978c86', c2: '#aea49b', c3: '#7d7272', white: '#f7f8fb' }) : m.kit('n_mount' + (v % 3), { c1: '#a88a70', c2: '#c4a583', c3: '#87695a', white: '#f6f2ec' });
 }
 export function ruin(): MB { const m = new MB(), c = '#cdbfa2'; m.cyl(0.55, 0.55, 0.05, 10, 0, 0, 0, '#a99c80'); for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.283, h = [0.6, 0.35, 0.62, 0.2, 0.6, 0.45][i]; m.cyl(0.06, 0.05, h, 6, Math.sin(a) * 0.42, 0.04, Math.cos(a) * 0.42, c); } m.box(0.5, 0.08, 0.13, 0.21, 0.64, 0.36, c, { ry: 1.05 }); m.box(0.2, 0.2, 0.2, 0, 0.05, 0, '#e0b23f', { ry: 0.5, glow: 0.35 }); return m; }
+/** Where a treasure waits: worn steps, broken pillars, an open chest. */
+export function hoard(): MB {
+  const m = new MB(), c = '#c9bfa8'; m.cyl(0.62, 0.58, 0.07, 8, 0, 0, 0, '#a89d86'); m.cyl(0.44, 0.4, 0.07, 8, 0, 0.07, 0, c); for (let i = 0; i < 5; i++) { const a = (i / 5) * 6.283 + 0.6, h = [0.62, 0.24, 0.5, 0.7, 0.3][i]; m.cyl(0.055, 0.048, h, 6, Math.sin(a) * 0.5, 0.05, Math.cos(a) * 0.5, c); }
+  m.box(0.34, 0.15, 0.22, 0, 0.14, 0, '#7a4a28'); for (const x of [-0.12, 0.12]) m.box(0.035, 0.155, 0.23, x, 0.139, 0, '#e0b23f'); m.box(0.3, 0.05, 0.18, 0, 0.27, 0, '#ffd45e', { glow: 0.7 }); m.box(0.34, 0.05, 0.2, 0, 0.36, -0.14, '#8a5630', { rx: -1.05 }); for (const [x, z] of [[0.24, 0.12], [-0.26, 0.05], [0.1, 0.2]]) m.box(0.045, 0.03, 0.045, x, 0.14, z, '#ffd45e', { glow: 0.6, ry: x * 9 }); return m;
+}
 export function lair(): MB { const m = new MB(); m.cyl(0.5, 0.25, 0.45, 6, 0, -0.05, -0.12, '#7b6d62', { jit: 0.1 }); m.box(0.28, 0.24, 0.16, 0, 0, 0.26, '#241d1b'); for (const [x, z, r] of [[0.3, 0.45, 0.4], [-0.32, 0.4, 1.4], [0.05, 0.55, 2]] as const) m.tube([x - 0.08, 0.03, z], [x + Math.cos(r) * 0.1, 0.05, z + Math.sin(r) * 0.1], 0.015, '#eee3cc'); m.ball(0.05, -0.2, 0.05, 0.52, '#eee3cc'); return m; }
 
 export function rare(id: string): MB {

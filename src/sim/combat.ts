@@ -1,7 +1,9 @@
 // Movement, fighting, morale, supply and captures. Runs ten times a second.
 import { BLD } from '../data/buildings';
-import { AIR_REACH, LINES, RIDERS, TIER_POWER, counter, type Line } from '../data/units';
+import { AIR_REACH, FOOT, LINES, RIDERS, TIER_POWER, counter, type Line } from '../data/units';
 import { RES_DEFS } from '../data/base';
+import { credit, lead } from './heroes';
+import { cutRoad, isWall, shelter } from './works';
 import { DT, type Game } from './game';
 import { disc, dist, nearest } from './geo';
 import type { Building, Unit } from './types';
@@ -24,14 +26,16 @@ function advance(g: Game, u: Unit, x: number, y: number, z: number, step: number
   const ox = u.x, oy = u.y, oz = u.z; u.x += (x - u.x) * k; u.y += (y - u.y) * k; u.z += (z - u.z) * k;
   const l = Math.hypot(u.x, u.y, u.z); u.x /= l; u.y /= l; u.z /= l;
   const c = nearest(g.w.geo, u.x, u.y, u.z, u.c);
-  if (c !== u.c && g.w.land[c] >= 0 && g.w.rough[c] === 2 && g.w.rough[u.c] < 2 && !airborne(u) && !afloat(u)) { // a mountain: slide along its foot. Houses are walked around on screen only, so towns can still be stormed
+  if (c !== u.c && !airborne(u) && !afloat(u) && solid(g, u, c) && !solid(g, u, u.c)) { // a mountain: slide along its foot. Houses are walked around on screen only, so towns can still be stormed
     const p = g.w.geo.p, bx = p[c * 3], by = p[c * 3 + 1], bz = p[c * 3 + 2], d0 = Math.hypot(ox - bx, oy - by, oz - bz), d1 = Math.hypot(u.x - bx, u.y - by, u.z - bz) || 1, f = Math.max(1, d0 / d1);
     u.x = bx + (u.x - bx) * f; u.y = by + (u.y - by) * f; u.z = bz + (u.z - bz) * f; const m = Math.hypot(u.x, u.y, u.z); u.x /= m; u.y /= m; u.z /= m; const e = nearest(g.w.geo, u.x, u.y, u.z, u.c);
-    if (e !== u.c && g.w.rough[e] === 2) { u.x = ox; u.y = oy; u.z = oz; } else u.c = e;
+    if (e !== u.c && solid(g, u, e)) { u.x = ox; u.y = oy; u.z = oz; } else u.c = e;
   } else u.c = c;
   u.mv = true; u.still = 0;
   return d <= step + 0.02;
 }
+/** A mountain, or a wall that is not ours to walk through. */
+const solid = (g: Game, u: Unit, c: number) => g.w.land[c] >= 0 && (g.w.rough[c] === 2 || (g.wall[c] > 0 && !g.passes(u.n, c)));
 export const atSea = (g: Game, u: Unit) => LINES[u.line].domain === 'land' && g.w.land[u.c] < 0;
 const airborne = (u: Unit) => LINES[u.line].domain === 'air';
 const afloat = (u: Unit) => LINES[u.line].domain === 'sea';
@@ -74,19 +78,26 @@ function acquire(g: Game, u: Unit, range: number): number {
     for (let n = 0; n < g.count; n++) if (g.hostile(u.n, n)) for (const b of g.bldsOf[n]) {
       const [x, y, z] = P3(g, b.c), d = u.x * x + u.y * y + u.z * z; if (d < lim) continue;
       const m = Math.acos(d > 1 ? 1 : d) * g.R; if (m > reach) continue;
-      if (b.type === 'city' && b.hp <= 1) continue;
-      const v = m + (b.type === 'city' ? 0 : BLD[b.type].attack ? 0.5 : 2.5) + (HEAVY.includes(u.line) ? -4 : 3);
+      if (b.type === 'city' && b.hp <= 1) continue; const wall = g.wall[b.c]; if (wall && (!HEAVY.includes(u.line) || airborne(u) || (g.cities.get(b.city)?.gap ?? 0) >= 3)) continue; // engines open a way in; everyone else has better things to hit
+      const v = m + (wall ? (wall === 2 ? 0.4 : 0.9) : b.type === 'city' ? 1.2 : BLD[b.type].attack ? 0.5 : 2.5) + (HEAVY.includes(u.line) ? -4 : 3);
       if (v < bv) { bv = v; best = b.id; }
     }
   }
   return best;
 }
 
+/** Catapults told to take a walled city start with the nearest piece of wall. */
+function wallFirst(g: Game, u: Unit, t: number): number {
+  const b = g.blds.get(t), c = b && g.cities.get(b.city); if (!b || !c || !c.wl || c.gap >= 2 || g.wall[b.c] || dist(g.w.geo, b.c, c.c) > 4 || dist(g.w.geo, u.c, c.c) < 4) return t; const w = u.tgt ? g.blds.get(u.tgt) : null; if (w && g.wall[w.c]) return w.id;
+  let o = t, d = 1e9; for (const x of g.bldsOf[b.n]) if (x.city === c.id && g.wall[x.c]) { const e = dist(g.w.geo, u.c, x.c) - (g.wall[x.c] === 2 ? 0.6 : 0); if (e < d) { d = e; o = x.id; } } return o;
+}
 function strike(g: Game, u: Unit, e: Unit | Building, s: { atk: number }) {
   const L = LINES[u.line], bld = 'type' in e;
   const [tx, ty, tz] = bld ? P3(g, e.c) : [e.x, e.y, e.z];
   let k = counter(u.line, bld ? 'building' : e.line) * (1 + u.xp * 0.08) * (0.55 + 0.45 * (u.hp / u.mhp)) * (u.mor < 35 ? 0.75 : 1) * (g.t < u.buff ? 1.2 : 1);
-  const heavy = HEAVY.includes(u.line);
+  const heavy = HEAVY.includes(u.line), aid = lead(g, u), rider = RIDERS.includes(u.line);
+  if (aid) k *= 1 + (aid.atk ?? 0) + (rider ? aid.cav ?? 0 : 0) + (u.line === 'ranged' ? aid.ranged ?? 0 : 0) + (bld ? aid.siege ?? 0 : 0);
+  if (bld && isWall(e.type) && !heavy) k *= u.tier >= 7 ? 3 : u.tier === 6 ? 1.6 : rider ? 0.3 : L.range > 2 ? 0.3 : 0.62; // blades and arrows hardly scratch a wall
   let flank = 0;
   if (!bld) {
     const w = g.w, dh = w.elev[u.c] - w.elev[e.c];
@@ -94,6 +105,7 @@ function strike(g: Game, u: Unit, e: Unit | Building, s: { atk: number }) {
     if (L.range > 2 && w.feat[e.c] === F_TREES && !airborne(e)) k *= 0.72;
     if (atSea(g, e)) k *= 2.2;
     if (L.range > 2 && e.form === 1) k *= heavy ? 0.6 : 0.85;
+    if (e.fort && L.range > 2 && u.tier < 6 && !u.fort && !airborne(u)) k *= 0.9 - e.fort * 0.08;     // behind the battlements
     if (e.form === 0 && L.range <= 2 && e.line === 'inf') k *= 0.9;                      // a tight line takes a charge better
     if (e.stance === 2 && e.still > 2 && e.line === 'inf') k *= 0.85;                      // braced
     if (RIDERS.includes(u.line) && u.tier < 7 && u.still === 0 && g.t - u.hit > 2 && u.cd < -1.5) k *= 1.6; // the charge
@@ -105,7 +117,7 @@ function strike(g: Game, u: Unit, e: Unit | Building, s: { atk: number }) {
   g.ev.push({ k: 'shot', from: u.id, to: e.id, line: u.line, tier: u.tier, hit: true, x: u.x, y: u.y, z: u.z, tx, ty, tz });
   damage(g, e, dmg, u.n, u);
   if (!bld) {
-    const steady = 1 + g.mod(e.n < g.count ? e.n : 0, 'morale') + (e.buff > g.t ? 1 : 0);
+    const steady = 1 + g.mod(e.n < g.count ? e.n : 0, 'morale') + (e.buff > g.t ? 1 : 0) + (lead(g, e)?.mor ?? 0);
     e.mor -= ((dmg / e.mhp) * (heavy ? 95 : 52) * (1 + flank * 0.45)) / Math.max(0.5, steady);
     if (heavy) { // splash
       const rad = u.line === 'bomber' ? 1.7 : 1.3;
@@ -121,16 +133,17 @@ export function damage(g: Game, e: Unit | Building, dmg: number, by: number, src
     e.hp -= dmg;
     if (e.hp <= 0) {
       if (e.type === 'city') { e.hp = 1; return; }
-      g.ev.push({ k: 'raze', id: e.id, type: e.type, n: e.n, c: e.c }); g.removeB(e);
+      g.ev.push({ k: 'raze', id: e.id, type: e.type, n: e.n, c: e.c }); g.removeB(e); credit(g, src, isWall(e.type) ? 3 : 9);
       if (by < g.count) { const r = g.nations[by].res; BLD[e.type].cost.forEach((v, i) => (r[i] += v * 0.2)); }
       if (g.nations[e.n].alive) { g.refresh(g.nations[e.n]); g.assign(g.nations[e.n]); }
     }
     return;
   }
+  const aid = e.n < g.count ? lead(g, e) : null; if (aid) dmg *= Math.max(0.45, 1 - (aid.def ?? 0) - (FOOT.includes(e.line) ? aid.foot ?? 0 : 0));
   e.hp -= dmg; e.dmgBy = src?.id ?? -1;
   if (e.hp <= 0) {
     g.kill(e, by);
-    if (src) { src.xp = Math.min(3, src.xp + 0.34); if (e.n === g.wild && by < g.count) g.nations[by].res[0] += 30; }
+    if (src) { credit(g, src, e.hero ? 40 : e.guard ? 12 : e.n === g.wild ? 4 : 5 + LINES[e.line].pop * 3, e.n < g.count); src.xp = Math.min(3, src.xp + 0.34); if (e.n === g.wild && by < g.count) g.nations[by].res[0] += 30; }
     for (const o of g.byNation[e.n]) if (angle(g, o, e.x, e.y, e.z) < 3) o.mor -= 7;
   }
 }
@@ -147,18 +160,21 @@ export function combatTick(g: Game) {
     const L = LINES[u.line], s = g.unitPower(u.n, u.line, u.tier, u.uq), air = airborne(u), sea = atSea(g, u);
     u.cd -= DT; u.mv = false; u.still += DT;
     let sp = (u.base && u.o.k !== 'attack' && u.tgt === 0 ? Math.min(u.base, s.speed) : s.speed) * (g.t < u.march ? 1.45 : 1) * DT;
-    if (sea) sp = Math.min(sp, 1.5 * DT) * 1.15;
+    const aid = lead(g, u); if (aid?.speed) sp *= 1 + aid.speed;
+    if (sea) sp = Math.min(sp, 1.5 * DT) * 1.15; else if (g.road[u.c] === 1) sp *= 1.3;
     else if (!air && !afloat(u)) { if (w.feat[u.c] === F_TREES) sp *= 0.78; if (w.rough[u.c]) sp *= 0.82; }
     // once a second: supply, healing, morale, ruins
     if ((g.tick + u.id) % 10 === 0) {
       const o = g.owner[u.c], foe = o >= 0 && o !== u.n && g.hostile(u.n, o);
-      let steady = 0, wagon = false;
+      u.fort = !air && u.n < g.count ? shelter(g, u.n, u.c) : 0;
+      let steady = 0, wagon = false; if (u.led) { const H = g.nations[u.n].heroes.find((h) => h.id === u.led), hu = H?.u ? g.units.get(H.u) : null; if (!H) u.led = 0; u.near = !!hu && angle(g, hu, u.x, u.y, u.z) < 8; if (hu && !u.near && u.o.k === 'idle' && !u.tgt && hu.o.k !== 'idle' && g.w.land[hu.dest] === g.w.land[u.c]) g.go(u, { k: 'move', c: hu.dest, t: 0 }, hu.dest); }
+      if (g.road[u.c] === 1 && foe && !LINES[u.line].civilian && u.line !== 'scout') cutRoad(g, u.n, u.c);
       for (const f of g.byNation[u.n]) { if (f.line === 'general' && f !== u && angle(g, f, u.x, u.y, u.z) < 5) steady = 1; if (f.line === 'supply' && angle(g, f, u.x, u.y, u.z) < 5) wagon = true; }
       if (foe && !air && !wagon && u.n < g.count && u.line !== 'scout') u.hp -= u.mhp * 0.0042 * (1 + g.mod(o, 'attrition')) * Math.max(0.2, 1 - g.mod(u.n, 'resist'));
       const calm = g.t - u.hit > 7, home = o === u.n || wagon || (o >= 0 && o < g.count && u.n < g.count && g.pair(o, u.n).ally);
-      if (calm && home && u.hp < u.mhp) u.hp = Math.min(u.mhp, u.hp + u.mhp * 0.022 * (1 + g.mod(u.n, 'heal')));
+      const aid = lead(g, u); if (calm && (home || aid?.heal) && u.hp < u.mhp) u.hp = Math.min(u.mhp, u.hp + u.mhp * 0.022 * ((home ? 1 + g.mod(u.n, 'heal') : 0) + (aid?.heal ?? 0) * 0.5));
       const hungry = u.n < g.count && g.nations[u.n].starve > 6;
-      u.mor = Math.min(hungry ? 55 : 100, u.mor + (g.t - u.hit > 3 ? 7 : 1) + steady * 4 + (home ? 2 : 0) + g.mod(u.n, 'morale') * 6);
+      u.mor = Math.min(hungry ? 55 : 100, u.mor + (g.t - u.hit > 3 ? 7 : 1) + steady * 4 + (home ? 2 : 0) + g.mod(u.n, 'morale') * 6 + (aid?.mor ?? 0) * 8);
       if (u.hp <= 0) { g.kill(u); continue; }
       if (w.feat[u.c] === F_RUIN && u.n < g.count) {
         w.feat[u.c] = F_NONE; const N = g.nations[u.n], open = RES_DEFS.map((r, i) => (r.age <= N.age ? i : -1)).filter((i) => i >= 0), r = g.rng.pick(open), amt = Math.round((60 + g.rng.next() * 50) * (0.6 + N.age * 0.5) / 5) * 5;
@@ -169,23 +185,23 @@ export function combatTick(g: Game) {
     if (u.mor <= 0 && u.rout <= 0 && !air && !afloat(u) && u.line !== 'beast' && !sea) {
       u.rout = 7; u.mor = 5; u.tgt = 0; if (u.n < g.count) g.ev.push({ k: 'alert', n: u.n, kind: 'rout', c: u.c });
       const h = g.nearestCity(u.n, u.c, true);
-      if (h) { u.o = { k: 'move', c: h.c, t: 0 }; u.path = g.pf.find(g.travel(u), u.c, h.c); u.pi = 0; u.dest = h.c; u.base = 0; }
+      if (h) { u.o = { k: 'move', c: h.c, t: 0 }; u.path = g.pf.find(g.travel(u), u.c, h.c, 1e9, u.n); u.pi = 0; u.dest = h.c; u.base = 0; }
     }
     if (u.rout > 0) { u.rout -= DT; if (u.rout <= 0) { u.mor = Math.max(u.mor, 45); u.o = { k: 'idle', c: u.c, t: 0 }; u.path = []; u.dest = u.c; } else { follow(g, u, sp * 1.15); continue; } }
     // choose a target
     const busy = u.o.k === 'move' || u.o.k === 'found' || u.o.k === 'explore';
     if (!busy && L.atk > 0 && !sea) {
-      if (u.o.k === 'attack') { if (!g.units.has(u.o.t) && !g.blds.has(u.o.t)) { u.o = { k: 'idle', c: u.c, t: 0 }; u.dest = u.c; u.tgt = 0; } else u.tgt = u.o.t; }
+      if (u.o.k === 'attack') { if (!g.units.has(u.o.t) && !g.blds.has(u.o.t)) { u.o = { k: 'idle', c: u.c, t: 0 }; u.dest = u.c; u.tgt = 0; } else u.tgt = u.line === 'siege' && u.tier < 6 ? wallFirst(g, u, u.o.t) : u.o.t; }
       else if ((g.tick + u.id) % 4 === 0) {
         const cur = u.tgt ? g.units.get(u.tgt) ?? g.blds.get(u.tgt) : null;
         const far = cur && dist(w.geo, u.c, cur.c) > 7;
-        if (!cur || far || (g.tick + u.id) % 12 === 0) u.tgt = acquire(g, u, s.range);
+        if (!cur || far || (g.tick + u.id) % 12 === 0) u.tgt = acquire(g, u, s.range + (u.fort && L.range > 2 && u.tier < 6 ? 0.7 + u.fort * 0.3 : 0));
       }
     } else if (busy) u.tgt = 0;
     const e = u.tgt ? g.units.get(u.tgt) ?? g.blds.get(u.tgt) : null;
     if (e && (u.o.k === 'attack' || ('type' in e ? g.hostile(u.n, e.n) : g.hostile(u.n, e.n) && canHit(u, e)))) {
       const bld = 'type' in e, [x, y, z] = bld ? P3(g, e.c) : [e.x, e.y, e.z];
-      const d = angle(g, u, x, y, z), reach = s.range + (bld ? (e.type === 'city' ? 1.15 : 0.75) : 0.15) * (L.range < 2 ? 1 : 0.4);
+      const d = angle(g, u, x, y, z), reach = s.range + (u.fort && L.range > 2 && u.tier < 6 ? 0.7 + u.fort * 0.3 : 0) + (bld ? (e.type === 'city' ? 1.15 : 0.75) : 0.15) * (L.range < 2 ? 1 : 0.4);
       if (bld && e.type === 'city' && e.hp <= 1) { // walls are down: walk in and take it
         if (u.o.k === 'attack' && !air && !afloat(u)) { u.o = { k: 'amove', c: e.c, t: 0 }; u.dest = u.c; } u.tgt = 0;
       } else if (d <= reach) {
@@ -198,12 +214,12 @@ export function combatTick(g: Game) {
       else {
         // straight line if clear, otherwise a path
         if (d < 3.2 && clearTo(g, u, e.c, bld)) { advance(g, u, x, y, z, Math.min(sp, Math.max(0.01, d - reach + 0.05))); spread(g, u, near, 0.03); continue; }
-        if (u.repath <= g.t || !u.path.length || u.pi >= u.path.length) { u.path = g.pf.find(g.travel(u), u.c, e.c, 5000); u.pi = 0; u.repath = g.t + 1.2 + (u.id % 7) * 0.1; if (!u.path.length) u.tgt = 0; }
+        if (u.repath <= g.t || !u.path.length || u.pi >= u.path.length) { u.path = g.pf.find(g.travel(u), u.c, e.c, 5000, u.n); u.pi = 0; u.repath = g.t + 1.2 + (u.id % 7) * 0.1; if (!u.path.length) u.tgt = 0; }
         follow(g, u, sp); spread(g, u, near, 0.02); continue;
       }
     }
     // travel
-    if (u.o.k === 'amove' && u.c !== u.dest && (u.pi >= u.path.length || (u.path.length && dist(w.geo, u.c, u.path[Math.min(u.pi, u.path.length - 1)]) > 2.5)) && u.repath <= g.t) { u.path = air ? [u.dest] : g.pf.find(g.travel(u), u.c, u.dest); u.pi = 0; u.repath = g.t + 2; }
+    if (u.o.k === 'amove' && u.c !== u.dest && (u.pi >= u.path.length || (u.path.length && dist(w.geo, u.c, u.path[Math.min(u.pi, u.path.length - 1)]) > 2.5)) && u.repath <= g.t) { u.path = air ? [u.dest] : g.pf.find(g.travel(u), u.c, u.dest, 1e9, u.n); u.pi = 0; u.repath = g.t + 2; }
     if (u.pi < u.path.length) { follow(g, u, sp); if (!air) spread(g, u, near, 0.015); }
     else {
       if (u.o.k === 'found') { settle(g, u); continue; }
@@ -260,14 +276,19 @@ function clearTo(g: Game, u: Unit, c: number, bld: boolean): boolean {
   if (afloat(u)) return false;
   const p = g.w.geo.p, mx = u.x + p[c * 3], my = u.y + p[c * 3 + 1], mz = u.z + p[c * 3 + 2], l = Math.hypot(mx, my, mz), m = nearest(g.w.geo, mx / l, my / l, mz / l, u.c);
   if (!(g.canStand(m) || m === u.c) || !(bld || g.canStand(c))) return false;
-  for (const t of [0.2, 0.35, 0.65, 0.8]) { const x = u.x + (p[c * 3] - u.x) * t, y = u.y + (p[c * 3 + 1] - u.y) * t, z = u.z + (p[c * 3 + 2] - u.z) * t, q = Math.hypot(x, y, z); if (g.w.rough[nearest(g.w.geo, x / q, y / q, z / q, u.c)] === 2) return false; } // a mountain between: take the path round it
+  for (const t of [0.2, 0.35, 0.65, 0.8]) { const x = u.x + (p[c * 3] - u.x) * t, y = u.y + (p[c * 3 + 1] - u.y) * t, z = u.z + (p[c * 3 + 2] - u.z) * t, q = Math.hypot(x, y, z); const s = nearest(g.w.geo, x / q, y / q, z / q, u.c); if (s !== c && s !== u.c && solid(g, u, s)) return false; } // a mountain between: take the path round it
   return true;
 }
 function follow(g: Game, u: Unit, step: number) {
   if (u.pi >= u.path.length) return;
   const air = airborne(u), c = u.path[u.pi];
-  if (!air && g.blocked[c] && g.w.land[c] >= 0) { // something was built in the way
-    if (u.repath <= g.t) { u.repath = g.t + 1; u.path = g.pf.find(g.travel(u), u.c, u.dest); u.pi = 0; if (!u.path.length || g.blocked[u.path[0]]) { u.path = []; u.o.k === 'amove' || (u.o = { k: 'idle', c: u.c, t: 0 }); u.dest = u.c; } } return;
+  if (!air && g.wall[c] && g.passes(u.n, c)) { /* our own gate */ }
+  else if (!air && g.wall[c] && LINES[u.line].atk > 0 && !afloat(u) && g.hostile(u.n, g.blds.get(g.bAt[c])!.n)) { // break it down, or wait for the engines to do it
+    const w = g.blds.get(g.bAt[c])!, [x, y, z] = P3(g, c), s = g.unitPower(u.n, u.line, u.tier, u.uq); if (angle(g, u, x, y, z) > Math.max(1.15, s.range * 0.9)) { advance(g, u, x, y, z, step); return; }
+    face(u, x, y, z); if (u.cd <= 0) { strike(g, u, w, s); u.cd = LINES[u.line].period; } return;
+  }
+  else if (!air && g.blocked[c] && g.w.land[c] >= 0) { // something was built in the way
+    if (u.repath <= g.t) { u.repath = g.t + 1; u.path = g.pf.find(g.travel(u), u.c, u.dest, 1e9, u.n); u.pi = 0; if (!u.path.length || g.blocked[u.path[0]]) { u.path = []; u.o.k === 'amove' || (u.o = { k: 'idle', c: u.c, t: 0 }); u.dest = u.c; } } return;
   }
   const p = g.w.geo.p; let x = p[c * 3], y = p[c * 3 + 1], z = p[c * 3 + 2];
   const last = u.pi === u.path.length - 1;
@@ -313,13 +334,13 @@ export function explore(g: Game, u: Unit) {
     const c = nearest(g.w.geo, u.x * cs + (ex1 * Math.cos(a) + nx * Math.sin(a)) * sn, u.y * cs + (ey1 * Math.cos(a) + ny * Math.sin(a)) * sn, u.z * cs + (ez1 * Math.cos(a) + nz * Math.sin(a)) * sn, u.c);
     if (g.w.land[c] >= 0 ? !g.canStand(c) || (g.w.land[c] !== g.w.land[u.c] && sail === 'land0') : sail === 'land0' || (sail === 'land1' && g.w.biome[c] === 0)) continue;
     let unk = ex[c] ? 0 : 2; for (let k = 0; k < 6; k++) { const m = nb[c * 6 + k]; if (m >= 0 && !ex[m]) unk++; }
-    const ruin = g.w.feat[c] === F_RUIN && ex[c];
+    const ruin = (g.w.feat[c] === F_RUIN || (g.hoards.length > 0 && g.hoards.some((h) => h.c === c && !h.guard))) && ex[c];
     if (!unk && !ruin) continue;
     const back = (p[c * 3] - u.x) * u.hx + (p[c * 3 + 1] - u.y) * u.hy + (p[c * 3 + 2] - u.z) * u.hz;
     const v = r - unk * 0.8 - (ruin ? 12 : 0) - Math.sign(back) * 2.5; if (v < bv) { bv = v; best = c; }
   }
   if (best < 0) { u.o = { k: 'idle', c: u.c, t: 0 }; if (u.n === g.me) g.ev.push({ k: 'alert', n: u.n, kind: 'idle', c: u.c }); return; }
-  u.path = g.pf.find(sail, u.c, best, 6000); u.pi = 0; u.dest = best;
+  u.path = g.pf.find(sail, u.c, best, 6000, u.n); u.pi = 0; u.dest = best;
   if (!u.path.length) u.o = { k: 'idle', c: u.c, t: 0 };
 }
 function captures(g: Game) {
@@ -331,7 +352,7 @@ function captures(g: Game) {
     if (by < 0 || own > foe) { c.capT = Math.max(0, c.capT - 1); continue; }
     if (c.capBy !== by) { c.capBy = by; c.capT = 0; }
     b.hit = g.t; c.capT++;
-    if (c.capT >= 6) g.capture(c, by);
+    if (c.capT >= 6) { const w = g.byNation[by].find((u) => (u.hero || u.near) && angle(g, u, x, y, z) < 4); g.capture(c, by); credit(g, w, 40); }
   }
 }
 
@@ -340,11 +361,12 @@ export function beastsTick(g: Game) {
   const lead = Math.max(...g.nations.slice(0, g.count).map((n) => (n.alive ? n.age : 0)));
   for (const l of g.lairs) {
     const own = g.owner[l.c]; if (lead >= 4 || own >= 0) { l.next = 1e9; continue; }
-    const alive = g.byNation[g.wild].filter((u) => u.dest === l.c || dist(g.w.geo, u.c, l.c) < 9).length;
+    const alive = g.byNation[g.wild].filter((u) => !u.guard && (u.dest === l.c || dist(g.w.geo, u.c, l.c) < 9)).length;
     if (g.t >= l.next) { l.next = g.t + 75 + g.rng.next() * 60; if (alive < 2) { const c = disc(g.w.geo, l.c, 2).filter((x) => g.canStand(x)); if (c.length) { const u = g.spawn(g.wild, 'beast', g.rng.pick(c)); const k = 1 + g.t / 1500; u.mhp *= k; u.hp = u.mhp; } } }
   }
   const D = g.s.diff;
   for (const u of [...g.byNation[g.wild]]) {
+    if (u.guard) { if (u.o.k === 'idle' && !u.tgt && dist(g.w.geo, u.c, u.guard - 1) > 1.8) g.go(u, { k: 'move', c: u.guard - 1, t: 0 }, u.guard - 1); else if (u.hp < u.mhp && g.t - u.hit > 15) u.hp = Math.min(u.mhp, u.hp + u.mhp * 0.03); continue; } // stays with the treasure
     if (lead >= 5) { g.kill(u); continue; }
     if (u.o.k !== 'idle' || u.tgt) continue;
     if (g.rng.next() < 0.03) {

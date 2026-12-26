@@ -2,7 +2,7 @@ import { bag, type Bag, type Eff } from './base';
 import type { Line } from './units';
 
 export type Need = 'flat' | 'forest' | 'rock' | 'ore' | 'oil' | 'coast' | 'rare' | 'game' | 'farm';
-export type BCat = 'works' | 'economy' | 'city' | 'military' | 'wonder';
+export type BCat = 'wall' | 'works' | 'economy' | 'city' | 'military' | 'wonder';
 export interface BuildingDef {
   id: string; name: string; cat: BCat; age: number; cost: Bag; time: number; hp: number; line: string; icon: string;
   need: Need; res?: number; slots?: number; rate?: number; trains?: Line[]; eff?: Eff; perCity?: number; perNation?: number; unique?: boolean;
@@ -33,14 +33,16 @@ const B: BuildingDef[] = [
   { id: 'temple', name: 'Temple', cat: 'city', age: 2, cost: bag({ wood: 80, stone: 90 }), time: 20, hp: 520, line: 'Wider borders, faster growth.', icon: 'temple-gate', need: 'flat', perCity: 1, border: 2, eff: { pop_growth: 0.1, morale: 0.02 }, key: 'T', lvl: 2 },
   { id: 'palace', name: 'Palace', cat: 'city', age: 2, cost: bag({ wood: 220, stone: 260, admin: 40 }), time: 38, hp: 1100, line: 'Choose a government, issue decrees, call a council.', icon: 'throne-king', need: 'flat', perNation: 1, border: 1, eff: { rate_admin: 0.15, relations: 3 }, tech: 'kingship', key: 'P', lvl: 3, capital: true },
   // Military
-  { id: 'barracks', name: 'Barracks', cat: 'military', age: 1, cost: bag({ wood: 90 }), time: 15, hp: 520, line: 'Trains spears, swords, ranged troops and generals.', icon: 'crossed-swords', need: 'flat', trains: ['inf', 'sword', 'ranged', 'general'], key: 'B', lvl: 2 },
+  { id: 'barracks', name: 'Barracks', cat: 'military', age: 1, cost: bag({ wood: 90 }), time: 15, hp: 520, line: 'Trains spears, swords and ranged troops.', icon: 'crossed-swords', need: 'flat', trains: ['inf', 'sword', 'ranged'], key: 'B', lvl: 2 },
   { id: 'stable', name: 'Stables', cat: 'military', age: 1, cost: bag({ wood: 120 }), time: 17, hp: 520, line: 'Trains heavy and light riders, one day tanks.', icon: 'horseshoe', need: 'flat', trains: ['cav', 'light'], tech: 'taming', key: 'C', lvl: 2 },
   { id: 'siegeworks', name: 'Siege Works', cat: 'military', age: 2, cost: bag({ wood: 150, stone: 60 }), time: 20, hp: 520, line: 'Builds siege engines and supply wagons.', icon: 'catapult', need: 'flat', trains: ['siege', 'supply'], tech: 'chariots', key: 'S', lvl: 2 },
   { id: 'tower', name: 'Watchtower', cat: 'military', age: 2, cost: bag({ wood: 50, stone: 90 }), time: 16, hp: 700, line: 'Fires on enemies. Sees far.', icon: 'watchtower', need: 'flat', tech: 'masonry', attack: 13, range: 5, key: 'W' },
-  { id: 'fort', name: 'Fort', cat: 'military', age: 4, cost: bag({ wood: 180, stone: 320 }), time: 32, hp: 1800, line: 'Pushes borders out and holds them.', icon: 'castle', need: 'flat', tech: 'castles', attack: 16, range: 5.6, border: 4, trains: ['general'], perCity: 1, key: 'Z' },
+  { id: 'fort', name: 'Fort', cat: 'military', age: 4, cost: bag({ wood: 180, stone: 320 }), time: 32, hp: 1800, line: 'Pushes borders out and holds them.', icon: 'castle', need: 'flat', tech: 'castles', attack: 16, range: 5.6, border: 4, perCity: 1, key: 'Z' },
   { id: 'dock', name: 'Harbor', cat: 'military', age: 2, cost: bag({ wood: 140 }), time: 20, hp: 520, line: 'Fishing now, warships from the Classical Age.', icon: 'harbor-dock', need: 'coast', res: 0, slots: 4, rate: 0.7, trains: ['ship', 'capital', 'sub', 'carrier'], perCity: 1, key: 'D' },
   { id: 'airbase', name: 'Airbase', cat: 'military', age: 7, cost: bag({ stone: 260, iron: 320 }), time: 28, hp: 620, line: 'Home to six aircraft. They must return to land.', icon: 'control-tower', need: 'flat', trains: ['fighter', 'bomber'], tech: 'flight', key: 'A', lvl: 2 },
   { id: 'silo', name: 'Missile Silo', cat: 'military', age: 7, cost: bag({ stone: 500, iron: 700, oil: 400 }), time: 45, hp: 700, line: 'Stores missiles your Laboratory has designed.', icon: 'missile-launcher', need: 'flat', trains: ['missile', 'nuke'], tech: 'atom', perNation: 2, key: 'X', lvl: 2 },
+  { id: 'wall', name: 'Wall', cat: 'wall', age: 1, cost: bag({}), time: 0, hp: 420, line: 'Part of the town wall. Order walls from the town itself.', icon: 'stone-wall', need: 'flat' },
+  { id: 'gate', name: 'Gate', cat: 'wall', age: 1, cost: bag({}), time: 0, hp: 330, line: 'Opens for your people and your friends. The weakest point.', icon: 'medieval-gate', need: 'flat' },
   // Victory buildings
   { id: 'un', name: 'United Nations', cat: 'wonder', age: 7, cost: bag({ stone: 1200, know: 1500, iron: 600 }), time: 75, hp: 1500, line: 'Opens elections for President of the planet.', icon: 'peace-dove', need: 'flat', tech: 'treaty', unique: true, eff: { relations: 8 }, lvl: 3 },
   { id: 'stock', name: 'Stock Exchange', cat: 'wonder', age: 7, cost: bag({ stone: 700, know: 900, iron: 500 }), time: 60, hp: 1000, line: 'Makes the economic victory much easier.', icon: 'chart', need: 'flat', tech: 'global', perNation: 1, eff: { trade: 0.25, routes: 2 }, lvl: 3 },

@@ -5,14 +5,17 @@ import { COUNCIL_NEED, DECREE, DECREE_TIME, GOV, GOV_TIME, PROJ, councilCost, de
 import { CIVS } from '../data/civs';
 import { TECHS, TECHS_PER_AGE } from '../data/techs';
 import { AGED, AIR_REACH, FAMILY, LINES, MISSILE_REACH, NAVY, TIER_NAMES, TIER_POWER, UPGRADABLE, unitBaseCost, type Line } from '../data/units';
-import { aiInit, aiThink } from './ai';
+import { aiFate, aiInit, aiThink } from './ai';
 import { combatTick, beastsTick } from './combat';
 const COUNCIL_REST = 300;
+import { armyOf, heroFell, heroOf, heroTick, hideTreasures, plunder } from './heroes';
+import { decide, isWall, linked, roadsTick, townWork, wallLost } from './works';
+import { ITEM, WALLS } from '../data/heroes';
 import { ballot, diploTick, meet, canAttack } from './diplomacy';
 import { disc, dist, nearest } from './geo';
 import { Pathfinder, type Travel } from './path';
 import { Rng, hash } from './rng';
-import { DIFF, type Building, type City, type Ev, type Nation, type Offer, type Order, type Pair, type Settings, type UN, type Unit, type Win } from './types';
+import { DIFF, type Building, type City, type Ev, type Hoard, type Road, type Nation, type Offer, type Order, type Pair, type Settings, type UN, type Unit, type Win } from './types';
 import { DESERT, F_GAME, F_NONE, F_OIL, F_ORE, F_ROCK, F_RUIN, F_TREES, FERTILE, ICE, makeWorld, type World } from './world';
 
 export const DT = 0.1;
@@ -36,6 +39,9 @@ export class Game {
   offers: Offer[] = []; un: UN | null = null; win: Win | null = null; ev: Ev[] = []; pf: Pathfinder;
   me: number; terrDirty = true; uniq: Record<string, number> = {}; lairs: { c: number; alive: number; next: number }[] = [];
   borders: number[][] = []; // shared border length
+  wall: Uint8Array; road: Uint8Array; roads: Road[] = []; cutAt = new Map<number, number>(); // wall: 1 wall, 2 gate. road: 1 whole, 2 broken
+  hoards: Hoard[] = []; choices: { city: number; from: number; t: number }[] = []; // treasures still out there; captured cities waiting for the player's word
+  groups: number[][] = Array.from({ length: 10 }, () => []); // the player's numbered groups
   headless = false; // true in simulated matches: skips the human's sight
 
   constructor(public s: Settings) {
@@ -45,7 +51,8 @@ export class Game {
     this.R = this.w.R;
     const N = this.w.n;
     this.owner = new Int8Array(N).fill(-1); this.ownCity = new Int32Array(N); this.blocked = new Uint8Array(N); this.bAt = new Int32Array(N);
-    this.pf = new Pathfinder(this.w, this.blocked);
+    this.wall = new Uint8Array(N); this.road = new Uint8Array(N);
+    this.pf = new Pathfinder(this.w, this.blocked); this.pf.wall = this.wall; this.pf.road = this.road; this.pf.toll = (n, c) => this.toll(n, c); this.pf.quay = (n, c) => { const x = this.cities.get(this.ownCity[c]); return x && x.wl && x.gap < 2 && this.hostile(n, x.n) && dist(this.w.geo, x.c, c) < 4.6 ? 45 : 0; };
     this.me = 0;
     let civs = s.civs;
     if (!civs) { const rest = this.rng.shuffle(CIVS.map((_, i) => i).filter((i) => i !== s.civ)); civs = pickCivs(s.civ, rest, n); }
@@ -71,7 +78,7 @@ export class Game {
       if (!this.nations[i].human) aiInit(this, this.nations[i]);
     }
     for (const c of this.w.lairs) this.lairs.push({ c, alive: 0, next: 20 + this.rng.next() * 40 });
-    this.territory();
+    this.territory(); hideTreasures(this);
     for (let i = 0; i < this.count; i++) { this.refresh(this.nations[i]); this.assign(this.nations[i]); this.income(this.nations[i], 0); if (this.nations[i].human) this.nations[i].auto = false; }
     this.sight();
     return this;
@@ -82,7 +89,7 @@ export class Game {
       builders: 0, proj: {}, gov: 'chiefdom', govT: 0, dec: '', decT: 0, councilT: 0,
       tiers: { inf: 1, ranged: 1, scout: 1, general: 1, settler: 1, supply: 1 }, mods: {}, pop: 0, army: 0, cap: 12, cities: 0, cityLimit: 1, idle: 0,
       weight: [2, 2, 1, 2, 2, 2, 2], auto: true, jobs: zeros(), slots: zeros(), routes: [], tradeV: 0, gdp: 0, power: 0, land: 0, starve: 0, trade: zeros(),
-      space: 0, spaceP: -1, flight: -1, ecoT: 0, bad: 0, ai: null, stats: { kills: 0, lost: 0, built: 0, taken: 0, wars: 0 }, hist: [],
+      heroes: [], vault: [], space: 0, spaceP: -1, flight: -1, ecoT: 0, bad: 0, ai: null, stats: { kills: 0, lost: 0, built: 0, taken: 0, wars: 0 }, hist: [],
     };
   }
 
@@ -97,6 +104,18 @@ export class Game {
     const lat = this.w.geo.p[c * 3 + 1], ph = this.season * Math.sign(lat);
     return Math.max(0, ph) * Math.min(1, Math.max(0, (Math.abs(lat) - 0.12) * 2.2));
   }
+  /** What it costs this nation to walk through a wall cell. Friends use the gates; enemies count on breaking something; everybody else stays out. */
+  toll(n: number, c: number): number {
+    const b = this.blds.get(this.bAt[c]); if (!b) return 1; const w = this.wall[c]; if (n === this.wild) return 0;
+    if (b.n === n || (n < this.count && (this.pair(b.n, n).ally || this.pair(b.n, n).open))) return w === 2 ? 1 : 0;
+    return this.hostile(n, b.n) ? (w === 2 ? 12 : 18) + (b.hp / b.mhp) * 8 : 0;
+  }
+  /** May this nation walk over the cell, as far as walls go? */
+  passes(n: number, c: number) { return !this.wall[c] || (this.wall[c] === 2 && this.toll(n, c) === 1); }
+  knows(n: number, tech: string) { return this.nations[n].techs[IX[tech]]; }
+  techName(id: string) { return TECHS[IX[id]].name; }
+  near(c: number, r: number, f: (u: Unit) => boolean) { for (const u of this.units.values()) if (f(u) && dist(this.w.geo, u.c, c) < r) return true; return false; }
+  redoRoads() { this.road.fill(0); for (const r of this.roads) { const to = Math.floor(r.k * r.cells.length + 1e-6); for (let i = 0; i < to; i++) this.road[r.cells[i]] = this.cutAt.has(r.cells[i]) ? 2 : 1; } this.ev.push({ k: 'roads' }); }
   canStand(c: number) { return this.w.land[c] >= 0 && this.w.rough[c] < 2 && !this.blocked[c]; }
   capital(n: number): City | null { let best: City | null = null; for (const c of this.cities.values()) if (c.n === n && (!best || (c.cap && !best.cap) || (c.cap === best.cap && c.id < best.id))) best = c; return best; }
   nearestCity(n: number, c: number, ally = false): City | null { let b: City | null = null, d = 1e9; for (const k of this.cities.values()) if (k.n === n || (ally && k.n !== n && this.pair(k.n, n).ally)) { const e = dist(this.w.geo, k.c, c); if (e < d) { d = e; b = k; } } return b; }
@@ -129,6 +148,7 @@ export class Game {
     for (const id in n.proj) add(PROJ[id]?.eff);
     if (n.gov) add(GOV[n.gov].eff); if (n.govT > 0) add({ rate_all: -0.15, morale: -0.1 });
     if (n.dec) add(DECREE[n.dec].eff);
+    for (const c of this.cities.values()) if (c.n === n.id && c.show) add(ITEM[c.show]?.eff);
     cap = Math.round(cap);
     n.mods = m;
     n.cap = Math.min(POP_MAX, cap + (m.pop_cap ?? 0));
@@ -147,7 +167,7 @@ export class Game {
     const speed = L.speed * (1 + m('speed_all') + (fam === 'cav' ? m('speed_cav') : fam === 'ship' ? m('speed_ship') : 0) + (u?.speed ?? 0)) * (tier >= 7 && L.domain === 'land' ? 1.12 : 1);
     return { hp, atk, range: rng, speed, sight: L.sight + m('sight') };
   }
-  stats(u: Unit, keep = false) { const s = this.unitPower(u.n, u.line, u.tier, u.uq); const f = keep && u.mhp > 0 ? u.hp / u.mhp : 1; u.mhp = s.hp; u.hp = s.hp * f; }
+  stats(u: Unit, keep = false) { const s = this.unitPower(u.n, u.line, u.tier, u.uq); const f = keep && u.mhp > 0 ? u.hp / u.mhp : 1; u.mhp = s.hp * (u.hero ? 1.5 * (1 + (heroOf(this, u.n, u.hero)?.lv ?? 1) * 0.12) : 1); u.hp = u.mhp * f; }
   uniqueFor(n: number, line: Line, tier: number): number { return this.civ(n).units.findIndex((u) => u.line === line && u.tiers.includes(tier)); }
   tierOf(n: number, line: Line): number {
     if (AGED.includes(line)) return line === 'sub' || line === 'missile' || line === 'nuke' ? (this.nations[n].tiers[line] ? this.nations[n].age : 0) : this.nations[n].age;
@@ -245,8 +265,9 @@ export class Game {
     if (w.land[c] < 0 && !(d.need === 'rare' && w.rare[c] >= 0)) return 'Needs dry land';
     if (w.rough[c] === 2) return 'Too steep';
     if (this.owner[c] !== n) return 'Outside your borders';
-    if (this.bAt[c]) return 'Occupied';
-    for (let k = 0; k < 6; k++) { const m = w.geo.nb[c * 6 + k]; if (m >= 0 && this.bAt[m]) return 'Too close to another building'; }
+    const wallB = this.wall[c] && (d.need === 'rare' || d.need === 'oil'); if (this.bAt[c] && !wallB) return this.wall[c] ? 'The wall stands here' : 'Occupied';
+    if (this.road[c]) return 'A road runs here'; if (type !== 'city' && this.cities.get(this.ownCity[c])?.job === 'road' && this.roads.some((r) => r.k < 1 && r.cells.includes(c))) return 'A road will run here';
+    for (let k = 0; k < 6; k++) { const m = w.geo.nb[c * 6 + k]; if (m >= 0 && this.bAt[m]) { if (this.wall[m] === 2) return 'Keep the gate clear'; if (!this.wall[m]) return 'Too close to another building'; } }
     const home = this.cities.get(this.ownCity[c]);
     if (type !== 'city' && home && (d.lvl ?? 1) > home.lvl) return d.lvl === 3 ? `Needs a City. ${home.name} is a ${LEVELS[home.lvl - 1].name}` : `Needs a Town. ${home.name} is a Post`;
     if (d.capital && !home?.cap) return 'Only in your capital';
@@ -268,24 +289,25 @@ export class Game {
     const cost = this.buildCost(n, type); if (!free) { if (!this.can(n, cost)) return null; this.pay(n, cost); }
     const b = this.place(n, type, c, this.ownCity[c], false); this.assign(this.nations[n]); return b;
   }
-  place(n: number, type: string, c: number, city: number, done: boolean): Building {
+  place(n: number, type: string, c: number, city: number, done: boolean, quiet = false): Building {
+    if (this.wall[c]) this.removeB(this.blds.get(this.bAt[c])!);
     const d = BLD[type], id = this.nextId++;
     const mhp = this.bldHp(n, type);
     const b: Building = { id, n, type, city: city || id, c, hp: done ? mhp : mhp * 0.15, mhp, prog: done ? 1 : 0, workers: 0, crew: 0, rich: this.richness(n, d, c), q: [], rally: -1, cd: 0, tgt: 0, hit: -99, age: this.nations[n].age, loop: false, born: this.t, lv: 1, up: -1, pj: '', pp: 0, ms: 0 };
-    this.blds.set(id, b); this.bldsOf[n].push(b); this.bAt[c] = id; if (this.w.land[c] >= 0) this.blocked[c] = 1;
+    this.blds.set(id, b); this.bldsOf[n].push(b); this.bAt[c] = id; if (this.w.land[c] >= 0) this.blocked[c] = 1; if (isWall(type)) this.wall[c] = type === 'gate' ? 2 : 1;
     if (this.w.feat[c] === F_TREES || this.w.feat[c] === F_ROCK || this.w.feat[c] === F_GAME) this.w.feat[c] = F_NONE;
     if (d.unique) this.uniq[type] = id;
     // anyone standing here steps aside
     for (const u of this.units.values()) if (u.c === c && LINES[u.line].domain === 'land') { for (let k = 0; k < 6; k++) { const m = this.w.geo.nb[c * 6 + k]; if (m >= 0 && this.canStand(m)) { this.setPos(u, m); break; } } }
-    this.ev.push({ k: 'placed', id, n, type, c });
+    if (!quiet) this.ev.push({ k: 'placed', id, n, type, c });
     return b;
   }
-  bldHp(n: number, type: string, lv = 1) { const a = Math.pow(1.22, this.nations[n].age - 1), strong = type === 'city' || type === 'fort' || type === 'tower'; return BLD[type].hp * a * (type === 'city' ? LEVELS[lv - 1].hp : 1 + (lv - 1) * 0.25) * (1 + (strong ? this.mod(n, 'city_hp') : 0)); }
+  bldHp(n: number, type: string, lv = 1) { if (isWall(type)) { const W = WALLS[lv - 1]; return BLD[type].hp * W.hp * Math.pow(1.22, Math.min(this.nations[n].age, W.till) - 1) * (1 + this.mod(n, 'city_hp')); } const a = Math.pow(1.22, this.nations[n].age - 1), strong = type === 'city' || type === 'fort' || type === 'tower'; return BLD[type].hp * a * (type === 'city' ? LEVELS[lv - 1].hp : 1 + (lv - 1) * 0.25) * (1 + (strong ? this.mod(n, 'city_hp') : 0)); }
   hpOf(b: Building) { return this.bldHp(b.n, b.type, b.type === 'city' ? this.cities.get(b.id)?.lvl ?? 1 : b.lv); }
-  private rehp(b: Building) { const f = b.hp / b.mhp; b.mhp = this.hpOf(b); b.hp = b.mhp * f; }
+  rehp(b: Building) { const f = b.hp / b.mhp; b.mhp = this.hpOf(b); b.hp = b.mhp * f; }
   demolish(id: number) { const b = this.blds.get(id); if (!b || b.type === 'city') return; const c = this.buildCost(b.n, b.type); c.forEach((v, i) => (this.nations[b.n].res[i] += v * (b.prog < 1 ? 0.8 : 0.35))); this.removeB(b); this.refresh(this.nations[b.n]); this.assign(this.nations[b.n]); }
   removeB(b: Building) {
-    this.blds.delete(b.id); this.bldsOf[b.n] = this.bldsOf[b.n].filter((x) => x !== b); this.bAt[b.c] = 0; this.blocked[b.c] = 0;
+    this.blds.delete(b.id); this.bldsOf[b.n] = this.bldsOf[b.n].filter((x) => x !== b); this.bAt[b.c] = 0; this.blocked[b.c] = 0; if (this.wall[b.c]) { this.wall[b.c] = 0; wallLost(this, b); }
     if (this.uniq[b.type] === b.id) delete this.uniq[b.type];
     if (this.un?.b === b.id) this.un = null;
     if (BLD[b.type].border) this.terrDirty = true;
@@ -294,7 +316,7 @@ export class Game {
     const t = this.tierOf(n, line);
     if (!t) return line === 'sub' || line === 'missile' || line === 'nuke' ? 'Your Laboratory must develop this' : 'Needs a new technology';
     if (line === 'settler' && this.nations[n].cities + this.byNation[n].filter((u) => u.line === 'settler').length + this.queued(n, 'settler') >= this.nations[n].cityLimit) return `City limit reached (${this.nations[n].cityLimit})`;
-    if (line === 'general' && this.byNation[n].filter((u) => u.line === 'general').length + this.queued(n, 'general') >= 1 + Math.floor(this.nations[n].cities / 2)) return 'One per two cities';
+    if (line === 'general') return 'Commanders are chosen, not trained';
     return '';
   }
   queued(n: number, line: Line): number { let k = 0; for (const b of this.bldsOf[n]) for (const q of b.q) if (q.line === line) k++; return k; }
@@ -314,7 +336,7 @@ export class Game {
 
   spawn(n: number, line: Line, c: number): Unit {
     const id = this.nextId++, tier = line === 'beast' ? 1 : Math.max(1, this.tierOf(n, line)), p = this.w.geo.p;
-    const u: Unit = { id, n, line, tier, uq: line === 'beast' ? -1 : this.uniqueFor(n, line, tier), x: p[c * 3], y: p[c * 3 + 1], z: p[c * 3 + 2], c, hx: 0, hy: 0, hz: 0, hp: 1, mhp: 0, mor: 100, xp: 0, o: { k: 'idle', c, t: 0 }, path: [], pi: 0, dest: c, stance: LINES[line].civilian || line === 'scout' ? 1 : 0, form: 0, cd: 0, tgt: 0, hit: -99, rout: 0, still: 0, buff: 0, march: 0, ab: 0, base: 0, mv: false, dmgBy: -1, repath: 0, home: 0, fuel: 0, down: false };
+    const u: Unit = { id, n, line, tier, uq: line === 'beast' ? -1 : this.uniqueFor(n, line, tier), x: p[c * 3], y: p[c * 3 + 1], z: p[c * 3 + 2], c, hx: 0, hy: 0, hz: 0, hp: 1, mhp: 0, mor: 100, xp: 0, o: { k: 'idle', c, t: 0 }, path: [], pi: 0, dest: c, stance: LINES[line].civilian || line === 'scout' ? 1 : 0, form: 0, cd: 0, tgt: 0, hit: -99, rout: 0, still: 0, buff: 0, march: 0, ab: 0, base: 0, mv: false, dmgBy: -1, repath: 0, home: 0, fuel: 0, down: false, led: 0, hero: 0, near: false, fort: 0, guard: 0 };
     const a = -1.57 + (hash(id) - 0.5) * 1.1, t = Math.abs(u.y) > 0.9 ? [1, 0, 0] : [0, 1, 0];
     let ex = t[1] * u.z - t[2] * u.y, ey = t[2] * u.x - t[0] * u.z, ez = t[0] * u.y - t[1] * u.x; const l = Math.hypot(ex, ey, ez); ex /= l; ey /= l; ez /= l;
     const nx = u.y * ez - u.z * ey, ny = u.z * ex - u.x * ez, nz = u.x * ey - u.y * ex;
@@ -329,7 +351,7 @@ export class Game {
     const l = this.byNation[u.n], i = l.indexOf(u); if (i >= 0) l.splice(i, 1);
     if (u.n < this.count) this.nations[u.n].stats.lost++;
     if (by >= 0 && by < this.count) this.nations[by].stats.kills++;
-    this.ev.push({ k: 'die', id: u.id, line: u.line, n: u.n, x: u.x, y: u.y, z: u.z });
+    this.ev.push({ k: 'die', id: u.id, line: u.line, n: u.n, x: u.x, y: u.y, z: u.z }); if (u.hero) heroFell(this, u, by);
   }
   travel(u: Unit): Travel {
     const n = this.nations[u.n], ocean = n?.techs[IX.navigation], coast = n?.techs[IX.sailing];
@@ -338,7 +360,8 @@ export class Game {
   }
   /** Send units somewhere together; each gets its own spot around the target. */
   order(ids: number[], k: Order['k'], c: number, t = 0) {
-    const all = ids.map((i) => this.units.get(i)).filter((u): u is Unit => !!u && u.rout <= 0);
+    const set = new Set(ids); for (const i of ids) { const u = this.units.get(i); if (u?.hero) for (const a of armyOf(this, u.n, u.hero)) set.add(a.id); } // an army goes where its commander goes
+    const all = [...set].map((i) => this.units.get(i)).filter((u): u is Unit => !!u && u.rout <= 0);
     const wing = all.filter((u) => AIR_REACH[u.line]); if (wing.length) this.fly(wing, k, c, t);
     const us = all.filter((u) => !AIR_REACH[u.line]);
     if (!us.length) return;
@@ -348,7 +371,7 @@ export class Game {
       const rank = (u: Unit) => ({ inf: 0, sword: 1, cav: 1, light: 2, general: 2, ranged: 3, siege: 4, supply: 5, ship: 0, sub: 1, capital: 2, carrier: 4 } as Record<string, number>)[u.line] ?? 3;
       const sorted = [...us].sort((a, b) => rank(a) - rank(b));
       const step = us[0].form === 1 ? 2 : 1; // loose order spreads out
-      const spots = disc(this.w.geo, c, 3 + Math.ceil(Math.sqrt(us.length)) * step);
+      const spots = disc(this.w.geo, c, 3 + Math.ceil(Math.sqrt(us.length)) * step), row = this.ranks(us, c, step);
       const used = new Set<number>();
       // closest spots to the front rank, along the direction of travel
       const lead = sorted[0]; const P = this.w.geo.p;
@@ -358,7 +381,7 @@ export class Game {
       for (const u of sorted) {
         const air = LINES[u.line].domain === 'air', sea = LINES[u.line].domain === 'sea';
         let spot = c;
-        for (const { s } of list) {
+        for (const { s } of row ? [...list].sort((a, b) => row(u, a.s) - row(u, b.s)) : list) {
           if (used.has(s)) continue;
           if (step === 2 && this.w.geo.nb.subarray(s * 6, s * 6 + 6).some((m) => used.has(m))) continue;
           if (air || (sea ? this.w.land[s] < 0 : this.w.land[s] === this.w.land[c] && (this.w.land[s] < 0 || this.canStand(s)))) { spot = s; break; }
@@ -374,8 +397,16 @@ export class Game {
   }
   go(u: Unit, o: Order, dest: number) {
     u.o = o; u.dest = dest; u.tgt = 0; u.pi = 0;
-    u.path = LINES[u.line].domain === 'air' ? [dest] : u.c === dest ? [] : this.pf.find(this.travel(u), u.c, dest);
+    u.path = LINES[u.line].domain === 'air' ? [dest] : u.c === dest ? [] : this.pf.find(this.travel(u), u.c, dest, 1e9, u.n);
     if (LINES[u.line].domain !== 'air' && u.path.length) u.dest = u.path[u.path.length - 1];
+  }
+  /** Line of battle: the front row faces the way the troops are going, bows behind it, engines at the back. Gives the fit of a spot for a unit. */
+  private ranks(us: Unit[], c: number, step: number): ((u: Unit, s: number) => number) | null {
+    const land = us.filter((u) => LINES[u.line].domain === 'land'); if (land.length < 4) return null; const P = this.w.geo.p, cx = P[c * 3], cy = P[c * 3 + 1], cz = P[c * 3 + 2];
+    let x = 0, y = 0, z = 0; for (const u of land) { x += u.x; y += u.y; z += u.z; } let fx = cx * land.length - x, fy = cy * land.length - y, fz = cz * land.length - z; const d = fx * cx + fy * cy + fz * cz; fx -= cx * d; fy -= cy * d; fz -= cz * d; const l = Math.hypot(fx, fy, fz); if (l * this.R < land.length * 1.5) return null; fx /= l; fy /= l; fz /= l;
+    const sx = cy * fz - cz * fy, sy = cz * fx - cx * fz, sz = cx * fy - cy * fx, wide = Math.max(2, Math.sqrt(land.length) * 1.1) * step;
+    const at = (u: Unit) => (({ inf: 1.7, sword: 1.7, cav: 0.9, light: 0.9, general: 0.1, ranged: 0, siege: -1.5, supply: -2.2 }) as Record<string, number>)[u.line] ?? 0;
+    return (u, s) => { const dx = (P[s * 3] - cx) * this.R, dy = (P[s * 3 + 1] - cy) * this.R, dz = (P[s * 3 + 2] - cz) * this.R, f = dx * fx + dy * fy + dz * fz, a = dx * sx + dy * sy + dz * sz, rider = u.line === 'cav' || u.line === 'light'; return Math.abs(f - at(u) * step) * 1.7 + (rider ? Math.abs(Math.abs(a) - wide) : Math.abs(a)) * 0.75 + (this.w.feat[s] === F_TREES || this.w.feat[s] === F_ROCK ? 0.8 : 0); };
   }
   stop(ids: number[]) { for (const i of ids) { const u = this.units.get(i); if (u) { u.o = { k: 'idle', c: u.c, t: 0 }; u.path = []; u.pi = 0; u.tgt = 0; u.dest = u.c; } } }
   speedOf(u: Unit): number { return this.unitPower(u.n, u.line, u.tier, u.uq).speed; }
@@ -397,30 +428,32 @@ export class Game {
     for (const x of disc(this.w.geo, c, 1)) if (this.w.feat[x] !== F_OIL) this.w.feat[x] = F_NONE;
     const b = this.place(n, 'city', c, id, capital);
     if (!capital) b.prog = 0.35;
-    const city: City = { lvl: capital ? 2 : 1, up: -1, id: b.id, b: b.id, n, name, c, pop: 3, grow: 0, first: n, cap: capital, capBy: -1, capT: 0, unrest: 0 };
+    const city: City = { wl: 0, gap: 0, job: '', jp: 0, jl: 0, show: '', lvl: capital ? 2 : 1, up: -1, id: b.id, b: b.id, n, name, c, pop: 3, grow: 0, first: n, cap: capital, capBy: -1, capT: 0, unrest: 0 };
     this.cities.set(city.id, city); this.nations[n].cities++; b.mhp = this.hpOf(b); b.hp = capital ? b.mhp : b.mhp * 0.4; this.terrDirty = true;
     this.ev.push({ k: 'found', n, city: city.id });
     return city;
   }
-  capture(city: City, by: number) {
+  capture(city: City, by: number, gift = false) {
     const from = city.n, A = this.nations[from], B = this.nations[by];
     for (const b of [...this.bldsOf[from]]) if (b.city === city.id) {
       b.q = []; b.up = -1; b.pj = ''; b.workers = b.type === 'silo' ? b.workers : 0;
       const d = BLD[b.type];
-      if (b.type !== 'city' && (b.prog < 1 || b.type === 'palace' || (d.perNation && this.bldCount(by, b.type) >= d.perNation) || (d.cat === 'military' && this.rng.next() < 0.5) || this.rng.next() < 0.18)) { this.ev.push({ k: 'raze', id: b.id, type: b.type, n: from, c: b.c }); this.removeB(b); continue; }
+      if (isWall(b.type) && (b.prog < 1)) { this.removeB(b); continue; } if (!gift && !isWall(b.type) && b.type !== 'city' && (b.prog < 1 || b.type === 'palace' || (d.perNation && this.bldCount(by, b.type) >= d.perNation) || (d.cat === 'military' && this.rng.next() < 0.5) || this.rng.next() < 0.18)) { this.ev.push({ k: 'raze', id: b.id, type: b.type, n: from, c: b.c }); this.removeB(b); continue; }
       this.bldsOf[from].splice(this.bldsOf[from].indexOf(b), 1); this.bldsOf[by].push(b); b.n = by; b.mhp = this.hpOf(b); b.hp = Math.min(b.hp, b.mhp); if (b.type === 'city') b.hp = b.mhp * 0.35;
     }
-    city.n = by; city.pop = Math.max(2, Math.floor(city.pop * 0.65)); city.capBy = -1; city.capT = 0; city.unrest = 75; city.up = -1;
-    A.cities--; B.cities++; B.stats.taken++; this.terrDirty = true;
+    city.n = by; if (!gift) city.pop = Math.max(2, Math.floor(city.pop * 0.65)); city.capBy = -1; city.capT = 0; city.unrest = 75; city.up = -1; city.job = ''; city.jp = 0;
+    A.cities--; B.cities++; this.terrDirty = true; if (gift) { for (const n of [A, B]) if (n.alive) { this.refresh(n); this.assign(n); } return; } B.stats.taken++;
+    if (city.show) this.ev.push({ k: 'item', n: by, item: city.show, how: 'taken', c: city.c, from });
     this.ev.push({ k: 'capture', n: by, from, city: city.id });
     B.bad = Math.min(60, B.bad + (city.first === by ? 0 : 7));
-    this.grudge[from][by] -= city.first === from ? 30 : 12;
+    this.grudge[from][by] -= city.first === from ? 30 : 12; const own = city.first === by;
     if (A.cities <= 0) this.eliminate(from, by);
     for (const n of [A, B]) if (n.alive) { this.refresh(n); this.assign(n); }
+    if (!own && B.alive) { const ch = { city: city.id, from, t: this.t }; if (B.human && !this.headless && !B.ai) { this.choices = this.choices.filter((x) => x.city !== city.id); this.choices.push(ch); } else aiFate(this, B, ch); }
   }
   eliminate(n: number, by: number) {
-    const N = this.nations[n]; if (!N.alive) return;
-    N.alive = false; for (const u of [...this.byNation[n]]) this.kill(u);
+    const N = this.nations[n]; if (!N.alive) return; for (const h of N.heroes) { const u = this.units.get(h.u); if (u) u.hero = 0; }
+    N.alive = false; plunder(this, n, by); for (const u of [...this.byNation[n]]) this.kill(u);
     for (const b of [...this.bldsOf[n]]) { this.ev.push({ k: 'raze', id: b.id, type: b.type, n, c: b.c }); this.removeB(b); }
     for (let o = 0; o < this.count; o++) if (o !== n) { const p = this.pair(n, o); p.war = p.ally = p.trade = p.open = p.pact = false; }
     this.offers = this.offers.filter((o) => o.from !== n && o.to !== n); this.terrDirty = true;
@@ -477,7 +510,7 @@ export class Game {
   /** Everything that needs builders, oldest first. Settlers raise their own new city. */
   sites(id: number): { b: Building; max: number }[] {
     const o: { b: Building; max: number }[] = [];
-    for (const b of this.bldsOf[id]) { if (b.type === 'city') { if ((this.cities.get(b.id)?.up ?? -1) >= 0) o.push({ b, max: GROW_CREW }); } else if (b.prog < 1 || b.up >= 0) o.push({ b, max: crewOf(BLD[b.type]) }); }
+    for (const b of this.bldsOf[id]) { if (b.type === 'city') { const c = this.cities.get(b.id); if (c && (c.up >= 0 || c.job)) o.push({ b, max: GROW_CREW }); } else if (!isWall(b.type) && (b.prog < 1 || b.up >= 0)) o.push({ b, max: crewOf(BLD[b.type]) }); }
     return o;
   }
   /** Citizens without a job: they build, or wait for something to build. */
@@ -510,6 +543,7 @@ export class Game {
   workLeft(b: Building): number {
     const d = BLD[b.type], city = b.type === 'city' ? this.cities.get(b.id) : null;
     if (b.prog < 1) return workOf(d) * (1 - b.prog); if (city && city.up >= 0) return LEVELS[city.lvl].time * BUILD_K * (1 - city.up);
+    if (city?.job === 'wall') return WALLS[city.jl - 1].work * (city.jl === city.wl ? 0.6 : 1) * (1 - city.jp); if (city?.job === 'road') return (12 + (this.roads.find((r) => r.a === city.id && r.k < 1)?.cells.length ?? 8) * 3.2) * (1 - city.jp);
     return b.up >= 0 ? workOf(d) * (b.lv === 1 ? 1.1 : 1.5) * (1 - b.up) : 0;
   }
   crewMax(b: Building) { return b.type === 'city' ? GROW_CREW : crewOf(BLD[b.type]); }
@@ -551,11 +585,12 @@ export class Game {
       if (!own && (!p!.trade || p!.war)) continue;
       if (this.w.land[c.c] !== this.w.land[m.c] && !canSail) continue;
       const d = dist(this.w.geo, m.c, c.c);
-      cand.push({ a: m.city, b: c.id, v: (own ? 0.5 : 1.15) * (0.1 * Math.sqrt(d)) * (0.6 + c.pop / 34) * (0.8 + n.age * 0.1) });
+      cand.push({ a: m.city, b: c.id, v: (own ? (this.linkedTo(m.city, c.id) ? 0.95 : 0.5) : 1.15) * (0.1 * Math.sqrt(d)) * (0.6 + c.pop / 34) * (0.8 + n.age * 0.1) });
     }
     cand.sort((a, b) => b.v - a.v);
     for (const c of cand) { if (n.routes.length >= max) break; if (used.has(c.b)) continue; used.add(c.b); n.routes.push(c); }
   }
+  linkedTo(a: number, b: number) { if (!this.roads.length) return false; return linked(this, a).has(b); }
   exchangeRate(n: number, from: number, to: number): number {
     const N = this.nations[n], base = (RES_DEFS[from].value / RES_DEFS[to].value) * (0.55 + this.mod(n, 'exchange'));
     return base * Math.max(0.25, 1 - N.trade[from] * 0.0009) / Math.max(1, 1 + -N.trade[to] * 0.0009);
@@ -590,7 +625,7 @@ export class Game {
     if (n.govT > 0 && --n.govT <= 0) this.refresh(n);
     if (n.dec && --n.decT <= 0) { n.dec = ''; this.refresh(n); }
     if (n.councilT > 0 && --n.councilT === COUNCIL_REST) this.sit(n);
-    for (const b of this.bldsOf[id]) if (b.pj) { b.pp += (1 + this.mod(id, 'research_speed') * 0.5 + (b.lv - 1) * 0.25) / PROJ[b.pj].time; if (b.pp >= 1) this.gainProject(n, b); }
+    for (const b of this.bldsOf[id]) if (b.pj) { b.pp += (1 + this.mod(id, 'research_speed') * 0.5 + (b.lv - 1) * 0.25) / this.pjTime(b.pj); if (b.pp >= 1) this.gainProject(n, b); }
     // research
     if (n.tech >= 0) {
       n.techP += (1 + this.mod(id, 'research_speed')) / TECHS[n.tech].time;
@@ -627,7 +662,7 @@ export class Game {
   spaceCost(n: number): Bag { return SPACE_PARTS[Math.min(3, this.nations[n].space)].cost.map((v) => Math.round((v * (1 + this.mod(n, 'space_cost')) * this.costK(n)) / 10) * 10); }
   launch(n: number): boolean { const N = this.nations[n]; if (N.space < 4 || N.flight >= 0 || !this.bldCount(n, 'space')) return false; N.flight = 0; this.ev.push({ k: 'launch', n }); return true; }
   ability(ids: number[], kind: 'rally' | 'march') {
-    for (const id of ids) { const g = this.units.get(id); if (!g || g.line !== 'general' || g.ab > this.t) continue; g.ab = this.t + 45;
+    for (const id of ids) { const g = this.units.get(id); if (!g || g.line !== 'general' || g.ab > this.t) continue; const s = heroOf(this, g.n, g.hero)?.s; g.ab = this.t + 45 * Math.max(0.35, 1 - (s?.horn ?? 0));
       for (const u of this.byNation[g.n]) if (dist(this.w.geo, u.c, g.c) < 6) { if (kind === 'rally') { u.mor = 100; u.rout = 0; u.buff = this.t + 14; } else u.march = this.t + 14; } }
   }
   /** One guided missile: a building or a squad or two. */
@@ -659,7 +694,7 @@ export class Game {
   // ───────────── settlements, upgrades, studies, government
   levelCost(n: number, city: City): Bag | null { const L = LEVELS[city.lvl]; if (!L) return null; const k = (1 + (this.nations[n].age - 1) * 0.3) * this.costK(n) * Math.max(0.5, 1 + this.mod(n, 'upgrade_cost')); return L.cost.map((v, i) => Math.round((v * (i === ADMIN ? 1 : k)) / 5) * 5); }
   whyNotLevel(city: City): string {
-    const L = LEVELS[city.lvl]; if (!L) return 'Fully grown'; if (city.up >= 0) return 'Already growing'; if (this.blds.get(city.b)!.prog < 1) return 'Still being founded'; if (city.unrest > 0) return 'Unrest';
+    const L = LEVELS[city.lvl]; if (!L) return 'Fully grown'; if (city.up >= 0) return 'Already growing'; if (city.job) return city.job === 'wall' ? 'Builders are on the walls' : 'Builders are on the road'; if (this.blds.get(city.b)!.prog < 1) return 'Still being founded'; if (city.unrest > 0) return 'Unrest';
     if (city.pop < L.pop) return `Needs ${L.pop} citizens`; return this.can(city.n, this.levelCost(city.n, city)!) ? '' : 'Not enough resources';
   }
   levelUp(city: City): boolean { if (this.whyNotLevel(city)) return false; this.pay(city.n, this.levelCost(city.n, city)!); city.up = 0; return true; }
@@ -676,7 +711,9 @@ export class Game {
     if (p.needs && !N.proj[p.needs]) return `Needs ${PROJ[p.needs].name}`; if (p.rare !== undefined && !this.hasRare(n, p.rare)) return `Needs ${RARES[p.rare].name.toLowerCase()}`; return this.can(n, this.projCost(n, p)) ? '' : 'Not enough resources';
   }
   study(b: Building, id: string): boolean { const p = PROJ[id]; if (!p || p.at !== b.type || b.pj || b.prog < 1 || this.whyNotProject(b.n, p)) return false; this.pay(b.n, this.projCost(b.n, p)); b.pj = id; b.pp = 0; return true; }
+  pjTime(id: string) { return id.startsWith('item:') ? ITEM[id.slice(5)]?.time ?? 20 : PROJ[id].time; }
   private gainProject(n: Nation, b: Building) {
+    if (b.pj.startsWith('item:')) { const item = b.pj.slice(5); b.pj = ''; b.pp = 0; n.vault.push(item); this.ev.push({ k: 'item', n: n.id, item, how: 'made', c: b.c, from: -1 }); return; }
     const p = PROJ[b.pj]; b.pj = ''; b.pp = 0; n.proj[p.id] = true; for (const l of p.units ?? []) n.tiers[l] = Math.max(1, n.age); this.refresh(n); this.ev.push({ k: 'project', n: n.id, id: p.id, c: b.c });
   }
   whyNotGov(n: number, id: string): string { const N = this.nations[n], G = GOV[id]; if (N.gov === id) return 'In power'; if (N.age < G.age) return `Needs the ${AGES[G.age - 1].name}`; if (!this.has(n, 'palace')) return 'Needs a Palace'; if (N.govT > 0) return 'The last change is still settling'; return this.can(n, govCost(N.age)) ? '' : 'Not enough administration'; }
@@ -713,10 +750,11 @@ export class Game {
       const b = this.blds.get(c.b)!, n = this.nations[c.n]; if (this.t - b.hit < 3) continue; c.up += (DT * b.crew * pace[c.n]) / (LEVELS[c.lvl].time * BUILD_K);
       if (c.up >= 1) { c.up = -1; c.lvl++; this.rehp(b); this.terrDirty = true; this.refresh(n); this.assign(n); this.ev.push({ k: 'level', n: c.n, city: c.id, lvl: c.lvl }); }
     }
+    for (const c of this.cities.values()) if (c.job) { const b = this.blds.get(c.b)!; if (this.t - b.hit > 3) townWork(this, c, b.crew * pace[c.n], DT); }
     for (const b of this.blds.values()) {
       const n = this.nations[b.n];
       if (b.prog < 1) {
-        if (this.t - b.hit < 3) continue;
+        if (this.t - b.hit < 3 || isWall(b.type)) continue;
         const d = (DT * (b.type === 'city' ? SETTLERS : b.crew) * pace[b.n]) / workOf(BLD[b.type]); b.prog += d; b.hp = Math.min(b.mhp, b.hp + b.mhp * d * 0.85);
         if (b.prog >= 1) { b.prog = 1; n.stats.built++; if (BLD[b.type].border) this.terrDirty = true; this.refresh(n); this.assign(n); if (b.type === 'un') this.un = { b: b.id, next: this.t + 240, round: 0, last: null }; this.ev.push({ k: 'built', id: b.id, n: b.n, type: b.type, c: b.c }); }
         continue;
@@ -749,7 +787,7 @@ export class Game {
     const g = this.w.geo; this.seen.fill(0);
     const eyes: number[][] = this.explored.map(() => []);
     for (const u of this.units.values()) if (u.n < this.count) eyes[u.n].push(u.c, LINES[u.line].sight + this.mod(u.n, 'sight') + (this.w.rough[u.c] ? 1 : 0));
-    for (const b of this.blds.values()) eyes[b.n].push(b.c, b.prog < 1 ? 2 : (b.type === 'city' ? 8 : b.type === 'tower' ? 9 : b.type === 'fort' ? 9 : 4 + b.lv - 1) + this.mod(b.n, 'sight') * 0.5);
+    for (const b of this.blds.values()) if (!isWall(b.type)) eyes[b.n].push(b.c, b.prog < 1 ? 2 : (b.type === 'city' ? 8 : b.type === 'tower' ? 9 : b.type === 'fort' ? 9 : 4 + b.lv - 1) + this.mod(b.n, 'sight') * 0.5);
     for (let n = 0; n < this.count; n++) {
       if (!this.nations[n].alive) continue;
       const me = n === this.me && !this.headless, ex = this.explored[n], e = eyes[n];
@@ -770,7 +808,7 @@ export class Game {
     this.buildings();
     combatTick(this);
     if (this.tick % 5 === 0) this.sight();
-    if (this.tick % 10 === 3) beastsTick(this);
+    if (this.tick % 10 === 3) beastsTick(this); if (this.tick % 10 === 4) { heroTick(this); roadsTick(this); for (const c of [...this.choices]) if (this.t - c.t > 90 || this.cities.get(c.city)?.n !== this.me) decide(this, c, 'keep'); }
     if (this.tick % 10 === 6) diploTick(this);
     if (this.tick % 40 === 9) for (const x of this.nations) if (x.alive) this.tradeRoutes(x);
     if (this.tick % 100 === 50) for (const x of this.nations) if (x.alive) { x.hist.push(Math.round(x.gdp)); if (x.hist.length > 400) x.hist = x.hist.filter((_, i) => i % 2 === 0); }

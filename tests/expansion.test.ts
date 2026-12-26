@@ -56,5 +56,5 @@ describe('forces', () => {
 });
 describe('peoples', () => { it('gives each of the twenty its own building', () => { expect(new Set(CIVS.map((c) => c.ub.name)).size).toBe(20); for (const c of CIVS) { expect(BLD[c.ub.base], c.id).toBeTruthy(); expect(Object.keys(c.ub.eff).length, c.id).toBeGreaterThan(0); } }); });
 describe('saves', () => {
-  it('opens a match saved before the expansion and plays on', () => { const g = fromSave(readFileSync(new URL('./fixtures/save-v1.json', import.meta.url), 'utf8')); expect(g.units.size).toBe(101); expect(g.blds.size).toBe(276); run(g, 60); for (const n of g.nations) { expect(n.res.length).toBe(7); for (const r of n.res) expect(Number.isFinite(r)).toBe(true); } const h = fromSave(toSave(g)); expect(h.blds.size).toBe(g.blds.size); }, 30000);
+  it('opens a match saved before the expansion and plays on', () => { const g = fromSave(readFileSync(new URL('./fixtures/save-v1.json', import.meta.url), 'utf8')); expect([...g.units.values()].filter((u) => !u.guard).length).toBe(101); expect(g.hoards.length).toBe(12); expect(g.blds.size).toBe(276); run(g, 60); for (const n of g.nations) { expect(n.res.length).toBe(7); for (const r of n.res) expect(Number.isFinite(r)).toBe(true); } const h = fromSave(toSave(g)); expect(h.blds.size).toBe(g.blds.size); }, 30000);
 });
