@@ -7,6 +7,8 @@ import { CIVS } from '../data/civs';
 import { TECHS, TECHS_PER_AGE } from '../data/techs';
 import { AIR_REACH, LINES, NAVY, counter, type Line } from '../data/units';
 import { declareWar, propose, setTreaty, ballot } from './diplomacy';
+import { hideout, suspect } from './hide';
+import { F_TREES } from './world';
 import { front, nextLine, startDig, fieldCost } from './field';
 import { armyOf, bestSpec, craft, give, guards, heroUnit, hire, join, whyNotCraft, whyNotGive, whyNotHire } from './heroes';
 import { ITEMS, isTreasure, itemSlots } from '../data/heroes';
@@ -32,7 +34,7 @@ export function aiThink(g: Game, n: Nation) {
   army(g, n, save);
   roles(g, n, cities);
   command(g, n, cities);
-  entrench(g, n, cities, save);
+  entrench(g, n, cities, save); smokeOut(g, n);
   war(g, n, cities);
   if (g.t > ai.offerT) { ai.offerT = g.t + 22 + g.rng.next() * 26; talk(g, n); }
   endgame(g, n);
@@ -159,6 +161,15 @@ function defend(g: Game, n: Nation, cities: City[], save: Bag | null, have: Reco
   if (g.rng.next() < 0.12) for (const c of cities) { if (whyNotRoad(g, c)) continue; const to = roadTo(g, c)!; if (roadCost(g, c, to).every((v, r) => n.res[r] > v * 2.2) && affordable(g, n, roadCost(g, c, to), save)) return startRoad(g, c); }
   return false;
 }
+/** Someone shoots from inside one of our own houses: pull it down. Cheap houses go first. */
+function smokeOut(g: Game, n: Nation) {
+  for (const b of g.bldsOf[n.id]) if (suspect(g, b) && BLD[b.type].cat !== 'wonder' && !BLD[b.type].perNation && g.rng.next() < { easy: 0.06, medium: 0.14, hard: 0.22 }[g.s.diff]) { g.demolish(b.id); return; }
+}
+/** A few squads wait among the trees on the road to town. */
+function ambush(g: Game, n: Nation, stage: City, toward: number, mine: Unit[]) {
+  if (g.s.diff === 'easy' || g.rng.next() > 0.2) return; const w = g.w, d0 = dist(w.geo, stage.c, toward), W = disc(w.geo, stage.c, 5.8).filter((c) => w.feat[c] === F_TREES && g.canStand(c) && dist(w.geo, c, toward) < d0 - 1.5 && dist(w.geo, c, stage.c) > 3); if (!W.length) return;
+  const have = mine.filter((u) => w.feat[u.c] === F_TREES).length; if (have >= Math.min(4, mine.length * 0.3)) return; const u = mine.find((x) => x.o.k === 'idle' && !x.tgt && !x.led && (x.line === 'sword' || x.line === 'ranged' || x.line === 'inf') && w.feat[x.c] !== F_TREES); if (u) g.order([u.id], 'move', g.rng.pick(W));
+}
 /** From the Industrial Age: trenches, wire, traps and mines on the side the enemy will come from, bunkers behind them. */
 function entrench(g: Game, n: Nation, cities: City[], save: Bag | null) {
   if (n.age < 6 || g.digs.some((d) => d.n === n.id)) return; const D = g.s.diff, foes = wars(g, n.id), hot = foes.length > 0; if (g.rng.next() > (hot ? (D === 'easy' ? 0.2 : D === 'medium' ? 0.45 : 0.6) : 0.05)) return;
@@ -205,6 +216,7 @@ function army(g: Game, n: Nation, save: Bag | null) {
     for (const [l] of mix) if (train(l)) break;
   }
   if (n.age >= 3 && atWar && cnt('supply') < 1) train('supply'); if (n.age >= 6 && atWar && cnt('eng') < 2) train('eng');
+  if (n.age >= 5 && atWar && cnt('guer') < (threat || lost(g, id) ? (g.s.diff === 'easy' ? 1 : 3) : 0)) train('guer');
   const sea = g.w.landSize.length > 1 || g.w.map === 'ring' ? (g.w.map === 'islands' ? 2 : 1) : 0;
   if (n.age >= 3 && cnt('ship') < (atWar ? 3 : 1) * sea) train('ship', 1.2);
   if (n.age >= 5 && cnt('capital') < (atWar ? 2 : 1) * sea) train('capital', 1.3);
@@ -218,6 +230,8 @@ function army(g: Game, n: Nation, save: Bag | null) {
     else if (silo.ms && g.rng.next() < 0.2) { const t = g.bldsOf[ai.target].filter((b) => (b.type === 'city' ? b.hp > b.mhp * 0.4 : BLD[b.type].attack || b.type === 'airbase' || b.type === 'silo') && dist(g.w.geo, b.c, silo.c) < g.missileReach(id)); if (t.length) g.missileAt(id, silo, g.rng.pick(t).c); }
   }
 }
+/** Cities that used to be theirs and are now under an enemy. */
+const lost = (g: Game, n: number) => [...g.cities.values()].some((c) => c.n !== n && (c.first === n || c.was === n) && g.hostile(n, c.n));
 const walled = (g: Game, n: Nation) => n.ai!.target >= 0 && g.citiesOf(n.ai!.target).some((c) => c.wl > 0);
 const wars = (g: Game, n: number) => { const o: number[] = []; for (let i = 0; i < g.count; i++) if (i !== n && g.nations[i].alive && g.pair(i, n).war) o.push(i); return o; };
 
@@ -238,6 +252,7 @@ export function site(g: Game, n: Nation): number {
 function roles(g: Game, n: Nation, cities: City[]) {
   for (const u of g.byNation[n.id]) {
     if (u.o.k !== 'idle' || u.rout > 0) continue;
+    if (u.in) continue; if (u.line === 'guer') { const b = hideout(g, u, 40); if (b) g.order([u.id], 'hide', b.c, b.id); continue; }
     if (u.line === 'scout') g.order([u.id], 'explore', u.c);
     else if (u.line === 'settler') { const s = site(g, n); if (s >= 0) g.order([u.id], 'found', s); }
     else if (AIR_REACH[u.line]) { if (u.down && u.fuel >= 0.95 && u.hp > u.mhp * 0.6 && g.rng.next() < 0.25) sortie(g, n, u); }
@@ -297,6 +312,7 @@ function war(g: Game, n: Nation, cities: City[]) {
   if (ai.mode !== 'attack') {
     ai.mode = 'gather';
     const dug = front(g, stage), spot = dug >= 0 ? dug : nearLand(g, stage.c); const lag = mine.filter((u) => u.o.k === 'idle' && !u.tgt && dist(g.w.geo, u.c, stage.c) > 6); if (lag.length) g.order(lag.map((u) => u.id), 'move', spot);
+    ambush(g, n, stage, goal.c, mine);
     const ready = mine.filter((u) => dist(g.w.geo, u.c, stage.c) < 9 && u.hp > u.mhp * 0.6);
     const caution = g.s.diff === 'hard' ? 1.05 : g.s.diff === 'medium' ? 1.2 : 1.6;
     const engines = ready.filter((u) => u.line === 'siege').length, need = goal.wl && goal.gap < 2 && !g.trainable(id, 'siege') && g.t - g.pair(id, ai.target).since < 320 ? Math.min(3, goal.wl + 1) : 0;

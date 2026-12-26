@@ -31,7 +31,7 @@ export function fromSave(text: string): Game {
   for (const l of g.lairs) if (l.next === null) l.next = 1e9;
   unrle(d.f, g.w.feat); d.ex.forEach((e: number[], i: number) => unrle(e, g.explored[i]));
   for (const n of g.nations) { n.heroes ??= []; n.vault ??= []; }
-  for (const u of d.u) { u.led ??= 0; u.hero ??= 0; u.near ??= false; u.fort ??= 0; u.guard ??= 0; u.dug ??= 0; u.dig ??= -99; g.units.set(u.id, u); g.byNation[u.n].push(u); }
+  for (const u of d.u) { u.led ??= 0; u.hero ??= 0; u.near ??= false; u.fort ??= 0; u.guard ??= 0; u.dug ??= 0; u.dig ??= -99; u.in ??= 0; u.hid ??= false; u.loud ??= -99; u.amb ??= 0; g.units.set(u.id, u); g.byNation[u.n].push(u); }
   for (const b of d.b) { b.crew ??= 0; g.blds.set(b.id, b); g.bldsOf[b.n].push(b); g.bAt[b.c] = b.id; if (g.w.land[b.c] >= 0) g.blocked[b.c] = 1; if (b.type === 'wall' || b.type === 'gate') g.wall[b.c] = b.type === 'gate' ? 2 : 1; b.q = b.q.filter((q: { line: string }) => q.line !== 'general'); }
   for (const c of d.c) { c.wl ??= 0; c.gap ??= 0; c.job ??= ''; c.jp ??= 0; c.jl ??= 0; c.show ??= ''; g.cities.set(c.id, c); }
   for (const f of d.fw ?? []) { g.field.set(f.c, f); g.fk[f.c] = FIELD_IX[f.k as FieldKind]; } g.digs = d.dg ?? [];

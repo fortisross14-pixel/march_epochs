@@ -5,7 +5,7 @@ import type { FieldKind } from '../data/field';
 import type { MapId, SizeId } from './world';
 
 export type Difficulty = 'easy' | 'medium' | 'hard';
-export type OrderKind = 'idle' | 'move' | 'amove' | 'attack' | 'found' | 'explore';
+export type OrderKind = 'idle' | 'move' | 'amove' | 'attack' | 'found' | 'explore' | 'hide';
 export interface Order { k: OrderKind; c: number; t: number; }
 export interface Unit {
   id: number; n: number; line: Line; tier: number; uq: number; // uq: index of the civ's unique unit, or -1
@@ -20,6 +20,7 @@ export interface Unit {
   led: number; hero: number;              // the commander this squad follows; the commander this unit is
   near: boolean; fort: number;            // close to its commander; sheltered by walls of this level
   dug: number; dig: number;               // 1 in a trench, 2 beside a bunker; when it last took enemy works apart
+  in: number; hid: boolean; loud: number; amb: number; // the building it hides in; lying in wait in the woods; when it last gave itself away
   guard: number;                          // a beast that guards a treasure: its cell + 1
 }
 export interface Field { c: number; n: number; k: FieldKind; hp: number; mhp: number; sp: number; } // sp: nations that found this mine, as bits
@@ -34,13 +35,14 @@ export interface Building {
   crew: number;                           // citizens building, improving or enlarging it right now
   lv: number; up: number;                 // level 1-3, and progress of an upgrade (-1: none)
   pj: string; pp: number;                 // study under way, and its progress
+  sus?: number;                           // when someone last struck from inside
   ms: number;                             // guided missiles in store (workers counts the atomic ones)
 }
 export interface City {
   wl: number; gap: number;                // walls: level 0-3, and pieces missing
   job: '' | 'wall' | 'road'; jp: number; jl: number; // what the whole town is building, its progress, the wall level it will be
   show: string;                           // treasure on display
-  lvl: number; up: number;  id: number; b: number; n: number; name: string; c: number; pop: number; grow: number; first: number; cap: boolean; capBy: number; capT: number; unrest: number; }
+  lvl: number; up: number;  id: number; b: number; n: number; name: string; c: number; pop: number; grow: number; first: number; was?: number; cap: boolean; capBy: number; capT: number; unrest: number; }
 export interface Route { a: number; b: number; v: number; }
 export interface Nation {
   id: number; civ: number; human: boolean; alive: boolean; age: number; res: Bag; rate: number[]; gross: number[];
@@ -91,6 +93,7 @@ export type Ev =
   | { k: 'alert'; n: number; kind: 'attack' | 'starve' | 'winter' | 'pop' | 'idle' | 'rout' | 'crash'; c: number }
   | { k: 'walls'; n: number; city: number; lvl: number; fresh: boolean } | { k: 'road'; n: number; a: number; b: number; on: boolean } | { k: 'roads' }
   | { k: 'fate'; n: number; from: number; city: number; f: 'keep' | 'loot' | 'free'; to: number }
+  | { k: 'hid'; id: number; n: number; c: number; on: boolean } | { k: 'hint'; id: number; n: number; by: number; c: number } | { k: 'ambush'; n: number; from: number; c: number }
   | { k: 'field'; c: number; n: number; f: FieldKind; on: boolean; boom: boolean } | { k: 'dug'; n: number; f: FieldKind; c: number; m: number }
   | { k: 'hero'; n: number; id: number; what: 'hired' | 'level' | 'fell' | 'back'; by: number; c: number }
   | { k: 'item'; n: number; item: string; how: 'found' | 'made' | 'taken' | 'lost'; c: number; from: number }

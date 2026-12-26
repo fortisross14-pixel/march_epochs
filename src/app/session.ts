@@ -16,6 +16,7 @@ import { CIVS } from '../data/civs';
 import { ARMY_MAX, ITEM, WALLS, WAR, faceOf, itemArt } from '../data/heroes';
 import { armyOf, canJoin, heroOf, heroUnit, join, leave } from '../sim/heroes';
 import { isWall } from '../sim/works';
+import { ROOM, canHide, hideout, leaveB } from '../sim/hide';
 import { digCells, dropField, fieldCost, fieldsOf, startDig, whyNotField } from '../sim/field';
 import { FIELD, FIELD_MAX, LINE_MAX, type FieldKind } from '../data/field';
 import { View, cellDir } from '../render/view';
@@ -88,6 +89,8 @@ export class Session {
       case 'spacepart': this.toast(`${nm(e.n)} finished the ${SPACE_PARTS[e.part].name}`, SPACE_PARTS[e.part].icon, e.n === me ? 'good' : 'bad', -1, e.n); break;
       case 'launch': this.toast(e.n === me ? 'The colony ship is on its way' : `${nm(e.n)} launched a colony ship`, 'rocket', e.n === me ? 'good' : 'bad', g.bldsOf[e.n].find((b) => b.type === 'space')?.c ?? -1, e.n); break;
       case 'ecolead': this.toast(e.on ? `${nm(e.n)} took the economic lead. ${Math.round(g.ecoTime(e.n) / 60)} minutes to victory` : `${nm(e.n)} lost the economic lead`, 'chart', e.on === (e.n === me) ? 'good' : 'bad', -1, e.n); break;
+      case 'hint': if (e.n === me) { this.toast(`Shots from inside your ${g.bName(me, g.blds.get(e.id)?.type ?? 'house')}. Someone is hiding there`, 'hooded-figure', 'bad', e.c); this.alertC = e.c; this.ov.pulse(e.c); audio.play('alert'); } break;
+      case 'ambush': if (e.from === me) this.alert('ambush', e.c); else if (e.n === me) this.ov.float(e.c, 'Ambush!', '#ffcf6a'); break;
       case 'dug': if (e.n === me && e.m > 1) this.toast(`${FIELD[e.f].name} finished`, FIELD[e.f].icon, 'good', e.c); break;
       case 'field': if (e.boom && e.f === 'mine' && e.n === me && g.seen[e.c]) this.toast('One of your mines went off', 'mine-explosion', 'good', e.c); else if (e.boom && e.f === 'mine' && e.n !== me && g.byNation[me].some((u) => dist(g.w.geo, u.c, e.c) < 1.3)) this.alert('mine', e.c); break;
       case 'walls': if (e.n === me) { const c = g.cities.get(e.city)!; this.toast(e.fresh ? `${c.name} has its ${WALLS[e.lvl - 1].name}` : `The walls of ${c.name} are whole again`, 'stone-wall', 'good', c.c, undefined, ['war', WAR.wall + e.lvl - 1]); } break;
@@ -101,8 +104,8 @@ export class Session {
     }
   }
   private alert(kind: string, c: number) {
-    const now = this.g.t, T = { attack: ['Under attack', 'crossed-swords', 14], starve: ['Your people are starving', 'meat', 40], winter: ['Winter is coming. Farms will slow', 'snowflake-2', 60], pop: ['No room to grow. Build homes', 'house', 75], idle: ['Your scout has nothing left to find by land', 'spyglass', 30], jobs: ['People have no work. Build more workplaces', 'person', 90], crash: ['An aircraft had nowhere to land', 'jet-fighter', 10], mine: ['You walked into a minefield. Send Engineers first', 'minefield', 20], rout: ['Your troops are fleeing', 'run', 18] }[kind] as [string, string, number]; if (!T) return;
-    if (now - (this.hurtAt.get(kind) ?? -999) < T[2]) return; this.hurtAt.set(kind, now); const bad = kind === 'attack' || kind === 'starve' || kind === 'rout' || kind === 'mine'; this.toast(T[0], T[1], bad ? 'bad' : 'info', c); if (kind === 'attack' || kind === 'rout') { this.alertC = c; this.ov.pulse(c); audio.play('alert'); }
+    const now = this.g.t, T = { attack: ['Under attack', 'crossed-swords', 14], starve: ['Your people are starving', 'meat', 40], winter: ['Winter is coming. Farms will slow', 'snowflake-2', 60], pop: ['No room to grow. Build homes', 'house', 75], idle: ['Your scout has nothing left to find by land', 'spyglass', 30], jobs: ['People have no work. Build more workplaces', 'person', 90], crash: ['An aircraft had nowhere to land', 'jet-fighter', 10], ambush: ['Ambush! They were waiting in the woods', 'hidden', 14], mine: ['You walked into a minefield. Send Engineers first', 'minefield', 20], rout: ['Your troops are fleeing', 'run', 18] }[kind] as [string, string, number]; if (!T) return;
+    if (now - (this.hurtAt.get(kind) ?? -999) < T[2]) return; this.hurtAt.set(kind, now); const bad = kind === 'attack' || kind === 'starve' || kind === 'rout' || kind === 'mine' || kind === 'ambush'; this.toast(T[0], T[1], bad ? 'bad' : 'info', c); if (kind === 'attack' || kind === 'rout') { this.alertC = c; this.ov.pulse(c); audio.play('alert'); }
   }
 
   // ───────────── input
@@ -194,6 +197,8 @@ export class Session {
     if (k === 'stop') g.stop(ids); else if (k === 'stance') { const s = ((us[0].stance + 1) % 3) as 0 | 1 | 2; us.forEach((u) => (u.stance = s)); } else if (k === 'form') { const s = ((us[0].form + 1) % 3) as 0 | 1 | 2; us.forEach((u) => (u.form = s)); }
     else if (k === 'explore') g.order(ids.filter((i) => g.units.get(i)!.line === 'scout'), 'explore', us[0].c); else if (k === 'amove') this.setMode({ k: 'amove' }); else if (k === 'found') this.setMode({ k: 'found' });
     else if (k === 'join') { const list = us.filter((u) => canJoin(u) && !u.led); if (!list.length) return; const own = us.find((u) => u.hero), H = own ? heroOf(g, g.me, own.hero) : this.n.heroes.filter((h) => heroUnit(g, h) && armyOf(g, g.me, h.id).length < ARMY_MAX).sort((a, b) => dist(g.w.geo, heroUnit(g, a)!.c, list[0].c) - dist(g.w.geo, heroUnit(g, b)!.c, list[0].c))[0]; if (!H) return this.warn(this.n.heroes.length ? 'Every army is full' : 'You have no commander yet'); const k2 = join(g, H, g.me, list.map((u) => u.id)); if (!k2) return this.warn(`${H.name} leads ${ARMY_MAX} squads already`); this.toast(`${k2} ${k2 > 1 ? 'squads follow' : 'squad follows'} ${H.name}`, 'three-friends', 'good', -1, undefined, ['war', WAR.army]); }
+    else if (k === 'hide') { let k = 0; for (const u of us) if (u.line === 'guer' && !u.in) { const b = hideout(g, u); if (b) { g.order([u.id], 'hide', b.c, b.id); this.v.fx.ping(this.v.cellPos(b.c), '#c8ff9a'); k++; } } if (!k) return this.warn('No building to hide in nearby. Only in your own land, or land taken from you'); audio.play('order'); }
+    else if (k === 'comeout') { for (const u of us) if (u.in) leaveB(g, u); audio.play('order'); }
     else if (k === 'leave') { leave(g, ids); } else if (k === 'rally' || k === 'march') { const G = us.filter((u) => u.line === 'general'); if (!G.length) return; const ok = G.filter((u) => u.ab <= g.t); if (!ok.length) return this.warn(`Ready in ${Math.ceil(G[0].ab - g.t)} s`); g.ability(ok.map((u) => u.id), k); for (const u of ok) { const p = this.v.posOf(u.id); if (p) this.v.fx.wave(p.clone().multiplyScalar(1 + 0.1 / g.R), k === 'rally' ? '#ffd877' : '#a8e6ff', 6, 1); } audio.play('horn'); }
     this.bump();
   }
@@ -203,7 +208,7 @@ export class Session {
   cellAt(x: number, y: number) { const d = this.dirAt(x, y); return d ? nearest(this.g.w.geo, d.x, d.y, d.z, Math.max(0, this.hoverC)) : -1; }
   unitAt(x: number, y: number): Unit | null {
     let b: Unit | null = null, m = 1e9; const r = Math.max(15, Math.min(34, 420 / this.v.rig.dist));
-    for (const u of this.g.units.values()) { const v = this.v.units.get(u.id); if (!v?.vis) continue; const p = this.v.project(v.p.clone().multiplyScalar(this.g.R + v.alt + 0.25)); if (!p) continue; const d = Math.hypot(p.x - x, p.y - y); if (d < r && d < m) { m = d; b = u; } } return b;
+    for (const u of this.g.units.values()) { const v = this.v.units.get(u.id); if (!v?.vis && !(u.in && u.n === this.g.me)) continue; const p = this.v.project(u.in ? this.v.cellPos(u.c, 1.35) : v!.p.clone().multiplyScalar(this.g.R + v!.alt + 0.25)); if (!p) continue; const d = Math.hypot(p.x - x, p.y - y); if (d < r && d < m) { m = d; b = u; } } return b;
   }
   bldAt(c: number): Building | null { if (c < 0) return null; const g = this.g, id = g.bAt[c]; if (id) return g.blds.get(id) ?? null; for (const x of disc(g.w.geo, c, 1.4)) { const b = g.bAt[x] ? g.blds.get(g.bAt[x]) : null; if (b && !isWall(b.type) && (dist(g.w.geo, x, c) < 0.9 || b.type === 'city')) return b; } return null; }
   known(b: Building) { return b.n === this.g.me || !!this.g.explored[this.g.me][b.c]; }
@@ -251,6 +256,7 @@ export class Session {
     const us = this.units(); if (!us.length) return; const ids = us.map((u) => u.id), t = this.unitAt(x, y), bl = this.bldAt(c); if (!g.explored[g.me][c] && !us.some((u) => u.line === 'scout')) { /* marching into the unknown is allowed */ }
     if (us.every((u) => AIR_REACH[u.line])) { const w = us[0], h = g.homeCell(w); if (h >= 0 && dist(g.w.geo, h, c) > g.reach(w) && !(bl?.type === 'airbase' && bl.n === g.me)) return this.warn('Out of reach. Move them to a closer airbase'); if (us.every((u) => u.down && u.fuel < 0.9)) this.ov.note('Refuelling. They will go as soon as they can'); }
     const foe = t && t.n !== g.me ? t : bl && bl.n !== g.me && this.known(bl) ? bl : null;
+    const sneaks = bl && !t ? us.filter((u) => u.line === 'guer' && !canHide(g, u.n, bl)) : []; if (sneaks.length && bl) { g.order(sneaks.slice(0, ROOM).map((u) => u.id), 'hide', bl.c, bl.id); this.v.fx.ping(this.v.cellPos(bl.c), '#c8ff9a'); audio.play('order'); if (sneaks.length < us.length && bl.n === g.me) g.order(us.filter((u) => !sneaks.includes(u)).map((u) => u.id), 'move', c); return; }
     if (foe) { if (g.hostile(g.me, foe.n)) { const can = us.filter((u) => canHit(u, foe) && !LINES[u.line].civilian), rest = us.filter((u) => !can.includes(u)); if (can.length) { g.order(can.map((u) => u.id), 'attack', foe.c, foe.id); this.v.fx.ping(this.v.posOf(foe.id) ?? this.v.cellPos(c), '#ff6a4a', 1); audio.play('attack'); } if (rest.length) g.order(rest.map((u) => u.id), 'move', c); return; } if (t) { this.focusN.value = foe.n; this.warn(`You are at peace with ${g.civ(foe.n).name.replace(/^The /, 'the ')}`); return; } }
     if (us.length === 1 && us[0].line === 'settler' && !g.whyNotCity(g.me, c) && ctrl) g.order(ids, 'found', c); else g.order(ids, ctrl ? 'amove' : 'move', c); this.v.fx.ping(this.v.cellPos(c), ctrl ? '#ff8a5a' : '#c8ff9a'); audio.play('order');
   }

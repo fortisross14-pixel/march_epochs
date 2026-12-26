@@ -3,6 +3,7 @@ import { AGES } from '../data/base';
 import { BLD } from '../data/buildings';
 import { LINES } from '../data/units';
 import { FIELD } from '../data/field';
+import { lying, suspect } from '../sim/hide';
 import { SPEC } from '../data/heroes';
 import { cellDir } from '../render/view';
 import type { Session } from './session';
@@ -37,6 +38,9 @@ export class Overlay {
       if (b.prog < 1 && !wall) { const none = b.n === me && !b.crew; this.ring(p.x, p.y, 11, b.prog, none ? '#ff8a6a' : '#ffd36b', b.n === me ? (none ? 'sleepy' : 'hammer-nails') : ''); } else if (b.hp < b.mhp * 0.98) this.bar(p.x - 21, p.y, 42, b.hp / b.mhp, b.n === me ? '#9fe07a' : '#ff8a6a');
       if (b.n === me && q && b.prog >= 1) this.ring(p.x, p.y - 12, 11, q.p, '#8fe3c4', LINES[q.line].icon);
     }
+    // who hides where
+    const holes = new Map<number, number>(); for (const u of g.byNation[me]) if (u.in) holes.set(u.in, (holes.get(u.in) ?? 0) + 1);
+    if (!far) for (const b of g.blds.values()) { const own = holes.get(b.id) ?? 0, sus = !own && suspect(g, b) && (b.n === me || g.seen[b.c]); if (!own && !sus) continue; const p = v.project(v.cellPos(b.c, 1.35)); if (!p || p.x < -30 || p.x > W + 30 || p.y < -30 || p.y > H + 30) continue; const on = own && g.byNation[me].some((u) => u.in === b.id && s.sel.has(u.id)); c.fillStyle = on ? '#fff3cf' : 'rgba(24,22,24,.9)'; c.beginPath(); c.arc(p.x, p.y, 14, 0, 7); c.fill(); c.strokeStyle = own ? '#9fe07a' : `rgba(255,122,92,${0.6 + 0.4 * Math.sin(this.t * 6)})`; c.lineWidth = 2.5; c.stroke(); this.icon('hooded-figure', p.x, p.y, 18, on ? '#37302a' : own ? '#fff8e6' : '#ff9a7c'); if (own > 1) { c.fillStyle = '#fbf0d8'; c.font = `800 12px ${F}`; c.textAlign = 'center'; c.fillText(String(own), p.x + 13, p.y - 11); } }
     // lines being dug
     if (!far) for (const d of g.digs) if (d.n === me) { const p = v.project(v.cellPos(d.cells[Math.min(d.at, d.cells.length - 1)], 0.7)), none = !d.crew && !d.eng; if (p && p.x > -30 && p.x < W + 30 && p.y > -30 && p.y < H + 30) this.ring(p.x, p.y, 11, (d.at + d.p) / d.cells.length, none ? '#ff8a6a' : '#ffd36b', none ? 'sleepy' : FIELD[d.k].icon); }
     // treasures still out there
@@ -50,6 +54,7 @@ export class Overlay {
       const hurt = u.hp < u.mhp * 0.985; if (sel || hurt || s.hoverId === u.id || g.t - u.hit < 5) { const w = 30; this.bar(p.x - w / 2, p.y, w, u.hp / u.mhp, mine ? '#9fe07a' : wild || g.hostile(me, u.n) ? '#ff7a5c' : '#ffe08a'); if (mine && u.mor < 60) this.bar(p.x - w / 2, p.y + 6, w, u.mor / 100, u.rout > 0 ? '#ff5b4a' : '#7cc7e8', 2.5); }
       if (mine && grp.has(u.id)) { const k = grp.get(u.id)!, X = p.x - 23, Y = p.y + 2; c.fillStyle = sel ? '#ffd36b' : 'rgba(24,22,24,.85)'; c.beginPath(); c.roundRect(X - 7, Y - 8, 14, 15, 4); c.fill(); c.fillStyle = sel ? '#37302a' : '#fbf0d8'; c.font = `800 12px ${F}`; c.textAlign = 'center'; c.fillText(String(k), X, Y + 0.5); }
       if (u.hero && u.n < g.count) { const h = g.nations[u.n].heroes.find((x) => x.id === u.hero), Y = p.y - 15; if (h) { c.fillStyle = 'rgba(24,22,24,.9)'; c.beginPath(); c.arc(p.x, Y, 11.5, 0, 7); c.fill(); c.fillStyle = col; c.beginPath(); c.arc(p.x, Y, 10, 0, 7); c.fill(); this.icon(SPEC[h.spec].icon, p.x, Y, 14, '#fff8e6'); for (let i = 0; i < h.lv; i++) { c.fillStyle = '#ffd36b'; c.beginPath(); c.arc(p.x + (i - (h.lv - 1) / 2) * 5.5, Y - 14.5, 2, 0, 7); c.fill(); } } continue; }
+      if (mine && lying(u)) this.icon('hidden', p.x, p.y - 11, 16, '#c8ff9a');
       if (u.rout > 0) this.icon('run', p.x, p.y - 11, 15, '#fff0d8'); else if (mine && u.xp > 60 && sel) this.icon('rank-3', p.x + 21, p.y + 1, 10, '#ffd36b');
     }
     // cities
