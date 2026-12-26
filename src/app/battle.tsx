@@ -7,6 +7,7 @@ import { declareWar } from '../sim/diplomacy';
 import { Game } from '../sim/game';
 import { F_TREES } from '../sim/world';
 import { disc } from '../sim/geo';
+import { AGES } from '../data/base';
 import type { Line } from '../data/units';
 import { Btn } from '../ui/bits';
 import { settings } from './store';
@@ -29,7 +30,7 @@ export function Battle({ quit }: { quit: () => void }) {
   const s = stat.value; return <><canvas key={`${size.value}|${age.value}`} ref={ref} class="world" /><section class="panel btest"><h3>Practice battle</h3>
     <p class="fps"><b>{s.fps}</b> frames a second <small>slowest moments {s.low}</small></p><p>{s.men} soldiers on screen</p>
     <div class="srow"><span>Squads each</span><span class="seg">{SIZES.map((x) => <Btn key={x} on={size.value === x} onClick={() => (size.value = x)}>{x}</Btn>)}</span></div>
-    <div class="srow"><span>Age</span><span class="seg">{([['Bronze', 2], ['Classical', 3]] as const).map(([t, a]) => <Btn key={t} on={age.value === a} onClick={() => (age.value = a)}>{t}</Btn>)}</span></div>
+    <div class="srow ages"><span>Age: {AGES[age.value - 1].name}</span><span class="seg">{[1, 2, 3, 4, 5, 6, 7, 8].map((a) => <Btn key={a} label={AGES[a - 1].name} on={age.value === a} onClick={() => (age.value = a)}>{a}</Btn>)}</span></div>
     <div class="srow"><span>Graphics</span><span class="seg">{Q.map((t, i) => <Btn key={t} on={quality.value === i} onClick={() => { quality.value = i; view.current?.setQuality(i); }}>{t}</Btn>)}</span></div>
     <p class="dim">Wheel to zoom, drag to move. 30 or more feels smooth.</p><Btn onClick={quit}>Back to the game</Btn></section></>;
 }

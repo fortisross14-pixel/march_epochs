@@ -117,3 +117,4 @@ kbd { font: 800 .74em/1 var(--sans); background: #fbf0d8; color: #37302a; paddin
 .ver { border-top: 1px solid #ffffff22; padding-top: 13px; } .ver small { display: block; font-weight: 500; opacity: 0.7; } .ver p { margin: 8px 0 0; opacity: 0.85; }
 .btest { position: fixed; left: 18px; top: 18px; width: 340px; display: grid; gap: 11px; padding: 16px 18px; z-index: 5; } .btest h3, .btest p { margin: 0; } .btest .fps b { font-size: 34px; color: var(--gold); margin-right: 6px; } .btest .fps small { display: block; opacity: 0.75; } .btest .dim { opacity: 0.75; }
 .ver .btn:not(.gold), .btest > .btn { background: #3a4146; padding: 9px 14px; border-radius: 10px; box-shadow: 0 3px 0 #14181a; } .btest > .btn { justify-self: start; }
+.btest .ages { display: grid; gap: 5px; } .btest .ages .seg { justify-content: space-between; } .btest .ages .btn { padding: 6px 12px; }

@@ -13,7 +13,7 @@ import { Batch, U, modelDepth, modelMaterial } from './mat';
 import { Planet } from './planet';
 import { Rig } from './camera';
 import { FX, type ShotKind } from './fx';
-import { animal, unitModel, transport } from './models/units';
+import { aims, animal, unitModel, transport } from './models/units';
 import { Crews } from './crew';
 import { buildingModel, scaffold } from './models/buildings';
 import { bird } from './models/nature';
@@ -78,7 +78,7 @@ export class View {
         const a = this.posOf(e.from), b = this.posOf(e.to); const uv = this.units.get(e.from), src = g.units.get(e.from); if (!a || !b) continue; const cv = nearest(g.w.geo, e.x, e.y, e.z, src?.c ?? this.hint); if (!g.seen[cv] || !near(a)) continue;
         const L = e.line, t = e.tier, horse = L === 'cav' || L === 'light', boat = L === 'ship' || L === 'capital' || L === 'sub' || L === 'carrier', gun = (L === 'inf' || L === 'light') && t >= 6 || L === 'light' && t === 5 || L === 'sword' && t >= 7 || L === 'ranged' && t >= 5 || L === 'cav' && t >= 7 || L === 'siege' && t >= 5 || boat && t >= 5 || L === 'fighter';
         const uq = src && src.uq >= 0 ? g.civ(src.n).units[src.uq] : null, wp = uq?.look.weapon; const shooty = L !== 'beast' && L !== 'general' && L !== 'scout' && (L === 'ranged' || L === 'siege' && t > 2 || L === 'tower' || boat || L === 'fighter' || L === 'bomber' || gun || (horse && (wp === 'bow' || L === 'light' && t === 4 && !uq || uq?.look.mount === 'chariot')) || L === 'cav' && t === 2 && !uq || L === 'inf' && t >= 5 && wp !== 'katana' && wp !== 'greatsword');
-        if (uv) { uv.ad = L === 'siege' ? 0.9 : 0.5; uv.atk = gun ? -1 : 1; }
+        if (uv) { uv.ad = L === 'siege' ? 0.9 : 0.5; uv.atk = gun || aims(uv.key.slice(2)) ? -1 : 1; }
         const hitV = () => { const v = this.units.get(e.to) ?? this.blds.get(e.to); if (v) v.flash = 1; };
         const from = a.clone().multiplyScalar(1 + (L === 'tower' ? 0.85 : L === 'siege' ? 0.4 : 0.26) / g.R), to = b.clone().multiplyScalar(1 + 0.2 / g.R);
         if (!shooty) { hitV(); if (Math.random() < 0.6) this.fx.puff(to, { n: 2, c: '#ffe9c0', s: 0.045, v: 0.9, up: 0.6, life: 0.25, smoke: false }); this.onSound('clash', a); continue; }
@@ -159,7 +159,7 @@ export class View {
       const n = Math.max(1, Math.ceil((u.hp / u.mhp) * squad - 0.02)); if (n < v.n && v.n <= squad) this.fall(v, v.n, n); v.n = n;
       const go = u.mv && this.speed > 0 ? 1 : 0; v.walk += (go - v.walk) * Math.min(1, dt * 9); const mach = u.line === 'cav' || u.line === 'light' || u.line === 'supply' || u.line === 'scout'; v.ph += dt * this.speed * go * g.speedOf(u) * (mach ? 6.4 : 9.5);
       let atk = 0; if (v.ad > 0) { v.ad -= dt * Math.max(0.7, this.speed); const D = u.line === 'siege' ? 0.9 : 0.5, k = 1 - Math.max(0, v.ad) / D; atk = v.atk > 0 ? Math.max(0.001, k) : -Math.exp(-k * 7); } v.flash = Math.max(0, v.flash - dt * 6);
-      if (u.line === 'ranged' && u.tier < 4) { v.aim += ((u.tgt && !u.mv ? 1 : 0) - v.aim) * Math.min(1, dt * 7); if (atk <= 0) atk = Math.min(atk, -0.035 * v.aim); } // archers keep the bow up while they have a target
+      if (aims(v.key.slice(2))) { v.aim += ((u.tgt && !u.mv ? 1 : 0) - v.aim) * Math.min(1, dt * 7); if (atk <= 0) atk = Math.min(atk, -0.035 * v.aim); } // bows and guns stay up while there is a target
       const b = this.batch(sea ? `t|${g.nations[u.n]?.civ !== undefined && u.n < g.count ? g.civ(u.n).color : '#888888'}|${Math.min(8, u.tier)}` : v.key), lay = LAY[Math.min(4, squad)], sp = u.form === 2 ? 0.82 : u.form === 1 ? 1.35 : 1;
       if (dom === 'air') { const idle = 1 - v.walk; v.lift += dt * 0.9 * (this.speed ? 1 : 0); this.frame(v.p, v.h.x, v.h.y, v.h.z, v.alt, u.down ? 0.62 : 1.05, M); if (u.down) { const i = u.id % 6; M.multiply(N4.makeTranslation(deck ? -0.12 : (i % 3) * 0.72 - 0.72, 0, deck ? (i % 4) * 0.5 - 0.75 : i < 3 ? 0.68 : -0.62)); M.multiply(N4.makeRotationY(0.4)); } else if (idle > 0.02) { const a = v.lift * 1.3 + u.id; M.multiply(N4.makeTranslation(Math.cos(a) * 1.3 * idle, Math.sin(a * 0.7) * 0.1, Math.sin(a) * 1.3 * idle)); M.multiply(N4.makeRotationY(-a * idle)); M.multiply(N4.makeRotationZ(0.35 * idle)); } b.add(M, v.ph, 0, atk, hash(u.id), v.flash, 0); }
       else for (let i = 0; i < n; i++) { const o = lay[i] ?? [0, 0]; this.member(v, [o[0] * sp + (squad > 1 ? (hash(u.id * 5 + i) - 0.5) * 0.06 : 0), o[1] * sp + (squad > 1 ? (hash(u.id * 7 + i) - 0.5) * 0.06 : 0)], 0, M, walks ? i : -1); if (u.rout > 0) M.multiply(N4.makeRotationX(0.18)); const born = this.time - v.born; if (born < 0.35) { const s = 0.3 + 0.7 * (born / 0.35); M.scale(X.set(s, s, s)); } b.add(M, v.ph + i * 1.3, v.walk, atk > 0 ? Math.min(1, Math.max(0.001, atk - i * 0.07)) : atk, hash(u.id + i), v.flash, 0); }

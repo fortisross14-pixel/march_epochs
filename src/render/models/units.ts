@@ -3,8 +3,8 @@ import { ARM_L, ARM_R, FLAG, LEG_A, LEG_B, MB, SPIN, WHEEL, mix, shade } from '.
 import { CIVS, type Helmet, type Look, type Shield, type Weapon } from '../../data/civs';
 import type { Line } from '../../data/units';
 import { beast, flagPole, horse } from './nature';
-import { hasPart, palette } from './kit';
-import { tunicMan } from './body';
+import { hasPart, palette, type Paint } from './kit';
+import { aimed, bodyMan, type Kind } from './body';
 
 const WOODC = '#8a5c38', DARKW = '#5d3d27', STEEL = '#cdd5db', IRON = '#8d97a0', BRONZE = '#d39a48', LEATHER = '#8b5a35', BLACK = '#33343c', GOLD = '#efc04a', CREAM = '#f3e6cb';
 interface Fig { skin: string; team: string; body: string; pants: string; armor?: string; helmet: Helmet; hcol: string; weapon: Weapon; shield: Shield; cape?: boolean; bare?: boolean; skirt?: boolean; exo?: boolean; tier: number; ride?: boolean; pack?: boolean; civ: string; robe?: boolean; lam?: boolean; low?: boolean; mid?: boolean; line?: Line; own?: string; }
@@ -130,41 +130,25 @@ function torso(f: Fig): string {
   if (f.armor && !(f.tier === 6)) return f.lam || R === 'east' || R === 'orient' || R === 'steppe' || R === 'nile' ? 't_lamellar' : 't_plate';
   if (f.tier >= 5) return f.robe ? 't_robe' : 't_coat'; return f.robe ? 't_robe' : 't_tunic';
 }
-/** Foot soldiers and workers of the Bronze and Classical ages share the Tunic body. */
-const TUNIC: Weapon[] = ['none', 'club', 'spear', 'javelin', 'pike', 'sword', 'axe', 'macana', 'bow', 'longbow', 'sling', 'hammer', 'hatchet', 'pick', 'hoe', 'scimitar'];
-const tunic = (f: Fig) => (f.tier === 2 || f.tier === 3) && !f.ride && !f.bare && !f.exo && TUNIC.includes(f.weapon);
-function tunicFig(m: MB, f: Fig, lod: 0 | 1 | 2) {
-  const work = f.line === 'settler', own = f.own; if (work && ['crest', 'leather', 'nasal', 'cone'].includes(f.helmet)) f.helmet = 'none'; // war helmets stay at the barracks
-  const hat = f.helmet === 'none' ? '' : HELMET[f.helmet] ?? 'h_' + f.helmet;
-  tunicMan(m, { skin: f.skin, team: f.team, tunic: own ?? f.team, trim: own ? f.team : undefined, hair: HAIR[f.civ] ?? '#2c1f1c', armor: f.armor, apron: work && !f.pack, hcol: f.hcol, helmet: f.helmet, hat: hasPart(hat) ? hat : '', open: OPEN.includes(f.helmet), topknot: REGION[f.civ] === 'east', beard: BEARD.includes(f.civ) || (work && REGION[f.civ] !== 'east'), weapon: f.weapon, shield: f.shield, pack: f.pack, mood: f.line === 'sword' ? 1 : f.line === 'inf' ? 0.5 : work ? -0.35 : 0.15 }, lod,
-    (g, y) => helm(g, f.helmet, y, f.hcol, f.team, f.skin), (g) => weapon(g, f.weapon, 0, 0, 0, f.team, false, f.tier));
+/** Which of the six sculpted men wears this. */
+const far = (a: string, b: string) => [1, 3, 5].reduce((s, i) => s + Math.abs(parseInt(a.slice(i, i + 2), 16) - parseInt(b.slice(i, i + 2), 16)), 0) > 120;
+function manOf(f: Fig): Kind {
+  if (f.tier === 8) return 'future'; if (f.tier === 7) return 'modern'; if (f.tier === 1 || f.bare) return 'tribal'; if (f.tier === 6) return 'jacket';
+  if (f.tier >= 4 && f.armor && f.weapon !== 'crossbow' && f.weapon !== 'bow') return 'armour'; return f.tier === 5 ? 'jacket' : 'tunic';
 }
 function figure(m: MB, f: Fig) {
-  if (tunic(f)) return tunicFig(m, f, f.low ? 2 : f.mid ? 1 : 0);
-  if (f.low) return low(m, f);
-  const t = torso(f), pal = palette({ skin: f.skin, body: f.body, pants: f.bare || f.tier === 1 ? f.skin : f.pants, armor: f.armor ?? '#cfd7dc', hcol: f.hcol, team: f.team, hair: HAIR[f.civ] ?? '#2c1f1c', ...(f.exo ? { dark: '#3b414d' } : {}), ...(f.tier === 7 ? { c1: shade(f.body, -0.1), c2: shade(f.body, -0.16) } : f.tier === 1 ? { c1: '#7a5230' } : f.helmet === 'jaguar' ? { c1: '#e2a63f' } : {}) });
+  const kind = manOf(f), lod = f.low ? 2 : f.mid ? 1 : 0, work = f.line === 'settler', own = f.own, R = REGION[f.civ], T = f.team, hair = HAIR[f.civ] ?? '#2c1f1c'; if (work && ['crest', 'leather', 'nasal', 'cone'].includes(f.helmet)) f.helmet = 'none'; // war helmets stay at the barracks
+  const paint: Paint = { skin: f.skin, team: T, hair, hcol: f.hcol, body: own ?? T, armor: f.armor ?? STEEL, leather: '#7c4a28', c1: '#a9713f', pants: f.pants };
+  if (kind === 'tunic') Object.assign(paint, { cream: own ? T : '#efddb4', armor: f.armor ?? '#d9a441', c1: work ? '#8a5a34' : '#a9713f' });
+  else if (kind === 'tribal') Object.assign(paint, { body: T, pants: R === 'nile' || R === 'andes' ? '#c79a5b' : R === 'north' || R === 'steppe' ? '#6b5747' : '#7a5030', c1: '#d9766d' });
+  else if (kind === 'armour') Object.assign(paint, { leather: '#4b3a30' });
+  else if (kind === 'jacket') Object.assign(paint, work ? { body: '#e9dcc0', cream: T, pants: '#7a5a3c', c2: '#4a3628' } : { cream: own && far(own, T) ? T : f.tier === 5 ? '#7c4a28' : '#f2e8d2', c2: f.tier === 5 ? '#4a3225' : '#2f2c33' });
+  else if (kind === 'modern') Object.assign(paint, work ? { armor: '#f08a2c', pants: '#566a86', leather: '#5a4030' } : { armor: shade(f.body, -0.12), pants: f.body, leather: '#5a4030' });
+  else Object.assign(paint, { armor: f.armor && f.armor !== '#cfd7dc' ? f.armor : '#e6ebee', c2: '#3b414d' });
+  const hat = f.helmet === 'none' ? '' : HELMET[f.helmet] ?? 'h_' + f.helmet, bald = kind === 'future' || kind === 'modern', mask = ['exo', 'great', 'corinth'].includes(f.helmet);
   m.push(0, f.ride ? -0.125 : 0, 0);
-  const leg = f.exo ? 'leg_exo' : f.tier >= 5 ? 'leg_boot' : 'leg';
-  if (f.ride) { m.kit('leg_ride', pal); m.kit('leg_ride', pal, true); } else { m.limb(LEG_A, 0.046, 0.14, 0); m.kit(leg, pal); m.limb(LEG_B, -0.046, 0.14, 0); m.kit(leg, pal, true); }
-  m.limb(0); m.kit(t, pal); m.kit('head', pal);
-  const hat = f.helmet === 'none' ? '' : HELMET[f.helmet] ?? 'h_' + f.helmet;
-  if (OPEN.includes(f.helmet)) m.kit(REGION[f.civ] === 'east' ? 'hair_bun' : f.civ === 'norse' || REGION[f.civ] === 'andes' || REGION[f.civ] === 'steppe' || f.tier === 1 ? 'hair_long' : 'hair_short', pal); else if (f.helmet !== 'exo' && f.helmet !== 'great') { m.push(0, -0.022, 0.0); m.kit('hair_short', pal); m.pop(); }
-  if (f.helmet !== 'exo' && f.helmet !== 'great' && f.helmet !== 'corinth' && f.tier < 8) { if (f.tier < 7 && BEARD.includes(f.civ) || f.tier === 1) m.kit('beard', pal); else if (f.tier >= 4 && f.tier < 8 && TASH.includes(f.civ)) m.kit('mustache', pal); }
-  if (hat && hasPart(hat)) m.kit(hat, pal); if (f.cape) m.kit('cape', pal); if (f.pack) m.kit('pack', pal);
-  const arm = f.exo ? 'arm_exo' : f.bare || f.tier === 1 || t === 't_tunic' ? 'arm_bare' : t === 't_coat' ? 'arm_coat' : 'arm';
-  const bow = f.weapon === 'bow' || f.weapon === 'longbow', two = TWO.includes(f.weapon), wp = f.weapon === 'none' ? '' : GRIP[f.weapon] ?? 'w_' + f.weapon, gun = ['crossbow', 'musket', 'rifle', 'mg', 'plasma', 'rail'].includes(f.weapon);
-  const SX = 0.106, SY = 0.262; // shoulder
-  // right side: weapon hand. A gun is held across the chest, everything else out front.
-  m.limb(ARM_R, SX, SY, 0);
-  if (gun) { m.push(SX, SY, 0, -0.42); m.push(-SX, -SY, 0); m.kit(arm, pal); m.pop(); m.pop(); m.push(0.062, 0.206, 0.09, -0.2); m.kit(wp, pal); m.pop(); m.push(-SX, SY, 0, 0.72, 1, -0.28); m.push(SX, -SY, 0); m.kit(arm, pal, true); m.pop(); m.pop(); m.limb(0); }
-  else if (two) { m.kit(arm, pal); m.push(0.09, 0.2, 0.1, 0, 1, f.weapon === 'pike' ? 0.05 : 0.25, 0.12); m.kit(wp, pal); m.pop(); m.push(-SX, SY, 0, 1.0, 1, -0.2); m.push(SX, -SY, 0); m.kit(arm, pal, true); m.pop(); m.pop(); m.limb(0); }
-  else {
-    m.kit(arm, pal); if (TOOLS.includes(f.weapon)) { m.push(0.107, 0.187, 0.1, 0, 1, 0.42); weapon(m, f.weapon, 0, 0, 0, f.team, false, f.tier); m.pop(); }
-    if (wp && !bow && hasPart(wp)) { const lance = f.weapon === 'lance', pole = f.weapon === 'spear' || f.weapon === 'javelin'; if (f.ride && pole) m.push(0.107, 0.19, 0.1, 0, 1, 1.25); else m.push(0.107, 0.187, 0.1, 0, 1, lance ? 0 : pole ? 0.06 : f.weapon === 'pistol' ? 0 : 0.42); m.kit(wp, pal); m.pop(); }
-    m.limb(ARM_L, -SX, SY, 0); if (bow) { m.push(-SX, SY, 0, 0.1, 1, -0.55); m.push(SX, -SY, 0); m.kit(arm, pal, true); m.pop(); m.pop(); m.push(-0.096, 0.238, 0.075, 0.06, 1, 0, -0.12); m.kit(wp, pal); m.pop(); } else m.kit(arm, pal, true);
-    if (f.shield !== 'none') { m.push(-0.128, f.shield === 'scutum' || f.shield === 'tower' ? 0.17 : 0.19, 0.112, -0.32); m.kit('s_' + f.shield, pal); m.pop(); }
-    m.limb(0); if (bow) m.kit('quiver', pal);
-  }
+  bodyMan(m, { kind, paint, team: T, hair, hcol: f.hcol, variant: f.armor ? 'chest' : work && !f.pack ? 'apron' : 'plain', helmet: f.helmet, hat: hasPart(hat) ? hat : '', open: OPEN.includes(f.helmet), hairdo: R === 'east' ? 'hair_bun' : f.tier === 1 || f.civ === 'norse' || R === 'andes' || R === 'steppe' ? 'hair_long' : 'hair_short', beard: !bald && kind !== 'tribal' && !mask && (BEARD.includes(f.civ) || (work && R !== 'east' && f.tier < 6)), tash: !bald && !mask && f.tier >= 4 && TASH.includes(f.civ), weapon: f.weapon, shield: f.shield, pack: f.pack, cape: f.cape, ride: f.ride, mood: kind !== 'tunic' ? 0 : f.line === 'sword' ? 1 : f.line === 'inf' ? 0.5 : work ? -0.35 : 0.15 }, lod,
+    (g, y) => helm(g, f.helmet, y, f.hcol, T, f.skin), (g) => weapon(g, f.weapon, 0, 0, 0, T, false, f.tier));
   m.pop();
 }
 /** A four-legged animal from the kit, legs split so they walk. */
@@ -190,7 +174,7 @@ const HM = ['', LEATHER, BRONZE, IRON, STEEL, STEEL, '#444a55', '#6f7150', '#dfe
 export function lookFor(civ: string, line: Line, tier: number, uq: number): { fig: Fig; look: Look } {
   const c = CIVS.find((x) => x.id === civ)!, look = uq >= 0 ? c.units[uq].look : {}, R = REGION[civ], team = c.color, t = tier;
   const sw = line === 'sword', inf = line === 'inf' || sw, rng = line === 'ranged', lt = line === 'light', cav = line === 'cav' || lt;
-  const helmet: Helmet = look.helmet ?? (t === 7 ? (civ === 'england' ? 'brodie' : civ === 'france' || civ === 'america' && rng ? 'beret' : 'steel') : t === 8 ? 'exo' : sw && t === 6 ? 'shako' as Helmet : cav && !lt && t === 4 && R !== 'andes' ? (R === 'west' || R === 'med' ? 'great' : HELM[R][3]) : line === 'general' ? (t >= 5 && t <= 6 ? 'bicorne' : t === 1 ? 'feather' : 'plume') : rng && t <= 3 ? (t === 1 ? 'none' : HELM[R][1] === 'crest' ? 'band' : HELM[R][1]) : HELM[R][t - 1]);
+  const helmet: Helmet = look.helmet ?? (t === 7 ? (civ === 'england' ? 'brodie' : civ === 'france' || civ === 'america' && rng ? 'beret' : 'steel') : t === 8 ? 'exo' : sw && t === 6 ? 'bearskin' : cav && !lt && t === 4 && R !== 'andes' ? (R === 'west' || R === 'med' ? 'great' : HELM[R][3]) : line === 'general' ? (t >= 5 && t <= 6 ? 'bicorne' : t === 1 ? 'feather' : 'plume') : rng && t <= 3 ? (t === 1 ? 'none' : HELM[R][1] === 'crest' ? 'band' : HELM[R][1]) : HELM[R][t - 1]);
   const weapon: Weapon = look.weapon ?? (line === 'general' ? (t >= 7 ? 'pistol' : 'sword') : line === 'scout' || line === 'settler' ? 'none' : sw ? (['club', 'axe', 'sword', 'greatsword', 'sword', 'musket', 'mg', 'plasma'] as Weapon[])[t - 1] : lt ? (['spear', 'spear', 'javelin', 'bow', 'pistol', 'scimitar', 'none', 'none'] as Weapon[])[t - 1] : inf ? (['club', 'spear', 'spear', 'pike', 'pike', 'musket', 'launcher', 'plasma'] as Weapon[])[t - 1] : rng ? (['javelin', 'bow', 'bow', 'crossbow', 'musket', 'rifle', 'mg', 'rail'] as Weapon[])[t - 1] : (['spear', 'spear', 'sword', 'lance', 'sword', 'lance', 'none', 'none'] as Weapon[])[t - 1]);
   const shield: Shield = look.shield ?? (sw ? (['hide', 'round', 'round', 'none', 'round', 'none', 'none', 'none'] as Shield[])[t - 1] : inf && t === 1 ? 'hide' : inf && t === 2 ? 'round' : inf && t === 3 ? 'oval' : cav && !lt && (t === 3 || t === 4) ? (t === 4 ? 'kite' : 'round') : 'none');
   const body = look.body ?? (t === 1 ? '#9c6b40' : t === 7 ? ({ west: '#8a8257', med: '#8d8a62', north: '#7c7a52', east: '#7b8055', nile: '#c2a36b', orient: '#b7976a', steppe: '#87804f', andes: '#7f8250' })[R] : t === 8 ? '#e4e9ec' : t === 6 ? team : (rng || line === 'settler' || line === 'scout' ? mix(CREAM, team, 0.12) : mix(team, '#3f2f2a', 0.12)));
@@ -205,9 +189,12 @@ function tank(m: MB, team: string, c: string) {
   tracks(m, 0.2, 0.78, 0.17); m.box(0.4, 0.13, 0.72, 0, 0.12, 0, c, { tx: 0.8, tz: 0.86 }); m.box(0.3, 0.13, 0.3, 0, 0.25, -0.04, shade(c, 0.03), { tx: 0.72, tz: 0.72 }); m.box(0.305, 0.03, 0.305, 0, 0.275, -0.04, team);
   m.cyl(0.028, 0.022, 0.46, 6, 0, 0.08, 0.32, shade(c, -0.1), { rx: Math.PI / 2 }); m.push(0, 0.24, 0); m.pop(); m.cyl(0.028, 0.024, 0.44, 6, 0, 0.095, 0.32, shade(c, -0.08), { rx: Math.PI / 2 }); m.cyl(0.05, 0.05, 0.03, 7, 0.05, 0.38, -0.07, shade(c, -0.05)); m.tube([-0.1, 0.36, -0.14], [-0.1, 0.62, -0.16], 0.005, BLACK);
 }
+const AIMS = new Map<string, boolean>();
+/** Does this unit shoot from the shoulder or draw a bow? key: civ|line|tier|uq */
+export function aims(key: string): boolean { let a = AIMS.get(key); if (a === undefined) { const [c, l, t, u] = key.split('|'); a = ['inf', 'sword', 'ranged', 'cav', 'light'].includes(l) && !((l === 'cav' || l === 'light') && +t >= 7) && aimed(lookFor(c, l as Line, +t, +u).fig.weapon); AIMS.set(key, a); } return a; }
 export function unitModel(civ: string, line: Line, tier: number, uq: number, team?: string, far = false, mid = false): MB {
   const m = new MB(), { fig, look } = lookFor(civ, line, tier, uq); fig.low = far; fig.mid = mid; if (team) fig.team = team; const T = fig.team;
-  if (line === 'inf' || line === 'sword' || line === 'ranged' || line === 'settler') { if (line === 'settler') { fig.pack = uq > -2; if (uq < -2) fig.weapon = TOOLS[-3 - uq]; fig.helmet = tier >= 6 ? 'kepi' : fig.helmet; if (uq === -3 && tier >= 6) { fig.helmet = 'steel'; fig.hcol = '#f0b429'; } } figure(m, fig); return m; }
+  if (line === 'inf' || line === 'sword' || line === 'ranged' || line === 'settler') { if (line === 'settler') { fig.pack = uq > -2; if (uq < -2) fig.weapon = TOOLS[-3 - uq]; fig.helmet = tier >= 6 ? 'kepi' : ['morion', 'kettle'].includes(fig.helmet) ? 'straw' : fig.helmet; if (uq === -3 && tier >= 6 || tier >= 7) { fig.helmet = 'steel'; fig.hcol = '#f0b429'; } } figure(m, fig); return m; }
   if (line === 'light' && tier >= 7 && uq < 0) { // armored car, skimmer
     const c = tier === 8 ? '#dfe5e8' : '#8a8257'; if (tier === 7) for (const z of [0.22, -0.22]) for (const s of [1, -1]) wheel(m, s * 0.16, 0.08, z, 0.08, '#38363a'); else { m.box(0.26, 0.04, 0.66, 0, 0.1, 0, '#6ff0ff', { glow: 0.8 }); for (const s of [1, -1]) m.box(0.16, 0.03, 0.2, s * 0.22, 0.14, -0.2, T, { tx: 0.6 }); }
     m.box(0.27, 0.13, 0.62, 0, 0.1, 0, c, { tx: 0.8, tz: 0.8 }); m.box(0.18, 0.09, 0.2, 0, 0.23, -0.04, shade(c, 0.04), { tx: 0.7, tz: 0.7 }); m.box(0.185, 0.025, 0.205, 0, 0.25, -0.04, T); m.cyl(0.02, 0.015, 0.3, 6, 0, 0.125, 0.18, BLACK, { rx: Math.PI / 2 }); return m;

@@ -27,9 +27,10 @@ void limbs(inout vec3 p, inout vec3 n){
   if (id == 1.0) { a = sw * 0.75 * A.y; rx = true; } else if (id == 2.0) { a = -sw * 0.75 * A.y; rx = true; }
   else if (id == 3.0 && A.z > 1.0) { float h = A.z - 1.0; a = mix(0.62, -2.15, smoothstep(0.05, 0.42, h)); a = mix(a, 0.62, smoothstep(0.5, 0.62, h)); rx = true; } // raise the tool, bring it down
   else if (id == 3.0) { a = -sw * 0.35 * A.y + (atk > 0.0 ? mix(-1.9, 0.75, smoothstep(0.0, 0.42, atk)) * (1.0 - smoothstep(0.55, 1.0, atk)) : 0.0); rx = true; }
+  else if (id == 17.0) { a = sw * 0.1 * A.y + (atk > 0.0 ? mix(-1.45, 0.12, smoothstep(0.0, 0.42, atk)) * (1.0 - smoothstep(0.55, 1.0, atk)) : 0.0); rx = true; } // both hands: up over the head and down in front
   else if (id == 4.0) { a = sw * 0.35 * A.y; rx = true; } else if (id == 5.0) { a = A.x * 1.4; rx = true; }
   else if (id == 6.0) { a = uTime * (id + 1.0) * 1.1 + A.w; rz = true; } else if (id == 11.0) { a = uTime * 1.7; ry = true; } else if (id == 12.0) { a = uTime * 0.8 + A.w; rz = true; }
-  else if (id == 13.0 || id == 14.0) { a = mix(0.72 + sw * 0.05 * A.y, 0.0, smoothstep(0.0, 0.03, rec)) - 0.12 * smoothstep(0.4, 1.0, rec); rx = true; if (id == 14.0) q *= 1.0 - smoothstep(0.15, 0.3, rec); } // the bow comes up to shoot; the arrow leaves
+  else if (id == 13.0 || id == 14.0 || id == 16.0) { a = mix((id == 16.0 ? 0.36 : 0.72) + sw * 0.05 * A.y, 0.0, smoothstep(0.0, 0.03, rec)) - 0.12 * smoothstep(0.4, 1.0, rec); rx = true; if (id == 14.0) q *= 1.0 - smoothstep(0.15, 0.3, rec); } // the bow comes up to shoot; the arrow leaves
   else if (id == 15.0) { float th = smoothstep(0.0, 0.32, atk) * (1.0 - smoothstep(0.55, 1.0, atk)); a = -sw * 0.14 * A.y + th * 1.32; push = th; rx = true; } // level the spear and thrust
   else if (id == 8.0) { a = sin(uTime * 1.3 + A.w) * 0.25; rx = true; }
   else if (id == 9.0 || id == 10.0) { a = sin(uTime * 11.0 + A.w * 7.0) * 0.6 * (id == 9.0 ? 1.0 : -1.0); rz = true; }

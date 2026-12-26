@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { GLOW, palette, part, type Paint } from './models/kit';
 
-export const LEG_A = 1, LEG_B = 2, ARM_R = 3, ARM_L = 4, WHEEL = 5, SPIN = 6, FLAG = 7, HEAD = 8, WING_R = 9, WING_L = 10, TURN = 11, AIM = 13, NOCK = 14, THRUST = 15;
+export const LEG_A = 1, LEG_B = 2, ARM_R = 3, ARM_L = 4, WHEEL = 5, SPIN = 6, FLAG = 7, HEAD = 8, WING_R = 9, WING_L = 10, TURN = 11, AIM = 13, NOCK = 14, THRUST = 15, GUN = 16, TWO = 17;
 /** Marks a vertex that follows a limb only part of the way (w 0..1), for smooth joints. The shader reads the fraction back. */
 export const bend = (id: number, w: number) => id + (1 - Math.min(1, Math.max(0, w))) * 0.45;
 type V3 = [number, number, number];
