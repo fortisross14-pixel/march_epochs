@@ -239,7 +239,7 @@ function war(g: Game, n: Nation, cities: City[]) {
         const O = g.nations[o]; if (O.human && g.t < g.diff().warStart) continue;
         const d = reachable(g, n, o); if (d < 0) continue;
         const lead = O.space >= 2 || O.flight >= 0 || O.ecoT > 40 || g.capitalsHeld(o) >= g.capitalsNeeded() - 1 ? 0.7 : 0;
-        const v = ai.aggr * 0.75 + (n.power / Math.max(1, O.power) - 1) * 0.75 - g.op[id][o] / 85 - d * 0.008 + (ai.plan === 'war' ? 0.18 : 0) + lead + (O.human ? (D === 'hard' ? 0.12 : D === 'easy' ? -0.35 : 0) : 0) + Math.min(0.4, (g.t - ai.launched) / 2200) + (g.rng.next() - 0.5) * 0.2;
+        const v = ai.aggr * 0.75 + (n.power / Math.max(1, O.power) - 1) * 0.75 - g.op[id][o] / 85 - d * 0.008 + (ai.plan === 'war' ? 0.18 : 0) + lead + (O.human ? (D === 'hard' ? 0.05 : D === 'easy' ? -0.35 : 0) : 0) + Math.min(0.4, (g.t - ai.launched) / 2200) + (g.rng.next() - 0.5) * 0.2;
         if (v > bv) { bv = v; best = o; }
       }
       if (best >= 0 && strength(mine) > 3) { declareWar(g, id, best); ai.launched = g.t; ai.target = best; ai.mode = 'gather'; }
