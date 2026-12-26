@@ -26,7 +26,7 @@ export function Battle({ quit }: { quit: () => void }) {
     addEventListener('resize', re); c.addEventListener('wheel', wh, { passive: false }); c.addEventListener('pointerdown', dn); c.addEventListener('pointermove', mv); c.addEventListener('pointerup', up); (window as never as { B: unknown }).B = { g, v };
     return () => { cancelAnimationFrame(raf); removeEventListener('resize', re); v.dispose(); };
   }, [size.value, age.value]);
-  const s = stat.value; return <><canvas ref={ref} class="world" /><section class="panel btest"><h3>Practice battle</h3>
+  const s = stat.value; return <><canvas key={`${size.value}|${age.value}`} ref={ref} class="world" /><section class="panel btest"><h3>Practice battle</h3>
     <p class="fps"><b>{s.fps}</b> frames a second <small>slowest moments {s.low}</small></p><p>{s.men} soldiers on screen</p>
     <div class="srow"><span>Squads each</span><span class="seg">{SIZES.map((x) => <Btn key={x} on={size.value === x} onClick={() => (size.value = x)}>{x}</Btn>)}</span></div>
     <div class="srow"><span>Age</span><span class="seg">{([['Bronze', 2], ['Classical', 3]] as const).map(([t, a]) => <Btn key={t} on={age.value === a} onClick={() => (age.value = a)}>{t}</Btn>)}</span></div>
