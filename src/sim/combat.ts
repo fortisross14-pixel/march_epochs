@@ -49,7 +49,7 @@ const HEAVY: Line[] = ['siege', 'bomber', 'capital'];
 /** Submarines are unseen until they shoot, are hit, or a ship comes close. */
 export const veiled = (e: Unit) => e.in > 0 || e.hid || e.line === 'sub' || e.line === 'spy';
 export function spotted(g: Game, e: Unit, by: number): boolean {
-  if (e.line === 'spy') { if (e.n === by || (by < g.count && e.n < g.count && g.pair(by, e.n).ally) || g.t - e.hit < 5) return true; for (const f of g.byNation[by] ?? []) if (!f.in && !airborne(f) && angle(g, f, e.x, e.y, e.z) < (f.line === 'spy' ? 5 : f.line === 'scout' ? 2.6 : 1)) return true; return false; }
+  if (e.line === 'spy') { if (e.n === by || (by < g.count && e.n < g.count && g.pair(by, e.n).ally) ) return true; for (const f of g.byNation[by] ?? []) if (!f.in && !airborne(f) && angle(g, f, e.x, e.y, e.z) < (f.line === 'spy' ? 5 : f.line === 'scout' ? 2.6 : 0.6)) return true; return false; }
   if (e.n !== by && e.in) return false; if (e.line !== 'sub' && !lying(e)) return true;
   if (e.line !== 'sub') { if (e.n === by || (by < g.count && e.n < g.count && g.pair(by, e.n).ally)) return true; for (const f of g.byNation[by] ?? []) if (!f.in && !airborne(f) && angle(g, f, e.x, e.y, e.z) < (f.line === 'scout' ? 4.2 : NOTICE)) return true; return false; }
   if (e.n === by || g.t - e.hit < 5 || e.cd > 0.4 || (by < g.count && e.n < g.count && g.pair(by, e.n).ally)) return true;

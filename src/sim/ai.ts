@@ -291,7 +291,7 @@ function roles(g: Game, n: Nation, cities: City[]) {
   const shut = cities.find((c) => c.blk > 0);
   for (const u of g.byNation[n.id]) {
     if (u.o.k !== 'idle' || u.rout > 0 || u.sky) continue;
-    if (u.line === 'spy') { if (g.t >= u.ab && g.rng.next() < { easy: 0.05, medium: 0.12, hard: 0.22 }[g.s.diff]) sneak(g, n, u); continue; }
+    if (u.line === 'spy') { if (g.t >= u.ab && g.rng.next() < { easy: 0.02, medium: 0.04, hard: 0.06 }[g.s.diff]) sneak(g, n, u); continue; }
     if (u.line === 'para') { behind(g, n, u, cities); continue; }
     if (shut && (u.line === 'ship' || u.line === 'capital' || u.line === 'sub') && !u.tgt) { const D = harbours(g, shut)[0], sea = disc(g.w.geo, D?.c ?? shut.c, 4).filter((x) => g.w.land[x] < 0 && g.w.sea[x] === g.w.sea[u.c]); if (sea.length) { g.order([u.id], 'amove', g.rng.pick(sea)); continue; } } // break the blockade
     if (u.in) continue; if (u.line === 'guer') { const b = hideout(g, u, 40); if (b) g.order([u.id], 'hide', b.c, b.id); continue; }
