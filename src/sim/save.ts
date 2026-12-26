@@ -1,5 +1,6 @@
 // The whole match as plain JSON. The planet itself is rebuilt from its seed.
 import { CIVS } from '../data/civs';
+import { FIELD_IX, type FieldKind } from '../data/field';
 import { enlist, hideTreasures, tally } from './heroes';
 import { Game } from './game';
 import type { Settings } from './types';
@@ -13,7 +14,7 @@ export interface SaveMeta { name: string; civ: string; age: number; t: number; a
 export function toSave(g: Game): string {
   return JSON.stringify({
     v: SAVE_VERSION, s: { ...g.s, civs: g.nations.slice(0, g.count).map((n) => n.civ) }, t: g.t, tick: g.tick, id: g.nextId, rng: g.rng.s, n: g.nations, u: [...g.units.values()], b: [...g.blds.values()], c: [...g.cities.values()],
-    p: g.pairs, op: g.op, gr: g.grudge, of: g.offers, un: g.un, win: g.win, uq: g.uniq, l: g.lairs, ex: g.explored.map(rle), f: rle(g.w.feat), rd: g.roads, cut: [...g.cutAt], ho: g.hoards, ch: g.choices, gp: g.groups,
+    p: g.pairs, op: g.op, gr: g.grudge, of: g.offers, un: g.un, win: g.win, uq: g.uniq, l: g.lairs, ex: g.explored.map(rle), f: rle(g.w.feat), rd: g.roads, cut: [...g.cutAt], ho: g.hoards, ch: g.choices, gp: g.groups, fw: [...g.field.values()], dg: g.digs,
   }, r4);
 }
 export function meta(g: Game): SaveMeta { const n = g.nations[g.me]; return { name: CIVS[n.civ].name, civ: CIVS[n.civ].id, age: n.age, t: g.t, at: Date.now(), diff: g.s.diff, size: g.s.size }; }
@@ -30,9 +31,10 @@ export function fromSave(text: string): Game {
   for (const l of g.lairs) if (l.next === null) l.next = 1e9;
   unrle(d.f, g.w.feat); d.ex.forEach((e: number[], i: number) => unrle(e, g.explored[i]));
   for (const n of g.nations) { n.heroes ??= []; n.vault ??= []; }
-  for (const u of d.u) { u.led ??= 0; u.hero ??= 0; u.near ??= false; u.fort ??= 0; u.guard ??= 0; g.units.set(u.id, u); g.byNation[u.n].push(u); }
+  for (const u of d.u) { u.led ??= 0; u.hero ??= 0; u.near ??= false; u.fort ??= 0; u.guard ??= 0; u.dug ??= 0; u.dig ??= -99; g.units.set(u.id, u); g.byNation[u.n].push(u); }
   for (const b of d.b) { b.crew ??= 0; g.blds.set(b.id, b); g.bldsOf[b.n].push(b); g.bAt[b.c] = b.id; if (g.w.land[b.c] >= 0) g.blocked[b.c] = 1; if (b.type === 'wall' || b.type === 'gate') g.wall[b.c] = b.type === 'gate' ? 2 : 1; b.q = b.q.filter((q: { line: string }) => q.line !== 'general'); }
   for (const c of d.c) { c.wl ??= 0; c.gap ??= 0; c.job ??= ''; c.jp ??= 0; c.jl ??= 0; c.show ??= ''; g.cities.set(c.id, c); }
+  for (const f of d.fw ?? []) { g.field.set(f.c, f); g.fk[f.c] = FIELD_IX[f.k as FieldKind]; } g.digs = d.dg ?? [];
   g.roads = d.rd ?? []; g.cutAt = new Map(d.cut ?? []); g.choices = d.ch ?? []; if (d.gp) g.groups = d.gp; if (g.roads.length) g.redoRoads();
   g.territory();
   // generals from before commanders had names, and a planet that had no treasures yet

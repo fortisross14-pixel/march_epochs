@@ -16,6 +16,8 @@ import { FX, type ShotKind } from './fx';
 import { aims, animal, unitModel, transport } from './models/units';
 import { Crews } from './crew';
 import { buildingModel, scaffold } from './models/buildings';
+import { fieldModel } from './models/field';
+import { DUG_IN, knowsOf } from '../sim/field';
 import { bird, hoard } from './models/nature';
 import type { MB } from './mb';
 import { F_GAME } from '../sim/world';
@@ -25,7 +27,7 @@ interface UV { p: THREE.Vector3; q: THREE.Vector3; off: number[]; c: number; h: 
 interface BV { born: number; done: number; flash: number; hp: number; known: boolean; smoke: number; m: THREE.Matrix4; pos: THREE.Vector3; ang: number; }
 interface Corpse { key: string; m: THREE.Matrix4; t: number; seed: number; }
 const LAY: Record<number, [number, number][]> = { 1: [[0, 0]], 2: [[-0.17, 0], [0.17, 0]], 3: [[0, 0.24], [-0.24, -0.16], [0.24, -0.16]], 4: [[-0.17, 0.16], [0.17, 0.16], [-0.17, -0.16], [0.17, -0.16]] };
-const onFoot = (key: string) => /^.\|\w+\|(inf|sword|ranged|settler)\|/.test(key);
+const onFoot = (key: string) => /^.\|\w+\|(inf|sword|ranged|settler|eng|guer|para|spy)\|/.test(key);
 /** Drawn size by kind of unit. A man stands about a third as tall as a tree, and below the eaves of a house. */
 const SZ = 0.76, sizeOf = (key: string) => (/\|general\|/.test(key) ? 0.9 : /\|(ship|capital|sub|carrier)\||^t/.test(key) ? 1.08 : /\|siege\||\|(cav|light)\|[78]/.test(key) ? 0.92 : /\|supply\|/.test(key) ? 0.72 : SZ);
 export const WORKER = 0.68;
@@ -59,7 +61,7 @@ export class View {
   }
   model(key: string): MB {
     const [k, a, b, c, d] = key.split('|');
-    if (k === 'u' || k === 'v' || k === 'm') return unitModel(a, b as Line, +c, +d, undefined, k === 'v', k === 'm'); if (k === 'b') { const [type, age, lvl, ex] = [b, +c, +d.split(',')[0], +d.split(',')[1]]; return buildingModel(a, type, age, lvl, ex); } if (k === 't') return transport(+b, a); if (k === 'a') return animal(a as 'deer'); if (k === 'scaf') return scaffold(); if (k === 'hoard') return hoard(); return bird();
+    if (k === 'u' || k === 'v' || k === 'm') return unitModel(a, b as Line, +c, +d, undefined, k === 'v', k === 'm'); if (k === 'b') { const [type, age, lvl, ex] = [b, +c, +d.split(',')[0], +d.split(',')[1]]; return buildingModel(a, type, age, lvl, ex); } if (k === 't') return transport(+b, a); if (k === 'a') return animal(a as 'deer'); if (k === 'scaf') return scaffold(); if (k === 'hoard') return hoard(); if (k === 'f') return fieldModel(a, b, +c); return bird();
   }
   unitKey(u: Unit) { return u.line === 'beast' ? `u|england|beast|${u.mhp > 260 ? 2 : 1}|-1` : `u|${CIVS[this.g.nations[u.n].civ].id}|${u.line}|${u.tier}|${u.uq}`; }
   bldKey(b: Building) { const g = this.g, n = g.nations[b.n], city = b.type === 'city' ? g.cities.get(b.id) : null, lvl = city ? city.lvl - 1 : b.type === 'space' ? Math.max(0, n.flight >= 0 ? 0 : n.space) : b.lv - 1, wonder = b.type.startsWith('w_') || b.type === 'un'; return `b|${CIVS[n.civ].id}|${b.type}|${wonder ? Math.max(BLD[b.type].age, 4) : n.age}|${lvl},${b.type === 'post' ? g.w.rare[b.c] : -1}`; }
@@ -102,6 +104,7 @@ export class View {
       else if (e.k === 'level' || e.k === 'upgraded') { const v = this.blds.get(e.k === 'level' ? g.cities.get(e.city)?.b ?? 0 : e.id); if (v) { v.done = this.time; const c = e.k === 'level' ? g.cities.get(e.city)!.c : e.c; if (g.seen[c]) { this.fx.puff(v.pos, { n: 8, c: '#ffe9b8', s: 0.18, v: 1.2, up: 0.7, life: 0.9 }); if (e.n === g.me) { this.fx.wave(v.pos.clone().multiplyScalar(1 + 0.08 / g.R), '#ffd877', e.k === 'level' ? 5 : 1.8); this.onSound('built', v.pos); } } } }
       else if (e.k === 'launch') { const s = g.bldsOf[e.n].find((b) => b.type === 'space'); if (s) { const p = this.cellPos(s.c, 0.5); this.fx.shoot(p, p.clone().multiplyScalar(2.2), 'nuke'); for (let i = 0; i < 6; i++) this.fx.puff(p, { n: 8, c: '#fff2e0', s: 0.4, v: 2, up: 0.3, life: 2.2 }); this.rig.shake = 0.6; this.onSound('nuke', p, 0.5); } }
       else if (e.k === 'ruin' && e.n === g.me) { const p = this.cellPos(e.c, 0.3); this.fx.puff(p, { n: 12, c: '#ffd45e', s: 0.07, v: 1.4, up: 2.4, life: 0.9, smoke: false, g: 4 }); this.onSound('coin', p); }
+      else if (e.k === 'field') { this.fieldsT = 0; if (g.seen[e.c] && near(this.cellPos(e.c))) { const p = this.cellPos(e.c, 0.15); if (e.boom) { this.fx.boom(p, e.f === 'mine' ? 1.3 : 0.7); this.onSound('boom', p, e.f === 'mine' ? 0.9 : 0.4); } else if (e.on && (e.f !== 'mine' || e.n === g.me)) this.fx.puff(p, { n: 5, c: '#a9835a', s: 0.12, v: 0.8, up: 0.6, life: 0.6 }); } }
       else if (e.k === 'territory') this.planet.drawBorders();
       else if (e.k === 'roads') this.planet.drawRoads();
       else if (e.k === 'walls') { this.wallT = 0; const c = g.cities.get(e.city); if (c && g.seen[c.c]) for (const b of g.bldsOf[c.n]) if (b.city === c.id && isWall(b.type)) this.fx.puff(this.cellPos(b.c, 0.3), { n: 3, c: '#efe0c4', s: 0.15, v: 0.7, up: 0.4, life: 0.7 }); if (c && e.n === g.me) this.onSound('built', this.cellPos(c.c)); }
@@ -128,7 +131,7 @@ export class View {
     for (const b of this.batches.values()) b.begin(); this.fx.begin(); this.simple = rig.dist > (this.quality > 1 ? 24 : 18); this.count();
     const cd = rig.cam.position.clone().normalize(), lim = Math.cos(Math.min(2.6, Math.acos(Math.min(1, R / rig.cam.position.length())) + 0.12)); const fr = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(rig.cam.projectionMatrix, rig.cam.matrixWorldInverse)), sph = new THREE.Sphere(new THREE.Vector3(), 2.6);
     const inView = (p: THREE.Vector3, r = 2.6) => { if ((p.x * cd.x + p.y * cd.y + p.z * cd.z) / p.length() < lim) return false; sph.center.copy(p); sph.radius = r; return fr.intersectsSphere(sph); };
-    this.drawBuildings(dt, inView); this.drawWalls(dt, inView); this.drawHoards(dt, inView); this.drawUnits(dt, inView); if (rig.dist < 42) this.life(dt, inView);
+    this.drawBuildings(dt, inView); this.drawWalls(dt, inView); this.drawFields(dt, inView); this.drawHoards(dt, inView); this.drawUnits(dt, inView); if (rig.dist < 42) this.life(dt, inView);
     for (const m of this.marks) this.fx.disc(this.cellPos(m.c, 0.05), m.r ?? 0.42, m.col); if (this.range) this.fx.ring(this.cellPos(this.range.c, 0.3), this.range.r, this.range.col);
     this.fx.update(dt, this.speed); this.drawGhost(); this.fx.end(); for (const b of this.batches.values()) b.end();
     this.r.render(this.scene, rig.cam); this.fps += (1 / Math.max(dt, 0.001) - this.fps) * 0.05;
@@ -155,6 +158,28 @@ export class View {
     for (const w of this.walls) {
       const b = g.blds.get(w.b), o = w.o === w.b ? b : g.blds.get(w.o), v = this.blds.get(w.b); if (!b || !o || !v || !v.known || !inView(X.setFromMatrixPosition(w.m).clone(), 0.9)) continue; const bat = this.batch(w.key), p = Math.min(b.prog, o.prog); bat.add(w.m, 0, p < 1 ? -(0.04 + p * bat.top) : 0, 0, 0.5, v.flash * 0.5, g.seen[b.c] || this.all ? 0 : 1);
     }
+  }
+  // ───────────── trenches, wire, traps and mines
+  private works: { key: string; m: THREE.Matrix4; c: number }[] = []; private worksKnown = new Set<number>(); private fieldsT = 0;
+  private buildFields() {
+    const g = this.g, me = g.me, R = g.R, nb = g.w.geo.nb; this.works = []; const mine = (n: number) => CIVS[g.nations[n].civ].id;
+    for (const c of this.worksKnown) if (!g.field.has(c)) this.worksKnown.delete(c); for (const F of g.field.values()) if ((this.all || F.n === me || g.seen[F.c]) && (this.all || knowsOf(g, me, F))) this.worksKnown.add(F.c);
+    const h = (d: THREE.Vector3, c: number) => Math.max(0.03, this.planet.height(d.x, d.y, d.z, c)) + 0.03, at = (c: number) => { const d = cellDir(g, c); return d.multiplyScalar(R + h(d, c)); };
+    const put = (key: string, c: number, H: THREE.Vector3) => { const d = cellDir(g, c), m = new THREE.Matrix4(); this.frame(d, H.x, H.y, H.z, h(d, c), 1, m); this.works.push({ key, m, c }); };
+    for (const c of this.worksKnown) {
+      const F = g.field.get(c)!, civ = mine(F.n), key = (p: number) => `f|${civ}|${F.k}|${p}`, d = cellDir(g, c), H = new THREE.Vector3(hash(c) - 0.5, hash(c + 1) - 0.5, hash(c + 2) - 0.5).addScaledVector(d, -0.1); if (F.k === 'mine' || F.k === 'trap') { put(key(0), c, H); continue; }
+      const same = (m: number) => { const q = m >= 0 && this.worksKnown.has(m) ? g.field.get(m) : null; return !!q && q.k === F.k && q.n === F.n; }, A = at(c); let first = true;
+      for (let i = 0; i < 6; i++) {
+        const m = nb[c * 6 + i]; if (m < 0) continue; const to = cellDir(g, m).sub(d); if (!same(m)) { if (F.k === 'trench') put(key(2), c, to); continue; } if (first) { first = false; put(key(0), c, to.clone().cross(d)); } if (m < c) continue;
+        const B = at(m), D = B.clone().sub(A), C = A.clone().add(B).multiplyScalar(0.5), U2 = C.clone().normalize(), Z = new THREE.Vector3().crossVectors(D, U2).normalize(); this.works.push({ key: key(1), m: new THREE.Matrix4().makeBasis(D, U2, Z).setPosition(C), c });
+      }
+      if (first) put(key(0), c, H);
+    }
+    for (const x of g.digs) if (x.n === me) for (const c of x.cells.slice(x.at)) put(`f|${mine(me)}|peg|0`, c, new THREE.Vector3(0, 1, 0.1));
+  }
+  private drawFields(dt: number, inView: (p: THREE.Vector3, r?: number) => boolean) {
+    const g = this.g; this.fieldsT -= dt; if (this.fieldsT <= 0) { this.fieldsT = 0.5; if (g.field.size || g.digs.length || this.works.length) this.buildFields(); } if (this.rig.far > 0.4) return;
+    for (const w of this.works) if (inView(X.setFromMatrixPosition(w.m).clone(), 0.9)) this.batch(w.key).add(w.m, 0, 0, 0, 0.5, 0, g.seen[w.c] || this.all ? 0 : 1);
   }
   /** Chests nobody has opened yet. */
   private drawHoards(dt: number, inView: (p: THREE.Vector3, r?: number) => boolean) {
@@ -186,16 +211,17 @@ export class View {
       const key = this.unitKey(u), dom = LINES[u.line].domain; let v = this.units.get(u.id); if (!v) this.units.set(u.id, (v = { p: new THREE.Vector3(u.x, u.y, u.z), q: new THREE.Vector3(u.x, u.y, u.z), off: [0, 0, 0, 0, 0], c: u.c, h: new THREE.Vector3(u.hx, u.hy, u.hz), ph: hash(u.id) * 6, walk: 0, atk: 0, ad: 0, aim: 0, flash: 0, n: 9, key, seen: 1, lift: 0, alt: 0.1, vis: false, born: this.time }));
       if (v.key !== key) { if (v.vis) this.fx.puff(v.p.clone().multiplyScalar(R + v.alt), { n: 5, c: '#ffe9b8', s: 0.12, v: 0.8, up: 0.9 }); v.key = key; }
       const dx = Math.hypot(u.x - v.q.x, u.y - v.q.y, u.z - v.q.z) * R; if (dx > 5) v.q.set(u.x, u.y, u.z); else v.q.lerp(X.set(u.x, u.y, u.z), sm).normalize(); v.h.lerp(X.set(u.hx, u.hy, u.hz), sm * 0.8); v.c = u.c; v.p.copy(v.q); const walks = dom === 'land' && !atSea(g, u) && !u.down; if (walks) { this.shift(v.p, v.h, v, 4, 0.16, dt); this.planet.under(u.c, this.rig.cam.position); }
-      const seen = this.all || (g.seen[u.c] && (u.line !== 'sub' || spotted(g, u, g.me))) || u.n === g.me, deck = u.down && !g.blds.has(u.home); v.vis = false; const sea = dom === 'land' && atSea(g, u); const alt = u.down ? Math.max(0.05, this.planet.height(v.p.x, v.p.y, v.p.z, u.c)) + (deck ? 0.26 : 0.09) : dom === 'air' ? 2.3 : sea || dom === 'sea' ? 0.02 + Math.sin(this.time * 1.6 + u.id) * 0.025 : Math.max(0.02, this.planet.height(v.p.x, v.p.y, v.p.z, u.c)); v.alt += (alt - v.alt) * (dom === 'air' ? sm * 0.3 : Math.min(1, sm * 1.6));
+      const seen = this.all || (g.seen[u.c] && (u.line !== 'sub' || spotted(g, u, g.me))) || u.n === g.me, deck = u.down && !g.blds.has(u.home); v.vis = false; const sea = dom === 'land' && atSea(g, u); const alt = u.down ? Math.max(0.05, this.planet.height(v.p.x, v.p.y, v.p.z, u.c)) + (deck ? 0.26 : 0.09) : dom === 'air' ? 2.3 : sea || dom === 'sea' ? 0.02 + Math.sin(this.time * 1.6 + u.id) * 0.025  : Math.max(0.02, this.planet.height(v.p.x, v.p.y, v.p.z, u.c)) - (g.fk[u.c] === 1 && DUG_IN.includes(u.line) ? 0.09 : 0); v.alt += (alt - v.alt) * (dom === 'air' ? sm * 0.3 : Math.min(1, sm * 1.6));
       W.copy(v.p).multiplyScalar(R + v.alt); if (!seen || !inView(W)) continue; v.vis = true;
       const squad = sea ? 1 : (u.line === 'cav' || u.line === 'light') && (u.tier >= 7 || u.uq >= 0 && ['elephant', 'tank'].includes(g.civ(u.n).units[u.uq].look.mount ?? '') || u.line === 'cav' && u.tier === 2) ? 1 : LINES[u.line].squad; v.seen = squad;
       const n = Math.max(1, Math.ceil((u.hp / u.mhp) * squad - 0.02)); if (n < v.n && v.n <= squad) this.fall(v, v.n, n); v.n = n;
       const go = u.mv && this.speed > 0 ? 1 : 0; v.walk += (go - v.walk) * Math.min(1, dt * 9); const mach = u.line === 'cav' || u.line === 'light' || u.line === 'supply' || u.line === 'scout'; v.ph += dt * this.speed * go * g.speedOf(u) * (mach ? 6.4 : 9.5);
       let atk = 0; if (v.ad > 0) { v.ad -= dt * Math.max(0.7, this.speed); const D = u.line === 'siege' ? 0.9 : 0.5, k = 1 - Math.max(0, v.ad) / D; atk = v.atk > 0 ? Math.max(0.001, k) : -Math.exp(-k * 7); } v.flash = Math.max(0, v.flash - dt * 6);
       if (aims(v.key.slice(2))) { v.aim += ((u.tgt && !u.mv ? 1 : 0) - v.aim) * Math.min(1, dt * 7); if (atk <= 0) atk = Math.min(atk, -0.035 * v.aim); } // bows and guns stay up while there is a target
+      const busy = u.line === 'eng' && !u.mv && g.t - u.dig < 1.5;
       const b = this.batch(sea ? `t|${g.nations[u.n]?.civ !== undefined && u.n < g.count ? g.civ(u.n).color : '#888888'}|${Math.min(8, u.tier)}` : v.key), lay = LAY[Math.min(4, squad)], sp = u.form === 2 ? 0.82 : u.form === 1 ? 1.35 : 1;
       if (dom === 'air') { const idle = 1 - v.walk; v.lift += dt * 0.9 * (this.speed ? 1 : 0); this.frame(v.p, v.h.x, v.h.y, v.h.z, v.alt, u.down ? 0.62 : 1.05, M); if (u.down) { const i = u.id % 6; M.multiply(N4.makeTranslation(deck ? -0.12 : (i % 3) * 0.72 - 0.72, 0, deck ? (i % 4) * 0.5 - 0.75 : i < 3 ? 0.68 : -0.62)); M.multiply(N4.makeRotationY(0.4)); } else if (idle > 0.02) { const a = v.lift * 1.3 + u.id; M.multiply(N4.makeTranslation(Math.cos(a) * 1.3 * idle, Math.sin(a * 0.7) * 0.1, Math.sin(a) * 1.3 * idle)); M.multiply(N4.makeRotationY(-a * idle)); M.multiply(N4.makeRotationZ(0.35 * idle)); } b.add(M, v.ph, 0, atk, hash(u.id), v.flash, 0); }
-      else for (let i = 0; i < n; i++) { const o = lay[i] ?? [0, 0]; this.member(v, [o[0] * sp + (squad > 1 ? (hash(u.id * 5 + i) - 0.5) * 0.06 : 0), o[1] * sp + (squad > 1 ? (hash(u.id * 7 + i) - 0.5) * 0.06 : 0)], 0, M, walks ? i : -1); if (u.rout > 0) M.multiply(N4.makeRotationX(0.18)); const born = this.time - v.born; if (born < 0.35) { const s = 0.3 + 0.7 * (born / 0.35); M.scale(X.set(s, s, s)); } b.add(M, v.ph + i * 1.3, v.walk, atk > 0 ? Math.min(1, Math.max(0.001, atk - i * 0.07)) : atk, hash(u.id + i), v.flash, 0); }
+      else for (let i = 0; i < n; i++) { const o = lay[i] ?? [0, 0]; this.member(v, [o[0] * sp + (squad > 1 ? (hash(u.id * 5 + i) - 0.5) * 0.06 : 0), o[1] * sp + (squad > 1 ? (hash(u.id * 7 + i) - 0.5) * 0.06 : 0)], 0, M, walks ? i : -1); if (u.rout > 0) M.multiply(N4.makeRotationX(0.18)); const born = this.time - v.born; if (born < 0.35) { const s = 0.3 + 0.7 * (born / 0.35); M.scale(X.set(s, s, s)); } b.add(M, v.ph + i * 1.3, v.walk, busy ? 1.001 + ((this.time * 1.1 * Math.max(1, this.speed) + hash(u.id + i)) % 0.998) : atk > 0 ? Math.min(1, Math.max(0.001, atk - i * 0.07)) : atk, hash(u.id + i), v.flash, 0); }
       if (v.walk > 0.5 && !sea && dom === 'land' && this.rig.dist < 26 && Math.random() < dt * (mach ? 4 : 1.2)) this.fx.puff(v.p.clone().multiplyScalar(R + v.alt + 0.03), { n: 1, c: '#d8c49a', s: 0.07, v: 0.2, up: 0.2, life: 0.7 });
       if ((sea || dom === 'sea') && v.walk > 0.5 && Math.random() < dt * 9) this.fx.puff(v.p.clone().multiplyScalar(R + 0.02).addScaledVector(v.h, -0.6), { n: 1, c: '#ffffff', s: 0.08, v: 0.25, up: 0.05, life: 0.9 });
       const s = this.sel.has(u.id); if (s || this.hover === u.id) this.fx.ring(v.p.clone().multiplyScalar(R + (dom === 'air' ? Math.max(0.05, this.planet.height(v.p.x, v.p.y, v.p.z, u.c)) : v.alt) + 0.05), dom === 'sea' || dom === 'air' || sea ? 0.46 : squad > 1 ? 0.36 : 0.34, u.n === g.me ? (s ? '#d9ffb0' : '#ffffff') : g.hostile(g.me, u.n) ? '#ff7a62' : '#ffe08a');

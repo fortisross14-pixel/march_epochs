@@ -3,6 +3,7 @@ import { BLD } from '../data/buildings';
 import { AIR_REACH, FOOT, LINES, RIDERS, TIER_POWER, counter, type Line } from '../data/units';
 import { RES_DEFS } from '../data/base';
 import { credit, lead } from './heroes';
+import { barred, dropField, dugIn, hurtField, steppedOn, survey, tread, vehicle } from './field';
 import { cutRoad, isWall, shelter } from './works';
 import { DT, type Game } from './game';
 import { disc, dist, nearest } from './geo';
@@ -35,7 +36,7 @@ function advance(g: Game, u: Unit, x: number, y: number, z: number, step: number
   return d <= step + 0.02;
 }
 /** A mountain, or a wall that is not ours to walk through. */
-const solid = (g: Game, u: Unit, c: number) => g.w.land[c] >= 0 && (g.w.rough[c] === 2 || (g.wall[c] > 0 && !g.passes(u.n, c)));
+const solid = (g: Game, u: Unit, c: number) => g.w.land[c] >= 0 && (g.w.rough[c] === 2 || (g.wall[c] > 0 && !g.passes(u.n, c)) || (g.fk[c] === 3 && barred(g, u, c)));
 export const atSea = (g: Game, u: Unit) => LINES[u.line].domain === 'land' && g.w.land[u.c] < 0;
 const airborne = (u: Unit) => LINES[u.line].domain === 'air';
 const afloat = (u: Unit) => LINES[u.line].domain === 'sea';
@@ -91,19 +92,24 @@ function wallFirst(g: Game, u: Unit, t: number): number {
   const b = g.blds.get(t), c = b && g.cities.get(b.city); if (!b || !c || !c.wl || c.gap >= 2 || g.wall[b.c] || dist(g.w.geo, b.c, c.c) > 4 || dist(g.w.geo, u.c, c.c) < 4) return t; const w = u.tgt ? g.blds.get(u.tgt) : null; if (w && g.wall[w.c]) return w.id;
   let o = t, d = 1e9; for (const x of g.bldsOf[b.n]) if (x.city === c.id && g.wall[x.c]) { const e = dist(g.w.geo, u.c, x.c) - (g.wall[x.c] === 2 ? 0.6 : 0); if (e < d) { d = e; o = x.id; } } return o;
 }
-function strike(g: Game, u: Unit, e: Unit | Building, s: { atk: number }) {
+function strike(g: Game, u: Unit, e: Unit | Building, s: { atk: number; range: number }) {
   const L = LINES[u.line], bld = 'type' in e;
   const [tx, ty, tz] = bld ? P3(g, e.c) : [e.x, e.y, e.z];
   let k = counter(u.line, bld ? 'building' : e.line) * (1 + u.xp * 0.08) * (0.55 + 0.45 * (u.hp / u.mhp)) * (u.mor < 35 ? 0.75 : 1) * (g.t < u.buff ? 1.2 : 1);
   const heavy = HEAVY.includes(u.line), aid = lead(g, u), rider = RIDERS.includes(u.line);
   if (aid) k *= 1 + (aid.atk ?? 0) + (rider ? aid.cav ?? 0 : 0) + (u.line === 'ranged' ? aid.ranged ?? 0 : 0) + (bld ? aid.siege ?? 0 : 0);
   if (bld && isWall(e.type) && !heavy) k *= u.tier >= 7 ? 3 : u.tier === 6 ? 1.6 : rider ? 0.3 : L.range > 2 ? 0.3 : 0.62; // blades and arrows hardly scratch a wall
+  if (bld && e.type === 'bunker' && !heavy && u.line !== 'eng') k *= vehicle(u) ? 0.55 : 0.3;
   let flank = 0;
   if (!bld) {
     const w = g.w, dh = w.elev[u.c] - w.elev[e.c];
     if (!airborne(u)) k *= dh > 0.22 ? 1.2 : dh < -0.22 ? 0.88 : 1;
     if (L.range > 2 && w.feat[e.c] === F_TREES && !airborne(e)) k *= 0.72;
     if (atSea(g, e)) k *= 2.2;
+    if (e.dug && !airborne(e)) { // in a trench or beside a bunker: shells and bombs work, bullets hardly do
+      k *= u.line === 'siege' ? 0.7 : u.line === 'bomber' ? 0.75 : u.line === 'sword' ? 0.85 : s.range > 1.5 ? (vehicle(u) ? 0.55 : 0.4) : 0.8;
+      if (e.dug === 1 && heavy) hurtField(g, e.c, s.atk * 1.4);
+    }
     if (L.range > 2 && e.form === 1) k *= heavy ? 0.6 : 0.85;
     if (e.fort && L.range > 2 && u.tier < 6 && !u.fort && !airborne(u)) k *= 0.9 - e.fort * 0.08;     // behind the battlements
     if (e.form === 0 && L.range <= 2 && e.line === 'inf') k *= 0.9;                      // a tight line takes a charge better
@@ -118,7 +124,7 @@ function strike(g: Game, u: Unit, e: Unit | Building, s: { atk: number }) {
   damage(g, e, dmg, u.n, u);
   if (!bld) {
     const steady = 1 + g.mod(e.n < g.count ? e.n : 0, 'morale') + (e.buff > g.t ? 1 : 0) + (lead(g, e)?.mor ?? 0);
-    e.mor -= ((dmg / e.mhp) * (heavy ? 95 : 52) * (1 + flank * 0.45)) / Math.max(0.5, steady);
+    e.mor -= ((dmg / e.mhp) * (heavy ? 95 : 52) * (1 + flank * 0.45) * (e.dug && !heavy ? 0.55 : 1)) / Math.max(0.5, steady);
     if (heavy) { // splash
       const rad = u.line === 'bomber' ? 1.7 : 1.3;
       for (const o of g.byNation[e.n]) if (o !== e && !airborne(o) && afloat(o) === afloat(e) && angle(g, o, e.x, e.y, e.z) < rad) { damage(g, o, dmg * 0.4 * (o.form === 1 ? 0.6 : 1), u.n, u); o.mor -= 5; }
@@ -147,6 +153,11 @@ export function damage(g: Game, e: Unit | Building, dmg: number, by: number, src
     for (const o of g.byNation[e.n]) if (angle(g, o, e.x, e.y, e.z) < 3) o.mor -= 7;
   }
 }
+/** A mine goes off. */
+function blast(g: Game, c: number, by: number) {
+  dropField(g, c, true); const [x, y, z] = P3(g, c), d = 78 * Math.pow(TIER_POWER, g.nations[by].age - 1);
+  for (const o of [...g.units.values()]) if (g.hostile(by, o.n) && !airborne(o) && !afloat(o)) { const m = angle(g, o, x, y, z); if (m < 1.1) { o.mor -= 16; damage(g, o, d * (vehicle(o) ? 1.7 : 1) * (m < 0.6 ? 1 : 0.45), by); } }
+}
 const alertAt = new WeakMap<Game, Record<number, number>>();
 
 export function combatTick(g: Game) {
@@ -162,11 +173,12 @@ export function combatTick(g: Game) {
     let sp = (u.base && u.o.k !== 'attack' && u.tgt === 0 ? Math.min(u.base, s.speed) : s.speed) * (g.t < u.march ? 1.45 : 1) * DT;
     const aid = lead(g, u); if (aid?.speed) sp *= 1 + aid.speed;
     if (sea) sp = Math.min(sp, 1.5 * DT) * 1.15; else if (g.road[u.c] === 1) sp *= 1.3;
-    else if (!air && !afloat(u)) { if (w.feat[u.c] === F_TREES) sp *= 0.78; if (w.rough[u.c]) sp *= 0.82; }
+    else if (!air && !afloat(u)) { if (w.feat[u.c] === F_TREES) sp *= 0.78; if (w.rough[u.c]) sp *= 0.82; if (g.fk[u.c]) sp *= tread(g, u, DT); }
+    if (g.fk[u.c] === 4 && !air && !sea) { const F = steppedOn(g, u); if (F) { blast(g, F.c, F.n); if (!g.units.has(u.id)) continue; } }
     // once a second: supply, healing, morale, ruins
     if ((g.tick + u.id) % 10 === 0) {
       const o = g.owner[u.c], foe = o >= 0 && o !== u.n && g.hostile(u.n, o);
-      u.fort = !air && u.n < g.count ? shelter(g, u.n, u.c) : 0;
+      u.fort = !air && u.n < g.count ? shelter(g, u.n, u.c) : 0; u.dug = sea ? 0 : dugIn(g, u); if (u.line === 'eng' || u.line === 'scout') survey(g, u);
       let steady = 0, wagon = false; if (u.led) { const H = g.nations[u.n].heroes.find((h) => h.id === u.led), hu = H?.u ? g.units.get(H.u) : null; if (!H) u.led = 0; u.near = !!hu && angle(g, hu, u.x, u.y, u.z) < 8; if (hu && !u.near && u.o.k === 'idle' && !u.tgt && hu.o.k !== 'idle' && g.w.land[hu.dest] === g.w.land[u.c]) g.go(u, { k: 'move', c: hu.dest, t: 0 }, hu.dest); }
       if (g.road[u.c] === 1 && foe && !LINES[u.line].civilian && u.line !== 'scout') cutRoad(g, u.n, u.c);
       for (const f of g.byNation[u.n]) { if (f.line === 'general' && f !== u && angle(g, f, u.x, u.y, u.z) < 5) steady = 1; if (f.line === 'supply' && angle(g, f, u.x, u.y, u.z) < 5) wagon = true; }
@@ -286,6 +298,10 @@ function follow(g: Game, u: Unit, step: number) {
   else if (!air && g.wall[c] && LINES[u.line].atk > 0 && !afloat(u) && g.hostile(u.n, g.blds.get(g.bAt[c])!.n)) { // break it down, or wait for the engines to do it
     const w = g.blds.get(g.bAt[c])!, [x, y, z] = P3(g, c), s = g.unitPower(u.n, u.line, u.tier, u.uq); if (angle(g, u, x, y, z) > Math.max(1.15, s.range * 0.9)) { advance(g, u, x, y, z, step); return; }
     face(u, x, y, z); if (u.cd <= 0) { strike(g, u, w, s); u.cd = LINES[u.line].period; } return;
+  }
+  else if (!air && g.fk[c] === 3 && barred(g, u, c)) { // shove the obstacles aside, slowly
+    const [x, y, z] = P3(g, c), s = g.unitPower(u.n, u.line, u.tier, u.uq); if (angle(g, u, x, y, z) > 1.15) { advance(g, u, x, y, z, step); return; }
+    face(u, x, y, z); if (u.cd <= 0) { g.ev.push({ k: 'shot', from: u.id, to: 0, line: u.line, tier: u.tier, hit: true, x: u.x, y: u.y, z: u.z, tx: x, ty: y, tz: z }); hurtField(g, c, s.atk * (u.line === 'siege' ? 1.5 : 0.35)); u.cd = LINES[u.line].period; } return;
   }
   else if (!air && g.blocked[c] && g.w.land[c] >= 0) { // something was built in the way
     if (u.repath <= g.t) { u.repath = g.t + 1; u.path = g.pf.find(g.travel(u), u.c, u.dest, 1e9, u.n); u.pi = 0; if (!u.path.length || g.blocked[u.path[0]]) { u.path = []; u.o.k === 'amove' || (u.o = { k: 'idle', c: u.c, t: 0 }); u.dest = u.c; } } return;

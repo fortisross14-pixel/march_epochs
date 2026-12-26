@@ -2,6 +2,7 @@
 import { AGES } from '../data/base';
 import { BLD } from '../data/buildings';
 import { LINES } from '../data/units';
+import { FIELD } from '../data/field';
 import { SPEC } from '../data/heroes';
 import { cellDir } from '../render/view';
 import type { Session } from './session';
@@ -36,6 +37,8 @@ export class Overlay {
       if (b.prog < 1 && !wall) { const none = b.n === me && !b.crew; this.ring(p.x, p.y, 11, b.prog, none ? '#ff8a6a' : '#ffd36b', b.n === me ? (none ? 'sleepy' : 'hammer-nails') : ''); } else if (b.hp < b.mhp * 0.98) this.bar(p.x - 21, p.y, 42, b.hp / b.mhp, b.n === me ? '#9fe07a' : '#ff8a6a');
       if (b.n === me && q && b.prog >= 1) this.ring(p.x, p.y - 12, 11, q.p, '#8fe3c4', LINES[q.line].icon);
     }
+    // lines being dug
+    if (!far) for (const d of g.digs) if (d.n === me) { const p = v.project(v.cellPos(d.cells[Math.min(d.at, d.cells.length - 1)], 0.7)), none = !d.crew && !d.eng; if (p && p.x > -30 && p.x < W + 30 && p.y > -30 && p.y < H + 30) this.ring(p.x, p.y, 11, (d.at + d.p) / d.cells.length, none ? '#ff8a6a' : '#ffd36b', none ? 'sleepy' : FIELD[d.k].icon); }
     // treasures still out there
     for (const h of g.hoards) { if (!g.explored[me][h.c] && !v.all) continue; const p = v.project(v.cellPos(h.c, far ? 0.4 : 0.95)); if (!p || p.x < -30 || p.x > W + 30 || p.y < -30 || p.y > H + 30) continue; c.fillStyle = 'rgba(40,28,12,.9)'; c.beginPath(); c.arc(p.x, p.y, 16, 0, 7); c.fill(); c.strokeStyle = '#ffd36b'; c.lineWidth = 2.5; c.stroke(); if (OBJ.complete && OBJ.naturalWidth) { const w = OBJ.naturalWidth / 5; c.save(); c.beginPath(); c.arc(p.x, p.y, 15, 0, 7); c.clip(); c.imageSmoothingQuality = 'high'; c.drawImage(OBJ, 4.04 * w, 3.04 * w, w * 0.92, w * 0.92, p.x - 15, p.y - 15, 30, 30); c.restore(); } else this.icon('open-treasure-chest', p.x, p.y, 17, '#ffd36b'); }
     // units

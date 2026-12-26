@@ -1,6 +1,7 @@
 import type { Bag, ModKey } from '../data/base';
 import type { ArmyEff } from '../data/heroes';
 import type { Line } from '../data/units';
+import type { FieldKind } from '../data/field';
 import type { MapId, SizeId } from './world';
 
 export type Difficulty = 'easy' | 'medium' | 'hard';
@@ -18,8 +19,11 @@ export interface Unit {
   home: number; fuel: number; down: boolean;
   led: number; hero: number;              // the commander this squad follows; the commander this unit is
   near: boolean; fort: number;            // close to its commander; sheltered by walls of this level
+  dug: number; dig: number;               // 1 in a trench, 2 beside a bunker; when it last took enemy works apart
   guard: number;                          // a beast that guards a treasure: its cell + 1
 }
+export interface Field { c: number; n: number; k: FieldKind; hp: number; mhp: number; sp: number; } // sp: nations that found this mine, as bits
+export interface Dig { id: number; n: number; k: FieldKind; cells: number[]; at: number; p: number; crew: number; eng?: number; lost?: number; }
 export interface Hero { id: number; name: string; spec: string; xp: number; lv: number; items: string[]; u: number; back: number; wins: number; s: ArmyEff; }
 export interface Hoard { c: number; item: string; guard: number; }
 export interface Road { a: number; b: number; cells: number[]; k: number; }
@@ -87,6 +91,7 @@ export type Ev =
   | { k: 'alert'; n: number; kind: 'attack' | 'starve' | 'winter' | 'pop' | 'idle' | 'rout' | 'crash'; c: number }
   | { k: 'walls'; n: number; city: number; lvl: number; fresh: boolean } | { k: 'road'; n: number; a: number; b: number; on: boolean } | { k: 'roads' }
   | { k: 'fate'; n: number; from: number; city: number; f: 'keep' | 'loot' | 'free'; to: number }
+  | { k: 'field'; c: number; n: number; f: FieldKind; on: boolean; boom: boolean } | { k: 'dug'; n: number; f: FieldKind; c: number; m: number }
   | { k: 'hero'; n: number; id: number; what: 'hired' | 'level' | 'fell' | 'back'; by: number; c: number }
   | { k: 'item'; n: number; item: string; how: 'found' | 'made' | 'taken' | 'lost'; c: number; from: number }
   | { k: 'territory' } | { k: 'grow'; n: number; c: number };

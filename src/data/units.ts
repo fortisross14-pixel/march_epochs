@@ -1,6 +1,6 @@
 import { type Bag, bag } from './base';
 
-export type Line = 'inf' | 'sword' | 'ranged' | 'cav' | 'light' | 'siege' | 'scout' | 'general' | 'settler' | 'supply' | 'ship' | 'capital' | 'sub' | 'carrier' | 'fighter' | 'bomber' | 'missile' | 'nuke' | 'beast';
+export type Line = 'inf' | 'sword' | 'ranged' | 'cav' | 'light' | 'siege' | 'scout' | 'general' | 'settler' | 'supply' | 'ship' | 'capital' | 'sub' | 'carrier' | 'fighter' | 'bomber' | 'missile' | 'nuke' | 'beast' | 'eng';
 export type Domain = 'land' | 'sea' | 'air';
 export interface LineDef {
   line: Line; name: string; role: string; domain: Domain; pop: number; hp: number; atk: number; period: number; range: number;
@@ -16,6 +16,7 @@ export const LINES: Record<Line, LineDef> = {
   siege: { line: 'siege', name: 'Siege', role: 'Breaks cities and breaks morale. Needs guarding.', domain: 'land', pop: 2, hp: 95, atk: 26, period: 3.2, range: 4.8, speed: 0.62, sight: 5, cost: bag({ wood: 110, stone: 40 }), time: 28, squad: 1, at: 'siegeworks', icon: 'catapult' },
   scout: { line: 'scout', name: 'Scout', role: 'Sees far, runs fast, finds ruins.', domain: 'land', pop: 1, hp: 60, atk: 4, period: 1.2, range: 0.75, speed: 2, sight: 8, cost: bag({ food: 40 }), time: 12, squad: 1, at: 'city', icon: 'spyglass' },
   general: { line: 'general', name: 'Commander', role: 'Leads an army. Can rally it or force a march.', domain: 'land', pop: 1, hp: 220, atk: 12, period: 1.2, range: 0.8, speed: 1.5, sight: 7, cost: bag({ food: 90, wood: 40, admin: 25 }), time: 26, squad: 1, at: 'barracks', icon: 'overlord-helm' },
+  eng: { line: 'eng', name: 'Engineers', role: 'Clear mines, wire and tank traps. Dig anywhere, even at the front.', domain: 'land', pop: 1, hp: 100, atk: 5, period: 1.3, range: 0.75, speed: 1.05, sight: 6, cost: bag({ food: 36, wood: 26 }), time: 16, squad: 2, at: 'barracks', icon: 'trench-spade' },
   settler: { line: 'settler', name: 'Settlers', role: 'Founds a new city.', domain: 'land', pop: 2, hp: 90, atk: 0, period: 9, range: 0, speed: 0.95, sight: 5, cost: bag({ food: 140, wood: 120 }), time: 30, squad: 3, at: 'city', civilian: true, icon: 'camping-tent' },
   supply: { line: 'supply', name: 'Supply Wagon', role: 'Nearby troops ignore attrition and heal.', domain: 'land', pop: 1, hp: 120, atk: 0, period: 9, range: 0, speed: 0.85, sight: 4, cost: bag({ food: 60, wood: 70 }), time: 18, squad: 1, at: 'siegeworks', civilian: true, icon: 'old-wagon' },
   ship: { line: 'ship', name: 'Escort Ship', role: 'Quick warship. Sinks landings and hunts submarines.', domain: 'sea', pop: 2, hp: 260, atk: 20, period: 1.8, range: 4, speed: 1.7, sight: 7, cost: bag({ wood: 130, food: 40 }), time: 26, squad: 1, at: 'dock', icon: 'trireme' },
@@ -44,12 +45,15 @@ export const TIER_NAMES: Partial<Record<Line, (string | null)[]>> = {
   missile: [null, null, null, null, null, null, null, 'Guided Missiles', 'Hypersonic Missiles'],
   fighter: [null, null, null, null, null, null, null, 'Fighters', 'Interceptors'],
   bomber: [null, null, null, null, null, null, null, 'Bombers', 'Stealth Wings'],
+  eng: [null, null, null, null, null, null, 'Sappers', 'Combat Engineers', 'Nano Engineers'],
 };
+/** Lines that simply appear with an age. */
+export const LINE_AGE: Partial<Record<Line, number>> = { eng: 6 };
 export const UPGRADABLE: Line[] = ['inf', 'sword', 'ranged', 'cav', 'light', 'siege', 'ship', 'capital', 'sub', 'carrier', 'fighter', 'bomber'];
 /** Lines whose level simply follows the age. */
-export const AGED: Line[] = ['scout', 'general', 'supply', 'settler', 'sub', 'missile', 'nuke'];
+export const AGED: Line[] = ['scout', 'general', 'supply', 'settler', 'sub', 'missile', 'nuke', 'eng'];
 /** Which bonuses a line listens to. */
-export const FAMILY: Partial<Record<Line, 'inf' | 'ranged' | 'cav' | 'siege' | 'ship' | 'air'>> = { inf: 'inf', sword: 'inf', general: 'inf', scout: 'inf', ranged: 'ranged', cav: 'cav', light: 'cav', siege: 'siege', ship: 'ship', capital: 'ship', sub: 'ship', carrier: 'ship', fighter: 'air', bomber: 'air' };
+export const FAMILY: Partial<Record<Line, 'inf' | 'ranged' | 'cav' | 'siege' | 'ship' | 'air'>> = { inf: 'inf', sword: 'inf', general: 'inf', scout: 'inf', eng: 'inf', ranged: 'ranged', cav: 'cav', light: 'cav', siege: 'siege', ship: 'ship', capital: 'ship', sub: 'ship', carrier: 'ship', fighter: 'air', bomber: 'air' };
 export const FOOT: Line[] = ['inf', 'sword', 'ranged'];
 export const RIDERS: Line[] = ['cav', 'light'];
 export const NAVY: Line[] = ['ship', 'capital', 'sub', 'carrier'];
@@ -70,6 +74,7 @@ export const COUNTER: Partial<Record<Line, Partial<Record<Line | 'building', num
   carrier: { building: 0.3, fighter: 1.2, bomber: 1.2 },
   fighter: { bomber: 2.4, inf: 0.8, sword: 0.8, ranged: 0.8, cav: 0.7, light: 1.1, siege: 1.3, ship: 0.5, capital: 0.3, carrier: 0.4, sub: 0.6, building: 0.12 },
   bomber: { building: 3, inf: 1.2, sword: 1.2, ranged: 1.2, cav: 1.2, siege: 1.8, ship: 1.4, capital: 1.7, carrier: 2, sub: 1.5 },
+  eng: { building: 1.7, cav: 0.8, light: 0.8 },
   general: { building: 0.2 }, scout: { building: 0.05 }, beast: { building: 0.2 },
 };
 /** What a line is good and bad against, for tooltips. */

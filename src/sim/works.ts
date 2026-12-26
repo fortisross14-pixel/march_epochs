@@ -3,6 +3,7 @@ import { AGES, NRES, zeros, type Bag } from '../data/base';
 import { LEVELS } from '../data/buildings';
 import { WALLS, WALL_R } from '../data/heroes';
 import { LINES } from '../data/units';
+import { dropField } from './field';
 import { makePeace } from './diplomacy';
 import type { Game } from './game';
 import { disc, dist } from './geo';
@@ -57,7 +58,7 @@ export function townWork(g: Game, city: City, crewPace: number, dt: number) {
     if (done) { const fresh = city.jl !== city.wl; city.wl = city.jl; city.job = ''; city.jp = 0; for (const b of wallsOf(g, city)) { b.prog = 1; if (b.lv !== city.wl) { b.lv = city.wl; const f = up ? b.hp / b.mhp : 1; b.mhp = g.hpOf(b); b.hp = b.mhp * Math.max(0.6, f); } } if (wallGaps(g, city).length) raise(g, city, 1); city.gap = 0; g.ev.push({ k: 'walls', n: city.n, city: city.id, lvl: city.wl, fresh }); g.assign(g.nations[city.n]); }
   } else if (city.job === 'road') {
     const r = g.roads.find((x) => x.a === city.id && x.k < 1); if (!r) { city.job = ''; return; }
-    r.k = Math.min(1, r.k + (crewPace * dt) / (12 + r.cells.length * 3.2)); city.jp = r.k; const to = Math.floor(r.k * r.cells.length + 1e-6); let any = false; for (let i = 0; i < to; i++) if (!g.road[r.cells[i]]) { const x = r.cells[i]; g.road[x] = 1; if (g.w.feat[x] === F_TREES || g.w.feat[x] === F_ROCK) g.w.feat[x] = F_NONE; any = true; }
+    r.k = Math.min(1, r.k + (crewPace * dt) / (12 + r.cells.length * 3.2)); city.jp = r.k; const to = Math.floor(r.k * r.cells.length + 1e-6); let any = false; for (let i = 0; i < to; i++) if (!g.road[r.cells[i]]) { const x = r.cells[i]; g.road[x] = 1; if (g.fk[x]) dropField(g, x); if (g.w.feat[x] === F_TREES || g.w.feat[x] === F_ROCK) g.w.feat[x] = F_NONE; any = true; }
     if (r.k >= 1) { city.job = ''; city.jp = 0; g.ev.push({ k: 'road', n: city.n, a: r.a, b: r.b, on: true }); g.assign(g.nations[city.n]); } else if (any) g.ev.push({ k: 'roads' });
   }
 }

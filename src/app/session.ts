@@ -16,6 +16,8 @@ import { CIVS } from '../data/civs';
 import { ARMY_MAX, ITEM, WALLS, WAR, faceOf, itemArt } from '../data/heroes';
 import { armyOf, canJoin, heroOf, heroUnit, join, leave } from '../sim/heroes';
 import { isWall } from '../sim/works';
+import { digCells, dropField, fieldCost, fieldsOf, startDig, whyNotField } from '../sim/field';
+import { FIELD, FIELD_MAX, LINE_MAX, type FieldKind } from '../data/field';
 import { View, cellDir } from '../render/view';
 import { audio } from '../audio/audio';
 import { Overlay } from './overlay';
@@ -23,7 +25,7 @@ import { saveSlot, settings } from './store';
 
 export interface Toast { id: number; text: string; icon: string; tone: 'info' | 'good' | 'bad'; c: number; at: number; n?: number; art?: [string, number]; }
 export type Panel = '' | 'tech' | 'nations' | 'economy' | 'victory' | 'court' | 'heroes' | 'menu';
-export type Mode = { k: 'none' } | { k: 'build'; type: string } | { k: 'amove' } | { k: 'found' } | { k: 'nuke'; b: number } | { k: 'missile'; b: number };
+export type Mode = { k: 'none' } | { k: 'build'; type: string } | { k: 'amove' } | { k: 'found' } | { k: 'nuke'; b: number } | { k: 'missile'; b: number } | { k: 'dig'; f: FieldKind | 'fill' };
 const YOU = 'You';
 export class Session {
   tick = signal(0); toasts = signal<Toast[]>([]); panel = signal<Panel>(''); mode = signal<Mode>({ k: 'none' }); banner = signal<{ kind: 'age' | 'war' | 'vote'; a: number; b?: number; t: number } | null>(null);
@@ -86,6 +88,8 @@ export class Session {
       case 'spacepart': this.toast(`${nm(e.n)} finished the ${SPACE_PARTS[e.part].name}`, SPACE_PARTS[e.part].icon, e.n === me ? 'good' : 'bad', -1, e.n); break;
       case 'launch': this.toast(e.n === me ? 'The colony ship is on its way' : `${nm(e.n)} launched a colony ship`, 'rocket', e.n === me ? 'good' : 'bad', g.bldsOf[e.n].find((b) => b.type === 'space')?.c ?? -1, e.n); break;
       case 'ecolead': this.toast(e.on ? `${nm(e.n)} took the economic lead. ${Math.round(g.ecoTime(e.n) / 60)} minutes to victory` : `${nm(e.n)} lost the economic lead`, 'chart', e.on === (e.n === me) ? 'good' : 'bad', -1, e.n); break;
+      case 'dug': if (e.n === me && e.m > 1) this.toast(`${FIELD[e.f].name} finished`, FIELD[e.f].icon, 'good', e.c); break;
+      case 'field': if (e.boom && e.f === 'mine' && e.n === me && g.seen[e.c]) this.toast('One of your mines went off', 'mine-explosion', 'good', e.c); else if (e.boom && e.f === 'mine' && e.n !== me && g.byNation[me].some((u) => dist(g.w.geo, u.c, e.c) < 1.3)) this.alert('mine', e.c); break;
       case 'walls': if (e.n === me) { const c = g.cities.get(e.city)!; this.toast(e.fresh ? `${c.name} has its ${WALLS[e.lvl - 1].name}` : `The walls of ${c.name} are whole again`, 'stone-wall', 'good', c.c, undefined, ['war', WAR.wall + e.lvl - 1]); } break;
       case 'road': if (e.n === me) { const a = g.cities.get(e.a), b = g.cities.get(e.b); if (a && b) this.toast(e.on ? `The road from ${a.name} to ${b.name} is open` : `Enemies cut the road from ${a.name} to ${b.name}`, 'stone-path', e.on ? 'good' : 'bad', e.on ? a.c : g.roads.find((r) => r.a === e.a && r.b === e.b)?.cells.find((c) => g.road[c] === 2) ?? a.c, undefined, ['war', WAR.road]); } break;
       case 'fate': { const pic: [string, number] = ['war', e.f === 'loot' ? WAR.loot : WAR.free], c = g.cities.get(e.city)?.name ?? 'the city'; if (e.n === me) this.toast(e.f === 'loot' ? `${c} was looted` : `${c} now belongs to ${lo(e.to)}`, e.f === 'loot' ? 'open-treasure-chest' : 'peace-dove', 'good', -1, undefined, pic); else if (met(e.n) && (e.from === me || e.to === me || g.explored[me][g.cities.get(e.city)?.c ?? 0])) this.toast(e.f === 'loot' ? `${nm(e.n)} looted ${c}` : e.to === me ? `${nm(e.n)} gave ${c} back to you` : `${nm(e.n)} gave ${c} to ${lo(e.to)}`, e.f === 'loot' ? 'open-treasure-chest' : 'peace-dove', e.to === me ? 'good' : e.from === me ? 'bad' : 'info', -1, e.n, pic); break; }
@@ -97,8 +101,8 @@ export class Session {
     }
   }
   private alert(kind: string, c: number) {
-    const now = this.g.t, T = { attack: ['Under attack', 'crossed-swords', 14], starve: ['Your people are starving', 'meat', 40], winter: ['Winter is coming. Farms will slow', 'snowflake-2', 60], pop: ['No room to grow. Build homes', 'house', 75], idle: ['Your scout has nothing left to find by land', 'spyglass', 30], jobs: ['People have no work. Build more workplaces', 'person', 90], crash: ['An aircraft had nowhere to land', 'jet-fighter', 10], rout: ['Your troops are fleeing', 'run', 18] }[kind] as [string, string, number]; if (!T) return;
-    if (now - (this.hurtAt.get(kind) ?? -999) < T[2]) return; this.hurtAt.set(kind, now); const bad = kind === 'attack' || kind === 'starve' || kind === 'rout'; this.toast(T[0], T[1], bad ? 'bad' : 'info', c); if (kind === 'attack' || kind === 'rout') { this.alertC = c; this.ov.pulse(c); audio.play('alert'); }
+    const now = this.g.t, T = { attack: ['Under attack', 'crossed-swords', 14], starve: ['Your people are starving', 'meat', 40], winter: ['Winter is coming. Farms will slow', 'snowflake-2', 60], pop: ['No room to grow. Build homes', 'house', 75], idle: ['Your scout has nothing left to find by land', 'spyglass', 30], jobs: ['People have no work. Build more workplaces', 'person', 90], crash: ['An aircraft had nowhere to land', 'jet-fighter', 10], mine: ['You walked into a minefield. Send Engineers first', 'minefield', 20], rout: ['Your troops are fleeing', 'run', 18] }[kind] as [string, string, number]; if (!T) return;
+    if (now - (this.hurtAt.get(kind) ?? -999) < T[2]) return; this.hurtAt.set(kind, now); const bad = kind === 'attack' || kind === 'starve' || kind === 'rout' || kind === 'mine'; this.toast(T[0], T[1], bad ? 'bad' : 'info', c); if (kind === 'attack' || kind === 'rout') { this.alertC = c; this.ov.pulse(c); audio.play('alert'); }
   }
 
   // ───────────── input
@@ -108,20 +112,36 @@ export class Session {
     this.on(window, 'keydown', (e: KeyboardEvent) => this.key(e)); this.on(window, 'keyup', (e: KeyboardEvent) => this.keys.delete(e.code)); this.on(window, 'blur', () => { this.keys.clear(); this.down = null; this.box = null; });
     this.on(c, 'wheel', (e: WheelEvent) => { e.preventDefault(); const p = this.dirAt(e.clientX, e.clientY); this.zoomed++; this.v.rig.zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY * (e.deltaMode ? 24 : 1))) * 0.0042), p); }, { passive: false });
     const touches = new Map<number, { x: number; y: number }>(); let pinch = 0;
-    this.on(c, 'pointerdown', (e: PointerEvent) => { audio.unlock(); c.setPointerCapture(e.pointerId); if (e.pointerType === 'touch') { touches.set(e.pointerId, { x: e.clientX, y: e.clientY }); pinch = 0; if (touches.size > 1) { this.down = null; return; } } this.mouse = { x: e.clientX, y: e.clientY, in: true }; this.down = { x: e.clientX, y: e.clientY, b: e.button, t: performance.now(), shift: e.shiftKey }; (document.activeElement as HTMLElement)?.blur?.(); });
+    this.on(c, 'pointerdown', (e: PointerEvent) => { audio.unlock(); c.setPointerCapture(e.pointerId); if (e.pointerType === 'touch') { touches.set(e.pointerId, { x: e.clientX, y: e.clientY }); pinch = 0; if (touches.size > 1) { this.down = null; return; } } this.mouse = { x: e.clientX, y: e.clientY, in: true }; this.down = { x: e.clientX, y: e.clientY, b: e.button, t: performance.now(), shift: e.shiftKey }; if (this.mode.value.k === 'dig' && e.button === 0) { this.line = []; this.trace(this.cellAt(e.clientX, e.clientY)); } (document.activeElement as HTMLElement)?.blur?.(); });
     this.on(c, 'pointermove', (e: PointerEvent) => {
       const px = this.mouse.x, py = this.mouse.y; this.mouse = { x: e.clientX, y: e.clientY, in: true };
-      if (e.pointerType === 'touch') {
+      if (e.pointerType === 'touch' && !(this.mode.value.k === 'dig' && touches.size < 2)) {
         const o = touches.get(e.pointerId); if (!o) return; touches.set(e.pointerId, { x: e.clientX, y: e.clientY }); const T = [...touches.values()];
         if (T.length > 1) { const d = Math.hypot(T[0].x - T[1].x, T[0].y - T[1].y); if (pinch) this.v.rig.zoom(pinch / d); pinch = d; return; }
         if (this.down && Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) > 9) this.down.b = 1; if (this.down?.b === 1) this.drag(e.clientX - o.x, e.clientY - o.y); return;
       }
       if (!this.down) return; if (this.down.b === 1) this.drag(e.clientX - px, e.clientY - py);
+      else if (this.down.b === 0 && this.mode.value.k === 'dig') this.trace(this.cellAt(e.clientX, e.clientY));
       else if (this.down.b === 0 && this.mode.value.k === 'none' && Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) > 6) this.box = { x0: this.down.x, y0: this.down.y, x1: e.clientX, y1: e.clientY };
     });
-    this.on(c, 'pointerup', (e: PointerEvent) => { touches.delete(e.pointerId); const d = this.down, bx = this.box; this.down = null; this.box = null; if (!d) return; if (bx) return this.boxSelect(bx, d.shift); if (d.b === 1) return; this.click(e.clientX, e.clientY, d.b, e.shiftKey, e.ctrlKey || e.metaKey, e.pointerType === 'touch'); });
+    this.on(c, 'pointerup', (e: PointerEvent) => { touches.delete(e.pointerId); const d = this.down, bx = this.box; this.down = null; this.box = null; if (!d) return; if (bx) return this.boxSelect(bx, d.shift); if (this.mode.value.k === 'dig' && d.b === 0) return this.digLine(e.shiftKey); if (d.b === 1) return; this.click(e.clientX, e.clientY, d.b, e.shiftKey, e.ctrlKey || e.metaKey, e.pointerType === 'touch'); });
     this.on(c, 'pointerleave', () => { this.mouse.in = false; }); this.on(c, 'pointerenter', () => { this.mouse.in = true; });
   }
+  // ───────────── drawing a line of field works
+  line: number[] = [];
+  /** Follows the pointer from cell to cell. Going back along the line takes it back. */
+  private trace(c: number) {
+    if (c < 0) return; const L = this.line, g = this.g, back = L.indexOf(c); if (back >= 0) { L.length = back + 1; return this.showLine(); } let at = L[L.length - 1] ?? c; if (!L.length) L.push(c);
+    for (let k = 0; at !== c && k < 40 && L.length < LINE_MAX; k++) { let b = -1, bv = 1e9; for (let i = 0; i < 6; i++) { const m = g.w.geo.nb[at * 6 + i]; if (m < 0) continue; const d = dist(g.w.geo, m, c); if (d < bv) { bv = d; b = m; } } if (b < 0) break; at = b; if (!L.includes(b)) L.push(b); } this.showLine();
+  }
+  private digOk(c: number) { const M = this.mode.value; if (M.k !== 'dig') return false; return M.f === 'fill' ? this.g.field.get(c)?.n === this.g.me || this.g.digs.some((d) => d.n === this.g.me && d.cells.indexOf(c) >= d.at) : !whyNotField(this.g, this.g.me, M.f, c); }
+  private showLine() { this.v.marks = this.line.map((c) => ({ c, col: this.digOk(c) ? '#c8ff9a' : '#ff7a62', r: 0.4 })); }
+  private digLine(more: boolean) {
+    const M = this.mode.value, g = this.g; if (M.k !== 'dig') return; const L = this.line; this.line = []; this.v.marks = []; if (!L.length) return;
+    if (M.f === 'fill') { let k = 0; for (const c of L) if (this.digOk(c)) { k++; dropField(g, c); for (const d of g.digs) if (d.n === g.me) d.cells = d.cells.filter((x, i) => i < d.at || x !== c); } if (!k) return this.warn('Nothing of yours to fill in here'); audio.play('place'); if (!more) this.setMode({ k: 'none' }); return this.bump(); }
+    const r = startDig(g, g.me, M.f, L); if (typeof r === 'string') return this.warn(r); audio.play('place'); if (!r.crew && !r.eng && g.owner[r.cells[0]] === g.me && !g.byNation[g.me].some((u) => u.line === 'eng')) this.warn(g.free(this.n) ? 'Diggers will come when another site is done' : 'Marked, but nobody is free to dig'); if (!more) this.setMode({ k: 'none' }); this.bump();
+  }
+  setDig(f: FieldKind | 'fill') { const M = this.mode.value; if (M.k === 'dig' && M.f === f) return this.setMode({ k: 'none' }); this.setMode({ k: 'dig', f }); if (!this.army().some((u) => u.line === 'eng')) this.sel.clear(); this.selB = 0; audio.play('click'); this.bump(); }
   private drag(dx: number, dy: number) { const k = (this.v.rig.dist * 0.72) / innerHeight; this.v.rig.pan(-dx * k, dy * k * 1.15); this.moved++; }
   private camera() {
     const K = this.keys, has = (...c: string[]) => c.some((x) => K.has(x)), typing = this.armed.value; let x = 0, y = 0;
@@ -151,7 +171,7 @@ export class Session {
   togglePause() { this.paused = !this.paused; audio.play('click'); this.bump(); }
   static SPEEDS = [0.5, 1, 2, 4];
   setSpeed(d: number) { const S = Session.SPEEDS, i = S.indexOf(this.speed); this.speed = S[Math.max(0, Math.min(S.length - 1, i + d))]; this.paused = false; audio.play('click'); this.bump(); }
-  setMode(m: Mode) { this.mode.value = m; this.armed.value = false; this.v.ghost = null; this.v.marks = []; this.v.range = null; this.marksFor = -1; this.canvas.style.cursor = m.k === 'none' ? '' : 'crosshair'; }
+  setMode(m: Mode) { this.mode.value = m; this.line = []; this.armed.value = false; this.v.ghost = null; this.v.marks = []; this.v.range = null; this.marksFor = -1; this.canvas.style.cursor = m.k === 'none' ? '' : 'crosshair'; }
   setBuild(t: string) { if (this.mode.value.k === 'build' && (this.mode.value as { type: string }).type === t) return this.setMode({ k: 'none' }); this.setMode({ k: 'build', type: t }); this.selB = 0; this.sel.clear(); audio.play('click'); this.bump(); }
   clear() { this.sel.clear(); this.selB = 0; this.look = 0; this.bump(); }
   select(ids: number[], add = false) { if (!add) this.sel.clear(); ids.forEach((i) => this.sel.add(i)); this.selB = 0; this.look = 0; this.bump(); if (ids.length) audio.play('select', 0.6); }
@@ -194,11 +214,16 @@ export class Session {
     if (M.k === 'build') { if (c >= 0) { const best = this.snap(M.type, c); this.v.ghost = { type: M.type, c: best, ok: !g.whyNotBuild(g.me, M.type, best) && g.can(g.me, g.buildCost(g.me, M.type)) }; const d = BLD[M.type]; this.v.range = d.range ? { c: best, r: d.range, col: '#ffd98a' } : null; const f = this.focusCell(); if (f !== this.marksFor) { this.marksFor = f; this.v.marks = []; for (const x of disc(g.w.geo, f, Math.min(15, 6 + this.v.rig.dist * 0.4))) if (g.owner[x] === g.me && !g.whyNotBuild(g.me, M.type, x)) { const r = d.need === 'flat' || d.need === 'coast' ? 1 : g.richness(g.me, d, x); this.v.marks.push({ c: x, col: r > 0.85 ? '#a5e86a' : r > 0.55 ? '#ffe08a' : '#ffa15a', r: 0.4 }); } } } }
     else if (M.k === 'found') { if (c >= 0) this.v.ghost = { type: 'city', c, ok: !g.whyNotCity(g.me, c) }; } else if (M.k === 'nuke' || M.k === 'missile') { if (c >= 0) this.v.range = { c, r: M.k === 'nuke' ? 6 : 2, col: '#ff6a4a' }; }
     else { const w = this.units().find((u) => AIR_REACH[u.line]), h = w ? g.homeCell(w) : -1; this.v.range = w && h >= 0 ? { c: h, r: g.reach(w), col: '#a8e6ff' } : null; }
+    if (M.k === 'dig') { if (this.line.length) this.showLine(); else this.v.marks = c >= 0 ? [{ c, col: this.digOk(c) ? '#c8ff9a' : '#ff7a62', r: 0.4 }] : []; return; }
     if (M.k !== 'build' && M.k !== 'found' && M.k !== 'nuke' && M.k !== 'missile' && m.in && !this.box) { const u = this.unitAt(m.x, m.y); if (u) this.hoverId = u.id; const foe = u ? g.hostile(g.me, u.n) : (() => { const b = this.bldAt(c); return b ? g.hostile(g.me, b.n) && this.known(b) : false; })(); this.canvas.style.cursor = foe && this.sel.size ? 'crosshair' : u ? 'pointer' : M.k === 'amove' ? 'crosshair' : ''; }
   }
   /** Placement helps a little: slides to the nearest legal, richest cell. */
   private snap(type: string, c: number) { const g = this.g; if (!g.whyNotBuild(g.me, type, c)) return c; let b = c, v = -1; for (const x of disc(g.w.geo, c, 1.6)) if (!g.whyNotBuild(g.me, type, x)) { const s = g.richness(g.me, BLD[type], x) - dist(g.w.geo, x, c) * 0.3; if (s > v) { v = s; b = x; } } return b; }
-  why(): string { const M = this.mode.value, g = this.g; if (M.k === 'build' && this.v.ghost) { const w = g.whyNotBuild(g.me, M.type, this.v.ghost.c); if (w) return w; if (!g.can(g.me, g.buildCost(g.me, M.type))) return 'Not enough resources'; const d = BLD[M.type]; if (d.need === 'rare') { const r = RARES[g.w.rare[this.v.ghost.c]]; return r ? `Claims ${r.name}` : ''; } return d.res !== undefined && d.need !== 'flat' && d.need !== 'coast' && d.need !== 'oil' ? `Yield ${Math.round(g.richness(g.me, d, this.v.ghost.c) * 100)}%` : ''; } if (M.k === 'found' && this.v.ghost) return g.whyNotCity(g.me, this.v.ghost.c) || 'Found a city here'; if (M.k === 'amove') return 'Attack toward…'; if (M.k === 'nuke' || M.k === 'missile') return 'Choose a target'; return ''; }
+  why(): string { const M = this.mode.value, g = this.g;
+    if (M.k === 'dig') {
+      if (M.f === 'fill') return 'Drag over your own works to fill them in'; if (!this.line.length) return (this.hoverC >= 0 && whyNotField(g, g.me, M.f, this.hoverC)) || 'Press and drag to draw the line';
+      const k = digCells(g, g.me, M.f, this.line).length; if (!k) return fieldsOf(g, g.me) >= FIELD_MAX ? `${FIELD_MAX} works is all you can look after` : whyNotField(g, g.me, M.f, this.line[0]); const c = fieldCost(g, g.me, M.f, k); return `${FIELD[M.f].name}, ${k} step${k > 1 ? 's' : ''}: ${c.map((v, i) => (v ? `${v} ${RES_DEFS[i].name.toLowerCase()}` : '')).filter(Boolean).join(', ')}${g.can(g.me, c) ? '' : '. Too expensive'}`;
+    } if (M.k === 'build' && this.v.ghost) { const w = g.whyNotBuild(g.me, M.type, this.v.ghost.c); if (w) return w; if (!g.can(g.me, g.buildCost(g.me, M.type))) return 'Not enough resources'; const d = BLD[M.type]; if (d.need === 'rare') { const r = RARES[g.w.rare[this.v.ghost.c]]; return r ? `Claims ${r.name}` : ''; } return d.res !== undefined && d.need !== 'flat' && d.need !== 'coast' && d.need !== 'oil' ? `Yield ${Math.round(g.richness(g.me, d, this.v.ghost.c) * 100)}%` : ''; } if (M.k === 'found' && this.v.ghost) return g.whyNotCity(g.me, this.v.ghost.c) || 'Found a city here'; if (M.k === 'amove') return 'Attack toward…'; if (M.k === 'nuke' || M.k === 'missile') return 'Choose a target'; return ''; }
   private boxSelect(b: { x0: number; y0: number; x1: number; y1: number }, add: boolean) {
     const [x0, x1] = [Math.min(b.x0, b.x1), Math.max(b.x0, b.x1)], [y0, y1] = [Math.min(b.y0, b.y1), Math.max(b.y0, b.y1)], g = this.g, hit: Unit[] = [];
     for (const u of g.byNation[g.me]) { const v = this.v.units.get(u.id); if (!v?.vis) continue; const p = this.v.project(v.p.clone().multiplyScalar(g.R + v.alt + 0.2)); if (p && p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1) hit.push(u); }
