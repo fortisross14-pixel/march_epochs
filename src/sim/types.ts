@@ -5,7 +5,7 @@ import type { FieldKind } from '../data/field';
 import type { MapId, SizeId } from './world';
 
 export type Difficulty = 'easy' | 'medium' | 'hard';
-export type OrderKind = 'idle' | 'move' | 'amove' | 'attack' | 'found' | 'explore' | 'hide' | 'jump';
+export type OrderKind = 'idle' | 'move' | 'amove' | 'attack' | 'found' | 'explore' | 'hide' | 'jump' | 'spy';
 export interface Order { k: OrderKind; c: number; t: number; }
 export interface Unit {
   id: number; n: number; line: Line; tier: number; uq: number; // uq: index of the civ's unique unit, or -1
@@ -13,7 +13,7 @@ export interface Unit {
   hx: number; hy: number; hz: number;                          // heading (tangent)
   hp: number; mhp: number; mor: number; xp: number;
   o: Order; path: number[]; pi: number; dest: number;
-  stance: 0 | 1 | 2; form: 0 | 1 | 2; cd: number; tgt: number; hit: number; rout: number; still: number;
+  stance: 0 | 1 | 2; form: 0 | 1 | 2 | 3; cd: number; tgt: number; hit: number; rout: number; still: number;
   buff: number; march: number; ab: number; base: number; mv: boolean; dmgBy: number; repath: number;
   // aircraft: where they live, seconds of fuel, on the ground
   home: number; fuel: number; down: boolean;
@@ -22,6 +22,7 @@ export interface Unit {
   dug: number; dig: number;               // 1 in a trench, 2 beside a bunker; when it last took enemy works apart
   in: number; hid: boolean; loud: number; amb: number; // the building it hides in; lying in wait in the woods; when it last gave itself away
   sky: number;                            // 1 in the plane, then down to 0 under the parachute
+  jam: number;                            // frozen by hackers until
   guard: number;                          // a beast that guards a treasure: its cell + 1
 }
 export interface Field { c: number; n: number; k: FieldKind; hp: number; mhp: number; sp: number; } // sp: nations that found this mine, as bits
@@ -36,6 +37,7 @@ export interface Building {
   crew: number;                           // citizens building, improving or enlarging it right now
   lv: number; up: number;                 // level 1-3, and progress of an upgrade (-1: none)
   pj: string; pp: number;                 // study under way, and its progress
+  ch?: number; chT?: number; jam?: number; // energy shield: charge, last hit; frozen until
   idle?: number; sack?: number; took?: number; // plundered until; how far the raid is; what it has taken
   sus?: number;                           // when someone last struck from inside
   ms: number;                             // guided missiles in store (workers counts the atomic ones)
@@ -44,7 +46,7 @@ export interface City {
   wl: number; gap: number;                // walls: level 0-3, and pieces missing
   job: '' | 'wall' | 'road'; jp: number; jl: number; // what the whole town is building, its progress, the wall level it will be
   show: string;                           // treasure on display
-  lvl: number; up: number;  id: number; b: number; n: number; name: string; c: number; pop: number; grow: number; first: number; was?: number; blk: number; cap: boolean; capBy: number; capT: number; unrest: number; }
+  lvl: number; up: number;  id: number; b: number; n: number; name: string; c: number; pop: number; grow: number; first: number; was?: number; blk: number; ash: number; ashBy: number; cap: boolean; capBy: number; capT: number; unrest: number; }
 export interface Route { a: number; b: number; v: number; }
 export interface Nation {
   id: number; civ: number; human: boolean; alive: boolean; age: number; res: Bag; rate: number[]; gross: number[];
@@ -95,6 +97,7 @@ export type Ev =
   | { k: 'alert'; n: number; kind: 'attack' | 'starve' | 'winter' | 'pop' | 'idle' | 'rout' | 'crash'; c: number }
   | { k: 'walls'; n: number; city: number; lvl: number; fresh: boolean } | { k: 'road'; n: number; a: number; b: number; on: boolean } | { k: 'roads' }
   | { k: 'fate'; n: number; from: number; city: number; f: 'keep' | 'loot' | 'free'; to: number }
+  | { k: 'spy'; n: number; from: number; id: number; type: string; c: number; what: 'tech' | 'know' | 'sabotage' | 'unrest' | 'caught'; tech: number; amt: number } | { k: 'sniffed'; n: number; id: number; c: number } | { k: 'scorch'; n: number; city: number; c: number } | { k: 'shield'; id: number; n: number; c: number; on: boolean } | { k: 'jam'; id: number; n: number; c: number }
   | { k: 'raid'; n: number; from: number; id: number; type: string; c: number; res: number; amt: number } | { k: 'blockade'; n: number; from: number; city: number; c: number; on: boolean } | { k: 'jump'; n: number; id: number; c: number } | { k: 'landed'; n: number; id: number; c: number }
   | { k: 'hid'; id: number; n: number; c: number; on: boolean } | { k: 'hint'; id: number; n: number; by: number; c: number } | { k: 'ambush'; n: number; from: number; c: number }
   | { k: 'field'; c: number; n: number; f: FieldKind; on: boolean; boom: boolean } | { k: 'dug'; n: number; f: FieldKind; c: number; m: number }

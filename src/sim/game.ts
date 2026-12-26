@@ -10,6 +10,8 @@ import { combatTick, beastsTick } from './combat';
 const COUNCIL_REST = 300;
 import { armyOf, heroFell, heroOf, heroTick, hideTreasures, plunder } from './heroes';
 import { decide, isWall, linked, roadsTick, townWork, wallLost } from './works';
+import { SPY_MAX } from './spies';
+import { recharge, shieldAt } from './future';
 import { blockades, openSea, sacked } from './raid';
 import { canHide, leaveB } from './hide';
 import { digTick, dropField, fieldToll, passFields, vehicle } from './field';
@@ -163,7 +165,7 @@ export class Game {
   unitPower(n: number, line: Line, tier: number, uq: number) {
     const L = LINES[line], g = Math.pow(TIER_POWER, tier - 1), m = (k: ModKey) => this.mod(n, k), u = uq >= 0 ? this.civ(n).units[uq] : null, nat = this.nations[n];
     const fam = FAMILY[line] ?? '', mine = fam !== '';
-    const ab = line === 'fighter' || line === 'bomber' ? 3.2 : line === 'sub' ? 1.15 : 1;
+    const ab = line === 'fighter' || line === 'bomber' ? 3.2 : line === 'drone' ? 2.4 : line === 'sub' ? 1.15 : 1;
     const hp = L.hp * g * ab * (1 + m('hp_all') + (mine ? m(`hp_${fam}` as ModKey) : 0) + (u?.hp ?? 0)) * (nat?.human ? this.diff().youHp : 1);
     const atk = L.atk * g * ab * (1 + m('atk_all') + (mine ? m(`atk_${fam}` as ModKey) : 0) + (u?.atk ?? 0));
     const modern = (line === 'cav' || line === 'light') && tier >= 7, gun = tier >= 5 && (line === 'inf' || (line === 'light' && tier < 7)) || (line === 'sword' && tier >= 7);
@@ -323,6 +325,7 @@ export class Game {
     if (!t && LINE_AGE[line]) return `Needs the ${AGES[LINE_AGE[line]! - 1].name}`;
     if (!t) return line === 'sub' || line === 'missile' || line === 'nuke' ? 'Your Laboratory must develop this' : 'Needs a new technology';
     if (line === 'settler' && this.nations[n].cities + this.byNation[n].filter((u) => u.line === 'settler').length + this.queued(n, 'settler') >= this.nations[n].cityLimit) return `City limit reached (${this.nations[n].cityLimit})`;
+    if (line === 'spy' && this.byNation[n].filter((u) => u.line === 'spy').length + this.queued(n, 'spy') >= SPY_MAX) return `${SPY_MAX} spies are all you can trust`;
     if (line === 'general') return 'Commanders are chosen, not trained';
     return '';
   }
@@ -343,7 +346,7 @@ export class Game {
 
   spawn(n: number, line: Line, c: number): Unit {
     const id = this.nextId++, tier = line === 'beast' ? 1 : Math.max(1, this.tierOf(n, line)), p = this.w.geo.p;
-    const u: Unit = { id, n, line, tier, uq: line === 'beast' ? -1 : this.uniqueFor(n, line, tier), x: p[c * 3], y: p[c * 3 + 1], z: p[c * 3 + 2], c, hx: 0, hy: 0, hz: 0, hp: 1, mhp: 0, mor: 100, xp: 0, o: { k: 'idle', c, t: 0 }, path: [], pi: 0, dest: c, stance: LINES[line].civilian || line === 'scout' ? 1 : 0, form: 0, cd: 0, tgt: 0, hit: -99, rout: 0, still: 0, buff: 0, march: 0, ab: 0, base: 0, mv: false, dmgBy: -1, repath: 0, home: 0, fuel: 0, down: false, led: 0, hero: 0, near: false, fort: 0, guard: 0, dug: 0, dig: -99, in: 0, hid: false, loud: -99, amb: 0, sky: 0 };
+    const u: Unit = { id, n, line, tier, uq: line === 'beast' ? -1 : this.uniqueFor(n, line, tier), x: p[c * 3], y: p[c * 3 + 1], z: p[c * 3 + 2], c, hx: 0, hy: 0, hz: 0, hp: 1, mhp: 0, mor: 100, xp: 0, o: { k: 'idle', c, t: 0 }, path: [], pi: 0, dest: c, stance: LINES[line].civilian || line === 'scout' ? 1 : 0, form: 0, cd: 0, tgt: 0, hit: -99, rout: 0, still: 0, buff: 0, march: 0, ab: 0, base: 0, mv: false, dmgBy: -1, repath: 0, home: 0, fuel: 0, down: false, led: 0, hero: 0, near: false, fort: 0, guard: 0, dug: 0, dig: -99, in: 0, hid: false, loud: -99, amb: 0, sky: 0, jam: 0 };
     const a = -1.57 + (hash(id) - 0.5) * 1.1, t = Math.abs(u.y) > 0.9 ? [1, 0, 0] : [0, 1, 0];
     let ex = t[1] * u.z - t[2] * u.y, ey = t[2] * u.x - t[0] * u.z, ez = t[0] * u.y - t[1] * u.x; const l = Math.hypot(ex, ey, ez); ex /= l; ey /= l; ez /= l;
     const nx = u.y * ez - u.z * ey, ny = u.z * ex - u.x * ez, nz = u.x * ey - u.y * ex;
@@ -437,7 +440,7 @@ export class Game {
     for (const x of disc(this.w.geo, c, 1)) if (this.w.feat[x] !== F_OIL) this.w.feat[x] = F_NONE;
     const b = this.place(n, 'city', c, id, capital);
     if (!capital) b.prog = 0.35;
-    const city: City = { wl: 0, gap: 0, job: '', jp: 0, jl: 0, show: '', lvl: capital ? 2 : 1, up: -1, id: b.id, b: b.id, n, name, c, pop: 3, grow: 0, first: n, cap: capital, capBy: -1, capT: 0, blk: 0, unrest: 0 };
+    const city: City = { wl: 0, gap: 0, job: '', jp: 0, jl: 0, show: '', lvl: capital ? 2 : 1, up: -1, id: b.id, b: b.id, n, name, c, pop: 3, grow: 0, first: n, cap: capital, capBy: -1, capT: 0, blk: 0, ash: 0, ashBy: -1, unrest: 0 };
     this.cities.set(city.id, city); this.nations[n].cities++; b.mhp = this.hpOf(b); b.hp = capital ? b.mhp : b.mhp * 0.4; this.terrDirty = true;
     this.ev.push({ k: 'found', n, city: city.id });
     return city;
@@ -572,7 +575,7 @@ export class Game {
       rate[r] += v * k;
     }
     // every city's own foragers: small, but nobody is ever stuck
-    for (const c of this.cities.values()) if (c.n === id && c.unrest <= 0) { rate[FOOD] += 0.45 * k; rate[WOOD] += 0.4 * k; rate[2] += 0.1 * k; rate[ADMIN] += (c.cap ? 0.11 : 0.02) * (1 + m('rate_admin')) * k; }
+    for (const c of this.cities.values()) if (c.n === id && c.unrest <= 0 && c.ash <= this.t) { rate[FOOD] += 0.45 * k; rate[WOOD] += 0.4 * k; rate[2] += 0.1 * k; rate[ADMIN] += (c.cap ? 0.11 : 0.02) * (1 + m('rate_admin')) * k; }
     n.gross = rate.slice();
     // trade fills whatever is scarcest
     let trade = 0; for (const r of n.routes) trade += r.v; trade *= (1 + m('trade')) * k; n.tradeV = trade;
@@ -683,6 +686,7 @@ export class Game {
     const at = [...this.units.values()].filter((u) => u.n !== n && dist(this.w.geo, u.c, c) < 2), bs = [...this.blds.values()].filter((b) => b.n !== n && dist(this.w.geo, b.c, c) < 2), T = new Set([...at.map((u) => u.n), ...bs.map((b) => b.n)]);
     for (const o of T) if (o < this.count && !this.hostile(n, o)) return `You are at peace with ${this.civ(o).name.replace(/^The /, 'the ')}`;
     silo.ms--; this.ev.push({ k: 'missile', n, c, from: silo.c }); const pow = 900 * Math.pow(1.2, this.nations[n].age - 7) * Math.pow(TIER_POWER, 3);
+    for (const o of T) { const s = o < this.count ? shieldAt(this, o, c) : null; if (s) { s.ch = 0; s.chT = this.t; this.ev.push({ k: 'shield', id: s.id, n: s.n, c: s.c, on: false }); for (const q of T) if (q < this.count) this.grudge[q][n] -= 6; return ''; } } // one missile, one shield
     for (const u of at) { u.hp -= pow * 0.55; u.hit = this.t; u.mor -= 30; if (u.hp <= 0) this.kill(u, n); }
     for (const b of bs) { b.hp -= pow * (dist(this.w.geo, b.c, c) < 0.8 ? 1 : 0.4); b.hit = this.t; if (b.hp <= 0) { if (b.type === 'city') b.hp = 1; else { this.ev.push({ k: 'raze', id: b.id, type: b.type, n: b.n, c: b.c }); this.removeB(b); this.refresh(this.nations[b.n]); this.assign(this.nations[b.n]); } } }
     for (const o of T) if (o < this.count) this.grudge[o][n] -= 6;
@@ -822,7 +826,7 @@ export class Game {
     combatTick(this);
     if (this.tick % 5 === 0) this.sight();
     if (this.tick % 10 === 3) beastsTick(this); if (this.tick % 10 === 4) { heroTick(this); roadsTick(this); for (const c of [...this.choices]) if (this.t - c.t > 90 || this.cities.get(c.city)?.n !== this.me) decide(this, c, 'keep'); }
-    if (this.tick % 10 === 6) diploTick(this); if (this.tick % 10 === 2) blockades(this);
+    if (this.tick % 10 === 6) diploTick(this); if (this.tick % 10 === 2) blockades(this); if (this.tick % 10 === 7) recharge(this);
     if (this.tick % 40 === 9) for (const x of this.nations) if (x.alive) this.tradeRoutes(x);
     if (this.tick % 100 === 50) for (const x of this.nations) if (x.alive) { x.hist.push(Math.round(x.gdp)); if (x.hist.length > 400) x.hist = x.hist.filter((_, i) => i % 2 === 0); }
     if (this.terrDirty && this.tick % 5 === 1) this.territory();

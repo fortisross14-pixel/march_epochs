@@ -4,6 +4,8 @@ import { AIR_REACH, FOOT, LINES, RIDERS, TIER_POWER, counter, type Line } from '
 import { RES_DEFS } from '../data/base';
 import { credit, lead } from './heroes';
 import { canHide, enter, giveAway, leaveB, lurk, lying, NOTICE, suspect } from './hide';
+import { SPY_WORK, barren, doJob, sniff, whyNotSpy } from './spies';
+import { LOAD, VOLLEY, hackable, jammed, soak, square, volley } from './future';
 import { lootable, nextLoot, sack } from './raid';
 import { barred, dropField, dugIn, hurtField, steppedOn, survey, tread, vehicle } from './field';
 import { cutRoad, isWall, shelter } from './works';
@@ -45,7 +47,9 @@ const afloat = (u: Unit) => LINES[u.line].domain === 'sea';
 /** Lines that break walls and hit whole groups. */
 const HEAVY: Line[] = ['siege', 'bomber', 'capital'];
 /** Submarines are unseen until they shoot, are hit, or a ship comes close. */
+export const veiled = (e: Unit) => e.in > 0 || e.hid || e.line === 'sub' || e.line === 'spy';
 export function spotted(g: Game, e: Unit, by: number): boolean {
+  if (e.line === 'spy') { if (e.n === by || (by < g.count && e.n < g.count && g.pair(by, e.n).ally) || g.t - e.hit < 5) return true; for (const f of g.byNation[by] ?? []) if (!f.in && !airborne(f) && angle(g, f, e.x, e.y, e.z) < (f.line === 'spy' ? 5 : f.line === 'scout' ? 2.6 : 1)) return true; return false; }
   if (e.n !== by && e.in) return false; if (e.line !== 'sub' && !lying(e)) return true;
   if (e.line !== 'sub') { if (e.n === by || (by < g.count && e.n < g.count && g.pair(by, e.n).ally)) return true; for (const f of g.byNation[by] ?? []) if (!f.in && !airborne(f) && angle(g, f, e.x, e.y, e.z) < (f.line === 'scout' ? 4.2 : NOTICE)) return true; return false; }
   if (e.n === by || g.t - e.hit < 5 || e.cd > 0.4 || (by < g.count && e.n < g.count && g.pair(by, e.n).ally)) return true;
@@ -57,7 +61,7 @@ export function canHit(a: Unit, b: Unit | Building): boolean {
   if (LINES[a.line].atk <= 0) return false;
   if ('type' in b) return a.line !== 'sub';
   if (b.down) return false;
-  if (airborne(b)) return a.line === 'fighter' || (a.line === 'ranged' && a.tier >= 6) || ((a.line === 'ship' || a.line === 'carrier') && a.tier >= 7);
+  if (airborne(b)) return a.line === 'fighter' || a.line === 'hack' || (a.line === 'drone' && b.line === 'drone') || (a.line === 'ranged' && a.tier >= 6) || ((a.line === 'ship' || a.line === 'carrier') && a.tier >= 7);
   if (a.line === 'sub') return afloat(b);
   if (afloat(a)) return true;
   if (afloat(b)) return a.line === 'ranged' || a.line === 'siege' || airborne(a);
@@ -72,18 +76,18 @@ function acquire(g: Game, u: Unit, range: number): number {
     if (!g.hostile(u.n, n)) continue;
     for (const e of g.byNation[n]) {
       const d = u.x * e.x + u.y * e.y + u.z * e.z; if (d < lim || !canHit(u, e)) continue;
-      const m = Math.acos(d > 1 ? 1 : d) * g.R; if (m > reach || ((e.in || e.hid || e.line === 'sub') && !spotted(g, e, u.n))) continue;
+      const m = Math.acos(d > 1 ? 1 : d) * g.R; if (m > reach || (veiled(e) && !spotted(g, e, u.n))) continue;
       const v = m / Math.max(0.3, counter(u.line, e.line)) + (LINES[e.line].civilian ? 2 : 0) + (e.rout > 0 ? 1.5 : 0) + (m <= range ? -1.5 : 0) + (e.id === u.tgt ? -0.8 : 0);
       if (v < bv) { bv = v; best = e.id; }
     }
   }
   if (best && !HEAVY.includes(u.line)) return best;
   // buildings: when told to push, or for siege and bombers
-  if (u.n !== g.wild && (u.o.k === 'amove' || HEAVY.includes(u.line) || u.stance === 0) && u.line !== 'scout' && u.line !== 'sub' && u.line !== 'fighter' && !u.in && u.line !== 'guer') {
+  if (u.n !== g.wild && (u.o.k === 'amove' || HEAVY.includes(u.line) || u.stance === 0) && u.line !== 'scout' && u.line !== 'sub' && u.line !== 'fighter' && !u.in && u.line !== 'guer' && u.line !== 'drone') {
     for (let n = 0; n < g.count; n++) if (g.hostile(u.n, n)) for (const b of g.bldsOf[n]) {
       const [x, y, z] = P3(g, b.c), d = u.x * x + u.y * y + u.z * z; if (d < lim) continue;
       const m = Math.acos(d > 1 ? 1 : d) * g.R; if (m > reach) continue;
-      if (b.type === 'city' && b.hp <= 1) continue; const wall = g.wall[b.c]; if (wall && (!HEAVY.includes(u.line) || airborne(u) || (g.cities.get(b.city)?.gap ?? 0) >= 3)) continue; // engines open a way in; everyone else has better things to hit
+      if (b.type === 'city' && b.hp <= 1) continue; if (u.line === 'hack' && !BLD[b.type].attack && b.type !== 'shield') continue; const wall = g.wall[b.c]; if (wall && (!HEAVY.includes(u.line) || airborne(u) || (g.cities.get(b.city)?.gap ?? 0) >= 3)) continue; // engines open a way in; everyone else has better things to hit
       const v = m + (wall ? (wall === 2 ? 0.4 : 0.9) : b.type === 'city' ? 1.2 : BLD[b.type].attack ? 0.5 : suspect(g, b) ? -5 : 2.5) + (HEAVY.includes(u.line) ? -4 : u.line === 'light' && lootable(g, b) ? -1 : 3);
       if (v < bv) { bv = v; best = b.id; }
     }
@@ -115,23 +119,26 @@ function strike(g: Game, u: Unit, e: Unit | Building, s: { atk: number; range: n
       if (e.dug === 1 && heavy) hurtField(g, e.c, s.atk * 1.4);
     }
     if (L.range > 2 && e.form === 1) k *= heavy ? 0.6 : 0.85;
+    if (square(e)) k *= rider && u.tier < 7 ? 0.45 : heavy ? 1.4 : 1; if (volley(u)) k *= VOLLEY;
     if (e.fort && L.range > 2 && u.tier < 6 && !u.fort && !airborne(u)) k *= 0.9 - e.fort * 0.08;     // behind the battlements
     if (e.form === 0 && L.range <= 2 && e.line === 'inf') k *= 0.9;                      // a tight line takes a charge better
     if (e.stance === 2 && e.still > 2 && e.line === 'inf') k *= 0.85;                      // braced
     if (RIDERS.includes(u.line) && u.tier < 7 && u.still === 0 && g.t - u.hit > 2 && u.cd < -1.5) k *= 1.6; // the charge
     if (u.in) k *= 1.3; else if (g.t < u.amb) { u.amb = 0; k *= 1.6; e.mor -= 14; g.ev.push({ k: 'ambush', n: u.n, from: e.n, c: e.c }); }
     const d = (e.x - u.x) * e.hx + (e.y - u.y) * e.hy + (e.z - u.z) * e.hz, l = Math.hypot(e.x - u.x, e.y - u.y, e.z - u.z) || 1;
-    const f = d / l; flank = f > 0.45 ? 2 : f > -0.35 ? 1 : 0; // 2: from behind, 1: from the side
+    const f = d / l; flank = square(e) ? 0 : f > 0.45 ? 2 : f > -0.35 ? 1 : 0; // 2: from behind, 1: from the side
     k *= flank === 2 ? 1.45 : flank === 1 ? 1.18 : 1;
   }
   const loot = bld && u.line === 'light' && lootable(g, e); if (loot) { sack(g, u, e); k *= 0.5; }
-  const dmg = s.atk * k * (0.88 + g.rng.next() * 0.24);
+  let dmg = s.atk * k * (0.88 + g.rng.next() * 0.24); if (s.range > 1.5 && u.line !== 'drone' && u.line !== 'hack' && g.nations[e.n]?.age >= 8) dmg = soak(g, e.n, e.c, u.c, dmg);
+  if (!bld && rider && u.tier < 7 && square(e)) { u.mor -= 9; damage(g, u, dmg * 0.55, e.n, e); }
+  if (u.line === 'hack' && (bld ? BLD[e.type].attack || e.type === 'shield' : hackable(e))) { if (!jammed(g, e)) g.ev.push({ k: 'jam', id: e.id, n: u.n, c: e.c }); e.jam = g.t + (bld ? 8 : 4.6); if (!bld && e.line === 'drone') dmg = Math.max(dmg, e.mhp * 0.6); }
   g.ev.push({ k: 'shot', from: u.id, to: e.id, line: u.line, tier: u.tier, hit: true, x: u.x, y: u.y, z: u.z, tx, ty, tz });
   u.loud = g.t; u.hid = false; if (u.in) giveAway(g, u);
   damage(g, e, dmg, u.n, u);
   if (!bld) {
     const steady = 1 + g.mod(e.n < g.count ? e.n : 0, 'morale') + (e.buff > g.t ? 1 : 0) + (lead(g, e)?.mor ?? 0);
-    e.mor -= ((dmg / e.mhp) * (heavy ? 95 : 52) * (1 + flank * 0.45) * (e.dug && !heavy ? 0.55 : 1)) / Math.max(0.5, steady);
+    e.mor -= ((dmg / e.mhp) * (heavy ? 95 : 52) * (1 + flank * 0.45) * (e.dug && !heavy ? 0.55 : 1) * (volley(u) ? 1.35 : 1)) / Math.max(0.5, steady);
     if (heavy) { // splash
       const rad = u.line === 'bomber' ? 1.7 : 1.3;
       for (const o of g.byNation[e.n]) if (o !== e && !o.in && !airborne(o) && afloat(o) === afloat(e) && angle(g, o, e.x, e.y, e.z) < rad) { damage(g, o, dmg * 0.4 * (o.form === 1 ? 0.6 : 1), u.n, u); o.mor -= 5; }
@@ -177,8 +184,9 @@ export function combatTick(g: Game) {
     if (AIR_REACH[u.line]) { fly(g, u); continue; }
     const L = LINES[u.line], s = g.unitPower(u.n, u.line, u.tier, u.uq), air = airborne(u), sea = atSea(g, u);
     if (u.in) { lair(g, u, s); continue; } if (u.sky) { drop(g, u); continue; }
-    u.cd -= DT; u.mv = false; u.still += DT;
+    u.cd -= DT; u.mv = false; u.still += DT; if (jammed(g, u)) continue;
     let sp = (u.base && u.o.k !== 'attack' && u.tgt === 0 ? Math.min(u.base, s.speed) : s.speed) * (g.t < u.march ? 1.45 : 1) * DT;
+    if (square(u)) sp *= 0.55;
     const aid = lead(g, u); if (aid?.speed) sp *= 1 + aid.speed;
     if (sea) sp = Math.min(sp, 1.5 * DT) * 1.15; else if (g.road[u.c] === 1) sp *= 1.3;
     else if (!air && !afloat(u)) { if (w.feat[u.c] === F_TREES) sp *= 0.78; if (w.rough[u.c]) sp *= 0.82; if (g.fk[u.c]) sp *= tread(g, u, DT); }
@@ -186,12 +194,13 @@ export function combatTick(g: Game) {
     // once a second: supply, healing, morale, ruins
     if ((g.tick + u.id) % 10 === 0) {
       const o = g.owner[u.c], foe = o >= 0 && o !== u.n && g.hostile(u.n, o);
-      u.fort = !air && u.n < g.count ? shelter(g, u.n, u.c) : 0; u.dug = sea ? 0 : dugIn(g, u); u.hid = !sea && lurk(g, u); if (u.line === 'eng' || u.line === 'scout') survey(g, u);
+      u.fort = !air && u.n < g.count ? shelter(g, u.n, u.c) : 0; u.dug = sea ? 0 : dugIn(g, u); u.hid = !sea && lurk(g, u); if (u.line === 'eng' || u.line === 'scout') survey(g, u); if (u.line === 'spy') sniff(g, u);
       let steady = 0, wagon = false; if (u.led) { const H = g.nations[u.n].heroes.find((h) => h.id === u.led), hu = H?.u ? g.units.get(H.u) : null; if (!H) u.led = 0; u.near = !!hu && angle(g, hu, u.x, u.y, u.z) < 8; if (hu && !u.near && u.o.k === 'idle' && !u.tgt && hu.o.k !== 'idle' && g.w.land[hu.dest] === g.w.land[u.c]) g.go(u, { k: 'move', c: hu.dest, t: 0 }, hu.dest); }
       if (g.road[u.c] === 1 && foe && !LINES[u.line].civilian && u.line !== 'scout') cutRoad(g, u.n, u.c);
       for (const f of g.byNation[u.n]) { if (f.line === 'general' && f !== u && angle(g, f, u.x, u.y, u.z) < 5) steady = 1; if (f.line === 'supply' && angle(g, f, u.x, u.y, u.z) < 5) wagon = true; }
-      if (foe && !air && !wagon && u.n < g.count && u.line !== 'scout') u.hp -= u.mhp * 0.0042 * (1 + g.mod(o, 'attrition')) * Math.max(0.2, 1 - g.mod(u.n, 'resist'));
-      const calm = g.t - u.hit > 7, home = o === u.n || wagon || (o >= 0 && o < g.count && u.n < g.count && g.pair(o, u.n).ally);
+      const ash = u.n < g.count && !air && u.line !== 'spy' && barren(g, u); if (ash && !foe) u.hp -= u.mhp * 0.006;
+      if (foe && !air && (!wagon || ash) && u.n < g.count && u.line !== 'scout' && u.line !== 'spy') u.hp -= u.mhp * 0.0042 * (ash ? (wagon ? 1.2 : 2.8) : 1) * (1 + g.mod(o, 'attrition')) * Math.max(0.2, 1 - g.mod(u.n, 'resist'));
+      const calm = g.t - u.hit > 7, home = !ash && (o === u.n || wagon) || (o >= 0 && o < g.count && u.n < g.count && g.pair(o, u.n).ally);
       const aid = lead(g, u); if (calm && (home || aid?.heal) && u.hp < u.mhp) u.hp = Math.min(u.mhp, u.hp + u.mhp * 0.022 * ((home ? 1 + g.mod(u.n, 'heal') : 0) + (aid?.heal ?? 0) * 0.5));
       const hungry = u.n < g.count && g.nations[u.n].starve > 6;
       u.mor = Math.min(hungry ? 55 : 100, u.mor + (g.t - u.hit > 3 ? 7 : 1) + steady * 4 + (home ? 2 : 0) + g.mod(u.n, 'morale') * 6 + (aid?.mor ?? 0) * 8);
@@ -211,7 +220,8 @@ export function combatTick(g: Game) {
     if (u.line === 'light' && u.o.k === 'attack') { const b = g.blds.get(u.o.t); if (b && BLD[b.type].res !== undefined && !lootable(g, b)) { const x = nextLoot(g, u); u.o = x ? { k: 'attack', c: x.c, t: x.id } : { k: 'idle', c: u.c, t: 0 }; u.tgt = 0; u.path = []; u.dest = u.c; } } // on to the next farm
     // choose a target
     if (u.o.k === 'hide') { const b = g.blds.get(u.o.t); if (!b || canHide(g, u.n, b)) { u.o = { k: 'idle', c: u.c, t: 0 }; u.path = []; u.dest = u.c; } else if (dist(w.geo, u.c, b.c) < 1.7) { enter(g, u, b); continue; } }
-    const busy = u.o.k === 'hide' || u.o.k === 'move' || u.o.k === 'found' || u.o.k === 'explore';
+    if (u.o.k === 'spy') { const b = g.blds.get(u.o.t); if (!b || whyNotSpy(g, u.n, b)) { u.o = { k: 'idle', c: u.c, t: 0 }; u.path = []; u.dest = u.c; } else if (dist(w.geo, u.c, b.c) < (b.type === 'city' ? 2.7 : 1.8)) { u.path = []; if (g.t < u.ab) u.still = 0; else if (u.still >= SPY_WORK) { doJob(g, u, b); } continue; } else if (u.pi >= u.path.length && u.repath <= g.t) { u.path = g.pf.find(g.travel(u), u.c, b.c, 1e9, u.n); u.pi = 0; u.repath = g.t + 2; if (!u.path.length) { u.o = { k: 'idle', c: u.c, t: 0 }; u.dest = u.c; } } }
+    const busy = u.o.k === 'spy' || u.o.k === 'hide' || u.o.k === 'move' || u.o.k === 'found' || u.o.k === 'explore';
     if (!busy && L.atk > 0 && !sea) {
       if (u.o.k === 'attack') { if (!g.units.has(u.o.t) && !g.blds.has(u.o.t)) { u.o = { k: 'idle', c: u.c, t: 0 }; u.dest = u.c; u.tgt = 0; } else u.tgt = u.line === 'siege' && u.tier < 6 ? wallFirst(g, u, u.o.t) : u.o.t; }
       else if ((g.tick + u.id) % 4 === 0) {
@@ -221,7 +231,7 @@ export function combatTick(g: Game) {
       }
     } else if (busy) u.tgt = 0;
     const e0 = u.tgt ? g.units.get(u.tgt) ?? g.blds.get(u.tgt) ?? null : null; if (e0 && u.hid) u.amb = g.t + 4;
-    const gone = !!e0 && !('type' in e0) && (e0.in > 0 || lying(e0)) && !spotted(g, e0, u.n), e = gone ? null : e0; if (gone) { u.tgt = 0; if (u.o.k === 'attack') { u.o = { k: 'idle', c: u.c, t: 0 }; u.dest = u.c; } } // vanished
+    const gone = !!e0 && !('type' in e0) && (e0.in > 0 || lying(e0) || e0.line === 'spy') && !spotted(g, e0, u.n), e = gone ? null : e0; if (gone) { u.tgt = 0; if (u.o.k === 'attack') { u.o = { k: 'idle', c: u.c, t: 0 }; u.dest = u.c; } } // vanished
     if (e && (u.o.k === 'attack' || ('type' in e ? g.hostile(u.n, e.n) : g.hostile(u.n, e.n) && canHit(u, e)))) {
       const bld = 'type' in e, [x, y, z] = bld ? P3(g, e.c) : [e.x, e.y, e.z];
       const d = angle(g, u, x, y, z), reach = s.range + (u.fort && L.range > 2 && u.tier < 6 ? 0.7 + u.fort * 0.3 : 0) + (bld ? (e.type === 'city' ? 1.15 : 0.75) : 0.15) * (L.range < 2 ? 1 : 0.4);
@@ -229,7 +239,7 @@ export function combatTick(g: Game) {
         if (u.o.k === 'attack' && !air && !afloat(u)) { u.o = { k: 'amove', c: e.c, t: 0 }; u.dest = u.c; } u.tgt = 0;
       } else if (d <= reach) {
         face(u, x, y, z);
-        if (u.cd <= 0) { strike(g, u, e, s); u.cd = L.period * (0.94 + g.rng.next() * 0.12); }
+        if (u.cd <= 0) { strike(g, u, e, s); if (volley(u)) { const P = L.period * LOAD; u.cd = P - (g.t % P); if (u.cd < P * 0.6) u.cd += P; } else u.cd = L.period * (0.94 + g.rng.next() * 0.12); if (!g.units.has(u.id)) continue; }
         if (L.range > 2 && !bld && d < 1.4 && u.stance === 1) retreatStep(g, u, x, y, z, sp * 0.6);
         spread(g, u, near, 0.02); continue;
       } else if (u.stance === 2 && u.o.k !== 'attack') u.tgt = 0;
@@ -254,15 +264,15 @@ export function combatTick(g: Game) {
   }
   // cities, forts and towers shoot
   for (const b of g.blds.values()) {
-    const d = BLD[b.type]; if (!d.attack || b.prog < 1 || (b.type === 'city' && b.hp <= 1)) continue;
+    const d = BLD[b.type]; if (!d.attack || b.prog < 1 || (b.type === 'city' && b.hp <= 1) || jammed(g, b)) continue;
     b.cd -= DT; if (b.cd > 0) continue;
     const [x, y, z] = P3(g, b.c); let best: Unit | null = null, bv = d.range! + 0.4;
-    for (let n = 0; n < g.byNation.length; n++) if (g.hostile(b.n, n)) for (const u of g.byNation[n]) { if (u.down || (airborne(u) && g.nations[b.n].age < 7) || ((u.in || u.hid || u.line === 'sub') && !spotted(g, u, b.n))) continue; const m = angle(g, u, x, y, z); if (m < bv) { bv = m; best = u; } }
+    for (let n = 0; n < g.byNation.length; n++) if (g.hostile(b.n, n)) for (const u of g.byNation[n]) { if (u.down || (airborne(u) && g.nations[b.n].age < 7) || (veiled(u) && !spotted(g, u, b.n))) continue; const m = angle(g, u, x, y, z); if (m < bv) { bv = m; best = u; } }
     if (!best) { b.cd = 0.5; continue; }
     b.cd = 1.5;
     const a = d.attack * Math.pow(TIER_POWER, g.nations[b.n].age - 1) * (1 + g.mod(b.n, 'city_atk')) * (b.type === 'city' && g.nations[b.n].human && g.s.diff === 'easy' ? 1.4 : 1);
     g.ev.push({ k: 'shot', from: b.id, to: best.id, line: 'tower', tier: g.nations[b.n].age, hit: true, x, y, z, tx: best.x, ty: best.y, tz: best.z });
-    best.mor -= 3; damage(g, best, a * (atSea(g, best) ? 1.6 : 1), b.n);
+    best.mor -= 3; damage(g, best, soak(g, best.n, best.c, b.c, a * (atSea(g, best) ? 1.6 : 1)), b.n);
   }
   if (g.tick % 10 === 0) captures(g);
 }
@@ -297,7 +307,7 @@ function fly(g: Game, u: Unit) {
     u.down = false;
   }
   u.fuel -= DT / ((reach * 2) / s.speed + 14);
-  const back = u.fuel <= angle(g, u, hx, hy, hz) / s.speed / ((reach * 2) / s.speed + 14) || u.o.k === 'idle' || u.hp < u.mhp * 0.25;
+  const back = u.fuel <= angle(g, u, hx, hy, hz) / s.speed / ((reach * 2) / s.speed + 14) || u.o.k === 'idle' || u.hp < u.mhp * 0.25 || jammed(g, u);
   if (back) { u.o = { k: 'idle', c: h, t: 0 }; u.tgt = 0; if (advance(g, u, hx, hy, hz, sp)) u.down = true; return; }
   if (u.o.k === 'attack') u.tgt = u.o.t;
   else if ((g.tick + u.id) % 5 === 0) u.tgt = angle(g, u, P[u.dest * 3], P[u.dest * 3 + 1], P[u.dest * 3 + 2]) < 9 ? acquire(g, u, s.range + 2) : 0;

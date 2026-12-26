@@ -4,7 +4,7 @@ import type { Game } from '../sim/game';
 import { IX } from '../sim/game';
 import type { Building, Ev, Unit } from '../sim/types';
 import { atSea, spotted } from '../sim/combat';
-import { nearest, dist } from '../sim/geo';
+import { disc, nearest, dist } from '../sim/geo';
 import { hash } from '../sim/rng';
 import { BLD } from '../data/buildings';
 import { CIVS } from '../data/civs';
@@ -16,6 +16,7 @@ import { FX, type ShotKind } from './fx';
 import { aims, animal, unitModel, transport, chute } from './models/units';
 import { Crews } from './crew';
 import { buildingModel, scaffold } from './models/buildings';
+import { jammed } from '../sim/future';
 import { sacked } from '../sim/raid';
 import { fieldModel } from './models/field';
 import { DUG_IN, knowsOf } from '../sim/field';
@@ -28,7 +29,7 @@ interface UV { p: THREE.Vector3; q: THREE.Vector3; off: number[]; c: number; h: 
 interface BV { born: number; done: number; flash: number; hp: number; known: boolean; smoke: number; m: THREE.Matrix4; pos: THREE.Vector3; ang: number; }
 interface Corpse { key: string; m: THREE.Matrix4; t: number; seed: number; }
 const LAY: Record<number, [number, number][]> = { 1: [[0, 0]], 2: [[-0.17, 0], [0.17, 0]], 3: [[0, 0.24], [-0.24, -0.16], [0.24, -0.16]], 4: [[-0.17, 0.16], [0.17, 0.16], [-0.17, -0.16], [0.17, -0.16]] };
-const onFoot = (key: string) => /^.\|\w+\|(inf|sword|ranged|settler|eng|guer|para|spy)\|/.test(key);
+const onFoot = (key: string) => /^.\|\w+\|(inf|sword|ranged|settler|eng|guer|para|spy|hack)\|/.test(key);
 /** Drawn size by kind of unit. A man stands about a third as tall as a tree, and below the eaves of a house. */
 const SZ = 0.76, sizeOf = (key: string) => (/\|general\|/.test(key) ? 0.9 : /\|(ship|capital|sub|carrier)\||^t/.test(key) ? 1.08 : /\|siege\||\|(cav|light)\|[78]/.test(key) ? 0.92 : /\|supply\|/.test(key) ? 0.72 : SZ);
 export const WORKER = 0.68;
@@ -80,7 +81,7 @@ export class View {
     for (const e of evs) {
       if (e.k === 'shot') {
         const a = this.posOf(e.from), b = this.posOf(e.to); const uv = this.units.get(e.from), src = g.units.get(e.from); if (!a || !b) continue; const cv = nearest(g.w.geo, e.x, e.y, e.z, src?.c ?? this.hint); if (!g.seen[cv] || !near(a)) continue;
-        const L = e.line, t = e.tier, horse = L === 'cav' || L === 'light', boat = L === 'ship' || L === 'capital' || L === 'sub' || L === 'carrier', gun = L === 'guer' || L === 'para' || (L === 'inf' || L === 'light') && t >= 6 || L === 'light' && t === 5 || L === 'sword' && t >= 7 || L === 'ranged' && t >= 5 || L === 'cav' && t >= 7 || L === 'siege' && t >= 5 || boat && t >= 5 || L === 'fighter';
+        const L = e.line, t = e.tier, horse = L === 'cav' || L === 'light', boat = L === 'ship' || L === 'capital' || L === 'sub' || L === 'carrier', gun = L === 'drone' || L === 'hack' || L === 'guer' || L === 'para' || (L === 'inf' || L === 'light') && t >= 6 || L === 'light' && t === 5 || L === 'sword' && t >= 7 || L === 'ranged' && t >= 5 || L === 'cav' && t >= 7 || L === 'siege' && t >= 5 || boat && t >= 5 || L === 'fighter';
         const uq = src && src.uq >= 0 ? g.civ(src.n).units[src.uq] : null, wp = uq?.look.weapon; const shooty = L !== 'beast' && L !== 'general' && L !== 'scout' && (L === 'ranged' || L === 'siege' && t > 2 || L === 'tower' || boat || L === 'fighter' || L === 'bomber' || gun || (horse && (wp === 'bow' || L === 'light' && t === 4 && !uq || uq?.look.mount === 'chariot')) || L === 'cav' && t === 2 && !uq || L === 'inf' && t >= 5 && wp !== 'katana' && wp !== 'greatsword');
         if (uv) { uv.ad = L === 'siege' ? 0.9 : 0.5; uv.atk = gun || aims(uv.key.slice(2)) ? -1 : 1; }
         const hitV = () => { const v = this.units.get(e.to) ?? this.blds.get(e.to); if (v) v.flash = 1; };
@@ -107,6 +108,10 @@ export class View {
       else if (e.k === 'ruin' && e.n === g.me) { const p = this.cellPos(e.c, 0.3); this.fx.puff(p, { n: 12, c: '#ffd45e', s: 0.07, v: 1.4, up: 2.4, life: 0.9, smoke: false, g: 4 }); this.onSound('coin', p); }
       else if (e.k === 'field') { this.fieldsT = 0; if (g.seen[e.c] && near(this.cellPos(e.c))) { const p = this.cellPos(e.c, 0.15); if (e.boom) { this.fx.boom(p, e.f === 'mine' ? 1.3 : 0.7); this.onSound('boom', p, e.f === 'mine' ? 0.9 : 0.4); } else if (e.on && (e.f !== 'mine' || e.n === g.me)) this.fx.puff(p, { n: 5, c: '#a9835a', s: 0.12, v: 0.8, up: 0.6, life: 0.6 }); } }
       else if (e.k === 'hid') { if (e.n === g.me || g.seen[e.c]) this.fx.puff(this.cellPos(e.c, 0.3), { n: 6, c: '#8b8478', s: 0.13, v: 0.6, up: 0.4, life: 0.6 }); }
+      else if (e.k === 'shield') { if (g.seen[e.c]) this.fx.wave(this.cellPos(e.c, 0.3), e.on ? '#8ff3ff' : '#ff8a6a', e.on ? 1.3 : 4.2, e.on ? 0.4 : 1.1); }
+      else if (e.k === 'jam') { if (g.seen[e.c]) this.fx.wave(this.cellPos(e.c, 0.25), '#7ff3ff', 1, 0.5); }
+      else if (e.k === 'scorch') { if (g.explored[g.me][e.c]) this.fx.wave(this.cellPos(e.c, 0.2), '#ff7a3a', 5, 1.4); }
+      else if (e.k === 'spy') { if (g.seen[e.c] && e.what === 'sabotage') this.fx.boom(this.cellPos(e.c, 0.4), 1.2); }
       else if (e.k === 'ambush') { if (g.seen[e.c]) this.fx.wave(this.cellPos(e.c, 0.15), '#ffb03a', 2.2, 0.8); }
       else if (e.k === 'territory') this.planet.drawBorders();
       else if (e.k === 'roads') this.planet.drawRoads();
@@ -134,6 +139,7 @@ export class View {
     for (const b of this.batches.values()) b.begin(); this.fx.begin(); this.simple = rig.dist > (this.quality > 1 ? 24 : 18); this.count();
     const cd = rig.cam.position.clone().normalize(), lim = Math.cos(Math.min(2.6, Math.acos(Math.min(1, R / rig.cam.position.length())) + 0.12)); const fr = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(rig.cam.projectionMatrix, rig.cam.matrixWorldInverse)), sph = new THREE.Sphere(new THREE.Vector3(), 2.6);
     const inView = (p: THREE.Vector3, r = 2.6) => { if ((p.x * cd.x + p.y * cd.y + p.z * cd.z) / p.length() < lim) return false; sph.center.copy(p); sph.radius = r; return fr.intersectsSphere(sph); };
+    if (this.speed) for (const c of g.cities.values()) if (c.ash > g.t && (g.seen[c.c] || c.n === g.me) && Math.random() < dt * 7) { const D = disc(g.w.geo, c.c, 4.5), x = D[Math.floor(Math.random() * D.length)]; if (g.w.land[x] >= 0 && !g.bAt[x]) { const p = this.cellPos(x, 0.1); if (inView(p)) { this.fx.puff(p, { n: 1, c: '#443f44', s: 0.2, v: 0.15, up: 0.9, life: 2.2 }); this.fx.puff(p, { n: 1, c: '#ff8a3a', s: 0.11, v: 0.2, up: 0.4, life: 0.5, smoke: false }); } } }
     this.drawBuildings(dt, inView); this.drawWalls(dt, inView); this.drawFields(dt, inView); this.drawHoards(dt, inView); this.drawUnits(dt, inView); if (rig.dist < 42) this.life(dt, inView);
     for (const m of this.marks) this.fx.disc(this.cellPos(m.c, 0.05), m.r ?? 0.42, m.col); if (this.range) this.fx.ring(this.cellPos(this.range.c, 0.3), this.range.r, this.range.col);
     this.fx.update(dt, this.speed); this.drawGhost(); this.fx.end(); for (const b of this.batches.values()) b.end();
@@ -219,11 +225,12 @@ export class View {
       W.copy(v.p).multiplyScalar(R + v.alt); if (!seen || !inView(W)) continue; v.vis = true;
       const squad = sea || dom === 'air' ? 1 : (u.line === 'cav' || u.line === 'light') && (u.tier >= 7 || u.uq >= 0 && ['elephant', 'tank'].includes(g.civ(u.n).units[u.uq].look.mount ?? '') || u.line === 'cav' && u.tier === 2) ? 1 : LINES[u.line].squad; v.seen = squad;
       const n = Math.max(1, Math.ceil((u.hp / u.mhp) * squad - 0.02)); if (n < v.n && v.n <= squad) this.fall(v, v.n, n); v.n = n;
+      if (jammed(g, u) && this.speed && Math.random() < dt * 9) this.fx.puff(W.clone().multiplyScalar(1 + 0.3 / R), { n: 2, c: '#7ff3ff', s: 0.06, v: 0.8, up: 0.5, life: 0.35, smoke: false });
       const go = u.mv && this.speed > 0 ? 1 : 0; v.walk += (go - v.walk) * Math.min(1, dt * 9); const mach = u.line === 'cav' || u.line === 'light' || u.line === 'supply' || u.line === 'scout'; v.ph += dt * this.speed * go * g.speedOf(u) * (mach ? 6.4 : 9.5);
       let atk = 0; if (v.ad > 0) { v.ad -= dt * Math.max(0.7, this.speed); const D = u.line === 'siege' ? 0.9 : 0.5, k = 1 - Math.max(0, v.ad) / D; atk = v.atk > 0 ? Math.max(0.001, k) : -Math.exp(-k * 7); } v.flash = Math.max(0, v.flash - dt * 6);
       if (aims(v.key.slice(2))) { v.aim += ((u.tgt && !u.mv ? 1 : 0) - v.aim) * Math.min(1, dt * 7); if (atk <= 0) atk = Math.min(atk, -0.035 * v.aim); } // bows and guns stay up while there is a target
       const busy = u.line === 'eng' && !u.mv && g.t - u.dig < 1.5;
-      const b = this.batch(sea ? `t|${g.nations[u.n]?.civ !== undefined && u.n < g.count ? g.civ(u.n).color : '#888888'}|${Math.min(8, u.tier)}` : v.key), lay = LAY[Math.min(4, squad)], sp = u.form === 2 ? 0.82 : u.form === 1 ? 1.35 : 1;
+      const b = this.batch(sea ? `t|${g.nations[u.n]?.civ !== undefined && u.n < g.count ? g.civ(u.n).color : '#888888'}|${Math.min(8, u.tier)}` : v.key), lay = LAY[Math.min(4, squad)], sp = u.form === 2 || u.form === 3 ? 0.8 : u.form === 1 ? 1.35 : 1;
       if (dom === 'air') { const idle = 1 - v.walk; v.lift += dt * 0.9 * (this.speed ? 1 : 0); this.frame(v.p, v.h.x, v.h.y, v.h.z, v.alt, u.down ? 0.62 : 1.05, M); if (u.down) { const i = u.id % 6; M.multiply(N4.makeTranslation(deck ? -0.12 : (i % 3) * 0.72 - 0.72, 0, deck ? (i % 4) * 0.5 - 0.75 : i < 3 ? 0.68 : -0.62)); M.multiply(N4.makeRotationY(0.4)); } else if (idle > 0.02) { const a = v.lift * 1.3 + u.id; M.multiply(N4.makeTranslation(Math.cos(a) * 1.3 * idle, Math.sin(a * 0.7) * 0.1, Math.sin(a) * 1.3 * idle)); M.multiply(N4.makeRotationY(-a * idle)); M.multiply(N4.makeRotationZ(0.35 * idle)); } b.add(M, v.ph, 0, atk, hash(u.id), v.flash, 0); }
       else for (let i = 0; i < n; i++) { const o = lay[i] ?? [0, 0]; this.member(v, [o[0] * sp + (squad > 1 ? (hash(u.id * 5 + i) - 0.5) * 0.06 : 0), o[1] * sp + (squad > 1 ? (hash(u.id * 7 + i) - 0.5) * 0.06 : 0)], 0, M, walks ? i : -1); if (u.rout > 0) M.multiply(N4.makeRotationX(0.18)); const born = this.time - v.born; if (born < 0.35) { const s = 0.3 + 0.7 * (born / 0.35); M.scale(X.set(s, s, s)); } if (u.sky > 0) this.batch(`chute|${g.civ(u.n).color}`).add(M, 0, 0, 0, hash(u.id + i), 0, 0); b.add(M, v.ph + i * 1.3, v.walk, busy ? 1.001 + ((this.time * 1.1 * Math.max(1, this.speed) + hash(u.id + i)) % 0.998) : atk > 0 ? Math.min(1, Math.max(0.001, atk - i * 0.07)) : atk, hash(u.id + i), v.flash, 0); }
       if (v.walk > 0.5 && !sea && dom === 'land' && this.rig.dist < 26 && Math.random() < dt * (mach ? 4 : 1.2)) this.fx.puff(v.p.clone().multiplyScalar(R + v.alt + 0.03), { n: 1, c: '#d8c49a', s: 0.07, v: 0.2, up: 0.2, life: 0.7 });
