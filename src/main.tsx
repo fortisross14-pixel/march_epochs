@@ -10,12 +10,14 @@ import type { Settings as GS } from './sim/types';
 import { View, cellDir } from './render/view';
 import { Session } from './app/session';
 import { readSlot, settings } from './app/store';
+import { Battle } from './app/battle';
+import { beforeRefresh } from './app/version';
 import { audio } from './audio/audio';
 import { Hud } from './ui/hud';
 import { EndScreen, Panels } from './ui/panels';
 import { Loading, Title } from './ui/title';
 import { TipLayer, closeTip } from './ui/bits';
-type Screen = { k: 'title' } | { k: 'loading'; i: number; make: () => Promise<Game> } | { k: 'play'; g: Game };
+type Screen = { k: 'title' } | { k: 'loading'; i: number; make: () => Promise<Game> } | { k: 'play'; g: Game } | { k: 'battle' };
 const scr = signal<Screen>({ k: 'title' }), failed = signal('');
 const paint = () => new Promise<void>((ok) => requestAnimationFrame(() => setTimeout(ok, 30)));
 const Q = new URLSearchParams(location.search);
@@ -30,10 +32,11 @@ function Backdrop() {
 }
 function Play({ g }: { g: Game }) {
   const c = useRef<HTMLCanvasElement>(null), o = useRef<HTMLCanvasElement>(null), s = useRef<Session | null>(null), on = useRef(signal(false)).current;
-  useEffect(() => { const x = (s.current = new Session(g, c.current!, o.current!)); (window as never as { S: Session }).S = x; x.start(); on.value = true; if (g.t < 1) x.banner.value = { kind: 'age', a: 1, t: performance.now() }; const hide = () => { if (document.hidden && !x.over.value && g.t > 5) { void x.save('auto'); x.paused = true; x.bump(); } }; document.addEventListener('visibilitychange', hide); return () => { document.removeEventListener('visibilitychange', hide); x.destroy(); }; }, [g]);
+  useEffect(() => { const x = (s.current = new Session(g, c.current!, o.current!)); (window as never as { S: Session }).S = x; x.start(); on.value = true; beforeRefresh.save = () => x.save('auto'); if (g.t < 1) x.banner.value = { kind: 'age', a: 1, t: performance.now() }; const hide = () => { if (document.hidden && !x.over.value && g.t > 5) { void x.save('auto'); x.paused = true; x.bump(); } }; document.addEventListener('visibilitychange', hide); return () => { document.removeEventListener('visibilitychange', hide); x.destroy(); beforeRefresh.save = null; }; }, [g]);
   const quit = () => { closeTip(); scr.value = { k: 'title' }; }; return <><canvas ref={c} class="world" /><canvas ref={o} class="over" />{on.value && s.current && <><Hud s={s.current} /><Panels s={s.current} quit={quit} /><EndScreen s={s.current} quit={quit} again={() => void start({ ...g.s, seed: Math.floor(Math.random() * 1e6) })} /><TipLayer tick={s.current.tick} /></>}</>;
 }
-function App() { const x = scr.value; useEffect(() => { document.documentElement.style.setProperty('--z', String(settings.value.text)); }, [settings.value.text]); return <>{x.k === 'title' && <><Backdrop /><Title start={(s) => void start(s)} load={(i) => void load(i)} />{failed.value && <p class="fail" onClick={() => (failed.value = '')}>{failed.value}</p>}<TipLayer /></>}{x.k === 'loading' && <Loading i={x.i} />}{x.k === 'play' && <Play key={x.g.s.seed} g={x.g} />}</>; }
+function App() { const x = scr.value; useEffect(() => { document.documentElement.style.setProperty('--z', String(settings.value.text)); }, [settings.value.text]); return <>{x.k === 'title' && <><Backdrop /><Title start={(s) => void start(s)} load={(i) => void load(i)} />{failed.value && <p class="fail" onClick={() => (failed.value = '')}>{failed.value}</p>}<TipLayer /></>}{x.k === 'loading' && <Loading i={x.i} />}{x.k === 'battle' && <Battle quit={() => { history.replaceState(null, '', location.pathname); scr.value = { k: 'title' }; }} />}{x.k === 'play' && <Play key={x.g.s.seed} g={x.g} />}</>; }
 addEventListener('pointerdown', () => audio.unlock()); addEventListener('contextmenu', (e) => e.preventDefault());
+if (Q.has('v')) history.replaceState(null, '', location.pathname); if (Q.has('battle')) scr.value = { k: 'battle' };
 if (Q.has('min')) void open(async () => { const g = new Game({ seed: +(Q.get('seed') ?? 3), size: (Q.get('size') ?? 'small') as 'small', civ: +(Q.get('civ') ?? 0), diff: (Q.get('diff') ?? 'medium') as 'medium', map: (Q.get('map') ?? 'continents') as 'continents' }).begin(); autopilot(g); for (let i = 0; i < +Q.get('min')! * 600; i++) { g.step(); g.drain(); } g.nations[g.me].ai = null; return g; });
 render(<App />, document.getElementById('app')!);

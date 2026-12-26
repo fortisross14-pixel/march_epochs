@@ -9,10 +9,11 @@ export interface Slot { id: string; name: string; civ: string; age: number; t: n
 const mem = new Map<string, unknown>();
 let dbp: Promise<IDBDatabase | null> | null = null;
 const db = () => (dbp ??= new Promise((ok) => { try { const r = indexedDB.open('march-of-epochs-2', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => ok(r.result); r.onerror = () => ok(null); r.onblocked = () => ok(null); } catch { ok(null); } }));
-async function put(k: string, v: unknown) { mem.set(k, v); const d = await db(); if (!d) return; await new Promise<void>((ok) => { try { const t = d.transaction('kv', 'readwrite'); v === undefined ? t.objectStore('kv').delete(k) : t.objectStore('kv').put(v, k); t.oncomplete = () => ok(); t.onerror = () => ok(); } catch { ok(); } }); }
+async function put(k: string, v: unknown): Promise<boolean> { mem.set(k, v); const d = await db(); if (!d) return false; return new Promise<boolean>((ok) => { try { const t = d.transaction('kv', 'readwrite'); v === undefined ? t.objectStore('kv').delete(k) : t.objectStore('kv').put(v, k); t.oncomplete = () => ok(true); t.onerror = t.onabort = () => ok(false); } catch { ok(false); } }); }
 async function get<T>(k: string): Promise<T | undefined> { const d = await db(); if (!d) return mem.get(k) as T; return new Promise((ok) => { try { const r = d.transaction('kv').objectStore('kv').get(k); r.onsuccess = () => ok(r.result as T); r.onerror = () => ok(undefined); } catch { ok(undefined); } }); }
 export const slots = signal<Slot[]>([]);
 export async function loadSlots() { slots.value = ((await get<Slot[]>('slots')) ?? []).sort((a, b) => b.at - a.at); }
-export async function saveSlot(s: Slot, data: string) { await put('save-' + s.id, data); slots.value = [s, ...slots.value.filter((x) => x.id !== s.id)].slice(0, 9); await put('slots', slots.value); }
+/** True only when the save really reached the browser's storage. */
+export async function saveSlot(s: Slot, data: string) { const a = await put('save-' + s.id, data); slots.value = [s, ...slots.value.filter((x) => x.id !== s.id)].slice(0, 9); return (await put('slots', slots.value)) && a; }
 export const readSlot = (id: string) => get<string>('save-' + id);
 export async function dropSlot(id: string) { await put('save-' + id, undefined); slots.value = slots.value.filter((x) => x.id !== id); await put('slots', slots.value); }

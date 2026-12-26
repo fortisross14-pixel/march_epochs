@@ -48,7 +48,7 @@ export class Session {
   }
   private clean() { for (const i of this.sel) if (!this.g.units.has(i)) this.sel.delete(i); if (this.selB && this.g.blds.get(this.selB)?.n !== this.g.me) this.selB = 0; if (this.look && !this.g.units.has(this.look) && !this.g.blds.has(this.look)) this.look = 0; const now = performance.now(); if (this.toasts.value.some((x) => now - x.at > 9000)) this.toasts.value = this.toasts.value.filter((x) => now - x.at <= 9000); if (this.banner.value && now - this.banner.value.t > (this.banner.value.kind === 'age' ? 6500 : 5000)) this.banner.value = null; }
   focusCell() { const f = this.v.rig.focus; return nearest(this.g.w.geo, f.x, f.y, f.z, this.hoverC < 0 ? 0 : this.hoverC); }
-  async save(id = 'auto') { await saveSlot({ id, ...meta(this.g) }, toSave(this.g)); }
+  async save(id = 'auto') { return saveSlot({ id, ...meta(this.g) }, toSave(this.g)); }
   toast(text: string, icon: string, tone: Toast['tone'] = 'info', c = -1, n?: number) { const old = this.toasts.value; if (old.some((x) => x.text === text && performance.now() - x.at < 4000)) return; this.toasts.value = [...old, { id: this.tid++, text, icon, tone, c, at: performance.now(), n }].slice(-5); }
   warn(text: string) { const t = performance.now(); if (t - this.lastWarn < 250) return; this.lastWarn = t; audio.play('no'); this.ov.note(text); }
   go(c: number, d?: number) { if (c >= 0) this.v.rig.flyTo(cellDir(this.g, c), d); }

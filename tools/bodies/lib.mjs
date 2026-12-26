@@ -1,5 +1,5 @@
 import fs from 'fs'; import { execSync } from 'child_process'; import { MeshoptSimplifier as MS } from 'meshoptimizer'; await MS.ready;
-export const COL = { skin: '#f2a878', team: '#d8342e', cream: '#e8d6ad', leather: '#7c4a28', white: '#fbf6ea', dark: '#3a2418' };
+export const COL = { skin: '#f2a878', team: '#d8342e', cream: '#e8d6ad', leather: '#7c4a28', white: '#fbf6ea', dark: '#3a2418', chest: '#c9d2d8', apron: '#8a5a34', brow: '#3a2418' };
 export const MN = Object.keys(COL);
 const lin = (h) => [1, 3, 5].map((i) => { const c = parseInt(h.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
 export function load(base) {

@@ -3,7 +3,9 @@
 import * as THREE from 'three';
 import { GLOW, palette, part, type Paint } from './models/kit';
 
-export const LEG_A = 1, LEG_B = 2, ARM_R = 3, ARM_L = 4, WHEEL = 5, SPIN = 6, FLAG = 7, HEAD = 8, WING_R = 9, WING_L = 10, TURN = 11;
+export const LEG_A = 1, LEG_B = 2, ARM_R = 3, ARM_L = 4, WHEEL = 5, SPIN = 6, FLAG = 7, HEAD = 8, WING_R = 9, WING_L = 10, TURN = 11, AIM = 13, NOCK = 14, THRUST = 15;
+/** Marks a vertex that follows a limb only part of the way (w 0..1), for smooth joints. The shader reads the fraction back. */
+export const bend = (id: number, w: number) => id + (1 - Math.min(1, Math.max(0, w))) * 0.45;
 type V3 = [number, number, number];
 export interface Opt { rx?: number; ry?: number; rz?: number; tx?: number; tz?: number; glow?: number; jit?: number; }
 const col = new THREE.Color(), M = new THREE.Matrix4(), E = new THREE.Euler(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3();
@@ -16,6 +18,13 @@ export class MB {
   limb(id = 0, x = 0, y = 0, z = 0) { this.limbId = id; this.pivot = [x, y, z]; return this; }
   push(x = 0, y = 0, z = 0, ry = 0, s = 1, rx = 0, rz = 0) { this.st.push(this.m.clone()); this.m.multiply(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(s, s, s))); return this; }
   pop() { this.m = this.st.pop()!; return this; }
+  /** Like push, with any matrix. */
+  mul(x: THREE.Matrix4) { this.st.push(this.m.clone()); this.m.multiply(x); return this; }
+  clear() { this.pos = []; this.nor = []; this.colr = []; this.dat = []; this.piv = []; this.idx = []; return this; }
+  /** Adds another build in the same space, all of it moving with one limb around a fixed point. */
+  graft(o: MB, id: number, pv: V3) { const base = this.pos.length / 3, n = o.pos.length / 3; for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) { this.pos.push(o.pos[i * 3 + k]); this.nor.push(o.nor[i * 3 + k]); this.colr.push(o.colr[i * 3 + k]); this.piv.push(pv[k]); } this.dat.push(id, o.dat[i * 2 + 1]); } for (const k of o.idx) this.idx.push(base + k); return this; }
+  /** Adds another build under the current transform, limbs and all. */
+  absorb(o: MB) { const base = this.pos.length / 3, nm = new THREE.Matrix3().getNormalMatrix(this.m); for (let i = 0; i < o.pos.length; i += 3) { a.fromArray(o.pos, i).applyMatrix4(this.m); n.fromArray(o.nor, i).applyMatrix3(nm).normalize(); b.fromArray(o.piv, i).applyMatrix4(this.m); this.pos.push(a.x, a.y, a.z); this.nor.push(n.x, n.y, n.z); this.piv.push(b.x, b.y, b.z); this.colr.push(o.colr[i], o.colr[i + 1], o.colr[i + 2]); } for (const d of o.dat) this.dat.push(d); for (const k of o.idx) this.idx.push(base + k); return this; }
   at(x: number, y: number, z: number, ry: number, s: number, f: () => void) { this.push(x, y, z, ry, s); f(); this.pop(); return this; }
   /** Raw convex-ish shape: vertices and faces (each face a polygon, counter-clockwise from outside). */
   poly(v: V3[], faces: number[][], x: number, y: number, z: number, color: string, o: Opt = {}) {

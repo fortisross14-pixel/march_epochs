@@ -20,10 +20,11 @@ import { bird } from './models/nature';
 import type { MB } from './mb';
 import { F_GAME } from '../sim/world';
 
-interface UV { p: THREE.Vector3; h: THREE.Vector3; ph: number; walk: number; atk: number; ad: number; flash: number; n: number; key: string; seen: number; lift: number; alt: number; vis: boolean; born: number; }
+interface UV { p: THREE.Vector3; h: THREE.Vector3; ph: number; walk: number; atk: number; ad: number; aim: number; flash: number; n: number; key: string; seen: number; lift: number; alt: number; vis: boolean; born: number; }
 interface BV { born: number; done: number; flash: number; hp: number; known: boolean; smoke: number; m: THREE.Matrix4; pos: THREE.Vector3; ang: number; }
 interface Corpse { key: string; m: THREE.Matrix4; t: number; seed: number; }
 const LAY: Record<number, [number, number][]> = { 1: [[0, 0]], 2: [[-0.17, 0], [0.17, 0]], 3: [[0, 0.24], [-0.24, -0.16], [0.24, -0.16]], 4: [[-0.17, 0.16], [0.17, 0.16], [-0.17, -0.16], [0.17, -0.16]] };
+const onFoot = (key: string) => /^.\|\w+\|(inf|sword|ranged|settler)\|/.test(key);
 const SZ = 1.24; // people are drawn a little larger than life so squads read from above
 const X = new THREE.Vector3(), T1 = new THREE.Vector3(), T2 = new THREE.Vector3(), UP = new THREE.Vector3(), M = new THREE.Matrix4(), N4 = new THREE.Matrix4(), QQ = new THREE.Quaternion(), YAX = new THREE.Vector3(0, 1, 0);
 export const cellDir = (g: Game, c: number, o = new THREE.Vector3()) => o.set(g.w.geo.p[c * 3], g.w.geo.p[c * 3 + 1], g.w.geo.p[c * 3 + 2]);
@@ -47,10 +48,15 @@ export class View {
   ground(d: THREE.Vector3) { this.hint = nearest(this.g.w.geo, d.x, d.y, d.z, this.hint); return Math.max(0, this.planet.height(d.x, d.y, d.z, this.hint)); }
   setQuality(q: number) { this.quality = q; this.r.setPixelRatio(Math.min(devicePixelRatio || 1, [0.75, 1, 1.5, 2][q])); const s = [1024, 1024, 2048, 3072][q]; this.sun.shadow.mapSize.set(s, s); this.sun.shadow.map?.dispose(); (this.sun.shadow as { map: unknown }).map = null; this.sun.castShadow = q > 0; this.resize(); }
   resize() { const w = innerWidth, h = innerHeight; this.r.setSize(w, h, false); this.rig.cam.aspect = w / h; }
-  batch(key: string): Batch { if (this.simple && key[0] === 'u') key = 'v' + key.slice(1); let b = this.batches.get(key); if (!b) { b = new Batch(this.scene, this.model(key).geo(), this.mat, this.dep); this.batches.set(key, b); } return b; }
+  batch(key: string): Batch {
+    if (key[0] === 'u') key = (this.simple ? 'v' : this.crowd && onFoot(key) ? 'm' : 'u') + key.slice(1);
+    let b = this.batches.get(key); if (b) return b; const m = this.model(key); let sh: [number, number, number] | undefined;
+    if ((key[0] === 'u' || key[0] === 'm') && onFoot(key)) { const n = m.idx.length, far = this.model('v' + key.slice(1)); m.absorb(far); sh = [n, n, far.idx.length]; }
+    b = new Batch(this.scene, m.geo(), this.mat, this.dep, 16, sh); this.batches.set(key, b); return b;
+  }
   model(key: string): MB {
     const [k, a, b, c, d] = key.split('|');
-    if (k === 'u' || k === 'v') return unitModel(a, b as Line, +c, +d, undefined, k === 'v'); if (k === 'b') { const [type, age, lvl, ex] = [b, +c, +d.split(',')[0], +d.split(',')[1]]; return buildingModel(a, type, age, lvl, ex); } if (k === 't') return transport(+b, a); if (k === 'a') return animal(a as 'deer'); if (k === 'scaf') return scaffold(); return bird();
+    if (k === 'u' || k === 'v' || k === 'm') return unitModel(a, b as Line, +c, +d, undefined, k === 'v', k === 'm'); if (k === 'b') { const [type, age, lvl, ex] = [b, +c, +d.split(',')[0], +d.split(',')[1]]; return buildingModel(a, type, age, lvl, ex); } if (k === 't') return transport(+b, a); if (k === 'a') return animal(a as 'deer'); if (k === 'scaf') return scaffold(); return bird();
   }
   unitKey(u: Unit) { return u.line === 'beast' ? `u|england|beast|${u.mhp > 260 ? 2 : 1}|-1` : `u|${CIVS[this.g.nations[u.n].civ].id}|${u.line}|${u.tier}|${u.uq}`; }
   bldKey(b: Building) { const g = this.g, n = g.nations[b.n], city = b.type === 'city' ? g.cities.get(b.id) : null, lvl = city ? city.lvl - 1 : b.type === 'space' ? Math.max(0, n.flight >= 0 ? 0 : n.space) : b.lv - 1, wonder = b.type.startsWith('w_') || b.type === 'un'; return `b|${CIVS[n.civ].id}|${b.type}|${wonder ? Math.max(BLD[b.type].age, 4) : n.age}|${lvl},${b.type === 'post' ? g.w.rare[b.c] : -1}`; }
@@ -97,6 +103,7 @@ export class View {
     }
   }
   private fall(v: UV, from: number, to: number) { const l = LAY[Math.min(4, Math.max(1, v.seen))]; for (let i = to; i < from; i++) { const o = l[i] ?? [0, 0]; this.member(v, o, 0, M); if (this.corpses.length < 160) this.corpses.push({ key: v.key, m: M.clone(), t: 0, seed: i }); } }
+  private count() { const lim = [40, 90, 150, 260][this.quality]; let n = 0; for (const [k, b] of this.batches) if ('uvm'.includes(k[0]) && onFoot(k)) n += b.last; this.men = n; this.crowd = n > (this.crowd ? lim * 0.75 : lim); }
   private member(v: UV, o: [number, number], y: number, out: THREE.Matrix4) { this.frame(v.p, v.h.x, v.h.y, v.h.z, v.alt + y, /\|(ship|siege|capital|sub|carrier)\||^t/.test(v.key) ? 1.08 : SZ, out); if (o[0] || o[1]) out.multiply(N4.makeTranslation(o[0], 0, o[1])); return out; }
 
   render(dt: number, speed: number, paused: boolean) {
@@ -107,7 +114,7 @@ export class View {
     const sc = this.sun.shadow.camera; if (Math.abs(sc.right - ext) > ext * 0.04) { sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.near = 0.5; sc.far = ext * 4.5; sc.updateProjectionMatrix(); } this.sun.shadow.intensity = 1 - far * 0.6;
     this.fog.near = rig.dist * 1.05 + 5 + far * 200; this.fog.far = rig.dist * 1.6 + 38 + far * 600; this.fog.color.set('#e8c2b8');
     this.planet.update(dt, rig.cam.position, far);
-    for (const b of this.batches.values()) b.begin(); this.fx.begin(); this.simple = rig.dist > (this.quality > 1 ? 30 : 23);
+    for (const b of this.batches.values()) b.begin(); this.fx.begin(); this.simple = rig.dist > (this.quality > 1 ? 30 : 23); this.count();
     const cd = rig.cam.position.clone().normalize(), lim = Math.cos(Math.min(2.6, Math.acos(Math.min(1, R / rig.cam.position.length())) + 0.12)); const fr = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(rig.cam.projectionMatrix, rig.cam.matrixWorldInverse)), sph = new THREE.Sphere(new THREE.Vector3(), 2.6);
     const inView = (p: THREE.Vector3, r = 2.6) => { if ((p.x * cd.x + p.y * cd.y + p.z * cd.z) / p.length() < lim) return false; sph.center.copy(p); sph.radius = r; return fr.intersectsSphere(sph); };
     this.drawBuildings(dt, inView); this.drawUnits(dt, inView); if (rig.dist < 42) this.life(dt, inView);
@@ -133,11 +140,11 @@ export class View {
     if (this.selB) { const b = g.blds.get(this.selB), v = b && this.blds.get(b.id); if (b && v) { this.fx.ring(v.pos.clone().multiplyScalar(1 + 0.07 / g.R), b.type === 'city' ? 1.55 : 0.95, b.n === g.me ? '#ffe9b0' : '#ff8f7a'); if (b.rally >= 0) { this.fx.ring(this.cellPos(b.rally), 0.32, '#ffe9b0'); } } }
   }
   all = false; // spectators and the end screen see everything
-  simple = false;
+  simple = false; crowd = false; men = 0; // people drawn last frame: a big battle switches to lighter soldiers
   private drawUnits(dt: number, inView: (p: THREE.Vector3, r?: number) => boolean) {
     const g = this.g, R = g.R, sm = 1 - Math.exp(-dt * 11 * Math.max(1, this.speed)), W = new THREE.Vector3();
     for (const u of g.units.values()) {
-      const key = this.unitKey(u), dom = LINES[u.line].domain; let v = this.units.get(u.id); if (!v) this.units.set(u.id, (v = { p: new THREE.Vector3(u.x, u.y, u.z), h: new THREE.Vector3(u.hx, u.hy, u.hz), ph: hash(u.id) * 6, walk: 0, atk: 0, ad: 0, flash: 0, n: 9, key, seen: 1, lift: 0, alt: 0.1, vis: false, born: this.time }));
+      const key = this.unitKey(u), dom = LINES[u.line].domain; let v = this.units.get(u.id); if (!v) this.units.set(u.id, (v = { p: new THREE.Vector3(u.x, u.y, u.z), h: new THREE.Vector3(u.hx, u.hy, u.hz), ph: hash(u.id) * 6, walk: 0, atk: 0, ad: 0, aim: 0, flash: 0, n: 9, key, seen: 1, lift: 0, alt: 0.1, vis: false, born: this.time }));
       if (v.key !== key) { if (v.vis) this.fx.puff(v.p.clone().multiplyScalar(R + v.alt), { n: 5, c: '#ffe9b8', s: 0.12, v: 0.8, up: 0.9 }); v.key = key; }
       const dx = Math.hypot(u.x - v.p.x, u.y - v.p.y, u.z - v.p.z) * R; if (dx > 5) v.p.set(u.x, u.y, u.z); else v.p.lerp(X.set(u.x, u.y, u.z), sm).normalize(); v.h.lerp(X.set(u.hx, u.hy, u.hz), sm * 0.8);
       const seen = this.all || (g.seen[u.c] && (u.line !== 'sub' || spotted(g, u, g.me))) || u.n === g.me, deck = u.down && !g.blds.has(u.home); v.vis = false; const sea = dom === 'land' && atSea(g, u); const alt = u.down ? Math.max(0.05, this.planet.height(v.p.x, v.p.y, v.p.z, u.c)) + (deck ? 0.26 : 0.09) : dom === 'air' ? 2.3 : sea || dom === 'sea' ? 0.02 + Math.sin(this.time * 1.6 + u.id) * 0.025 : Math.max(0.02, this.planet.height(v.p.x, v.p.y, v.p.z, u.c)); v.alt += (alt - v.alt) * (dom === 'air' ? sm * 0.3 : Math.min(1, sm * 1.6));
@@ -146,6 +153,7 @@ export class View {
       const n = Math.max(1, Math.ceil((u.hp / u.mhp) * squad - 0.02)); if (n < v.n && v.n <= squad) this.fall(v, v.n, n); v.n = n;
       const go = u.mv && this.speed > 0 ? 1 : 0; v.walk += (go - v.walk) * Math.min(1, dt * 9); const mach = u.line === 'cav' || u.line === 'light' || u.line === 'supply' || u.line === 'scout'; v.ph += dt * this.speed * go * g.speedOf(u) * (mach ? 6.4 : 9.5);
       let atk = 0; if (v.ad > 0) { v.ad -= dt * Math.max(0.7, this.speed); const D = u.line === 'siege' ? 0.9 : 0.5, k = 1 - Math.max(0, v.ad) / D; atk = v.atk > 0 ? Math.max(0.001, k) : -Math.exp(-k * 7); } v.flash = Math.max(0, v.flash - dt * 6);
+      if (u.line === 'ranged' && u.tier < 4) { v.aim += ((u.tgt && !u.mv ? 1 : 0) - v.aim) * Math.min(1, dt * 7); if (atk <= 0) atk = Math.min(atk, -0.035 * v.aim); } // archers keep the bow up while they have a target
       const b = this.batch(sea ? `t|${g.nations[u.n]?.civ !== undefined && u.n < g.count ? g.civ(u.n).color : '#888888'}|${Math.min(8, u.tier)}` : v.key), lay = LAY[Math.min(4, squad)], sp = u.form === 2 ? 0.82 : u.form === 1 ? 1.35 : 1;
       if (dom === 'air') { const idle = 1 - v.walk; v.lift += dt * 0.9 * (this.speed ? 1 : 0); this.frame(v.p, v.h.x, v.h.y, v.h.z, v.alt, u.down ? 0.62 : 1.05, M); if (u.down) { const i = u.id % 6; M.multiply(N4.makeTranslation(deck ? -0.12 : (i % 3) * 0.72 - 0.72, 0, deck ? (i % 4) * 0.5 - 0.75 : i < 3 ? 0.68 : -0.62)); M.multiply(N4.makeRotationY(0.4)); } else if (idle > 0.02) { const a = v.lift * 1.3 + u.id; M.multiply(N4.makeTranslation(Math.cos(a) * 1.3 * idle, Math.sin(a * 0.7) * 0.1, Math.sin(a) * 1.3 * idle)); M.multiply(N4.makeRotationY(-a * idle)); M.multiply(N4.makeRotationZ(0.35 * idle)); } b.add(M, v.ph, 0, atk, hash(u.id), v.flash, 0); }
       else for (let i = 0; i < n; i++) { const o = lay[i] ?? [0, 0]; this.member(v, [o[0] * sp + (squad > 1 ? (hash(u.id * 5 + i) - 0.5) * 0.06 : 0), o[1] * sp + (squad > 1 ? (hash(u.id * 7 + i) - 0.5) * 0.06 : 0)], 0, M); if (u.rout > 0) M.multiply(N4.makeRotationX(0.18)); const born = this.time - v.born; if (born < 0.35) { const s = 0.3 + 0.7 * (born / 0.35); M.scale(X.set(s, s, s)); } b.add(M, v.ph + i * 1.3, v.walk, atk > 0 ? Math.min(1, Math.max(0.001, atk - i * 0.07)) : atk, hash(u.id + i), v.flash, 0); }

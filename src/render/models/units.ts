@@ -4,9 +4,10 @@ import { CIVS, type Helmet, type Look, type Shield, type Weapon } from '../../da
 import type { Line } from '../../data/units';
 import { beast, flagPole, horse } from './nature';
 import { hasPart, palette } from './kit';
+import { tunicMan } from './body';
 
 const WOODC = '#8a5c38', DARKW = '#5d3d27', STEEL = '#cdd5db', IRON = '#8d97a0', BRONZE = '#d39a48', LEATHER = '#8b5a35', BLACK = '#33343c', GOLD = '#efc04a', CREAM = '#f3e6cb';
-interface Fig { skin: string; team: string; body: string; pants: string; armor?: string; helmet: Helmet; hcol: string; weapon: Weapon; shield: Shield; cape?: boolean; bare?: boolean; skirt?: boolean; exo?: boolean; tier: number; ride?: boolean; pack?: boolean; civ: string; robe?: boolean; lam?: boolean; low?: boolean; }
+interface Fig { skin: string; team: string; body: string; pants: string; armor?: string; helmet: Helmet; hcol: string; weapon: Weapon; shield: Shield; cape?: boolean; bare?: boolean; skirt?: boolean; exo?: boolean; tier: number; ride?: boolean; pack?: boolean; civ: string; robe?: boolean; lam?: boolean; low?: boolean; mid?: boolean; line?: Line; own?: string; }
 
 function helm(m: MB, h: Helmet, y: number, c: string, team: string, skin: string) {
   const r = 0.066;
@@ -39,7 +40,7 @@ function helm(m: MB, h: Helmet, y: number, c: string, team: string, skin: string
     case 'cone': m.cone(0.08, 0.1, 7, 0, y + 0.006, 0, c); m.ball(0.013, 0, y + 0.11, 0, team); m.cyl(0.085, 0.082, 0.018, 7, 0, y, 0, LEATHER); break;
     case 'straw': case 'gat': m.cone(0.15, 0.075, 8, 0, y + 0.012, 0, h === 'gat' ? BLACK : '#dcb96c'); break;
     case 'plume': m.dome(0.074, 0.075, 6, 0, y + 0.006, 0, c); m.ball(0.045, 0, y + 0.09, -0.05, team, { sy: 0.8, sz: 1.5 }); break;
-    case 'nemes': m.box(0.15, 0.07, 0.13, 0, y, -0.01, GOLD, { tx: 0.7 }); m.box(0.03, 0.1, 0.05, 0.068, y - 0.09, 0.02, team); m.box(0.03, 0.1, 0.05, -0.068, y - 0.09, 0.02, team); break;
+    case 'nemes': m.ball(0.083, 0, y + 0.012, -0.012, GOLD, { sy: 0.62, seg: 6 }); m.box(0.16, 0.022, 0.14, 0, y - 0.004, -0.004, team, { tx: 0.95 }); m.box(0.03, 0.1, 0.05, 0.068, y - 0.09, 0.02, team); m.box(0.03, 0.1, 0.05, -0.068, y - 0.09, 0.02, team); break;
     case 'wings': m.dome(0.074, 0.08, 6, 0, y + 0.006, 0, c); break;
     case 'beret': m.ball(0.082, 0.015, y + 0.04, 0, team, { sy: 0.4 }); break;
   }
@@ -129,7 +130,17 @@ function torso(f: Fig): string {
   if (f.armor && !(f.tier === 6)) return f.lam || R === 'east' || R === 'orient' || R === 'steppe' || R === 'nile' ? 't_lamellar' : 't_plate';
   if (f.tier >= 5) return f.robe ? 't_robe' : 't_coat'; return f.robe ? 't_robe' : 't_tunic';
 }
+/** Foot soldiers and workers of the Bronze and Classical ages share the Tunic body. */
+const TUNIC: Weapon[] = ['none', 'club', 'spear', 'javelin', 'pike', 'sword', 'axe', 'macana', 'bow', 'longbow', 'sling', 'hammer', 'hatchet', 'pick', 'hoe', 'scimitar'];
+const tunic = (f: Fig) => (f.tier === 2 || f.tier === 3) && !f.ride && !f.bare && !f.exo && TUNIC.includes(f.weapon);
+function tunicFig(m: MB, f: Fig, lod: 0 | 1 | 2) {
+  const work = f.line === 'settler', own = f.own; if (work && ['crest', 'leather', 'nasal', 'cone'].includes(f.helmet)) f.helmet = 'none'; // war helmets stay at the barracks
+  const hat = f.helmet === 'none' ? '' : HELMET[f.helmet] ?? 'h_' + f.helmet;
+  tunicMan(m, { skin: f.skin, team: f.team, tunic: own ?? f.team, trim: own ? f.team : undefined, hair: HAIR[f.civ] ?? '#2c1f1c', armor: f.armor, apron: work && !f.pack, hcol: f.hcol, helmet: f.helmet, hat: hasPart(hat) ? hat : '', open: OPEN.includes(f.helmet), topknot: REGION[f.civ] === 'east', beard: BEARD.includes(f.civ) || (work && REGION[f.civ] !== 'east'), weapon: f.weapon, shield: f.shield, pack: f.pack, mood: f.line === 'sword' ? 1 : f.line === 'inf' ? 0.5 : work ? -0.35 : 0.15 }, lod,
+    (g, y) => helm(g, f.helmet, y, f.hcol, f.team, f.skin), (g) => weapon(g, f.weapon, 0, 0, 0, f.team, false, f.tier));
+}
 function figure(m: MB, f: Fig) {
+  if (tunic(f)) return tunicFig(m, f, f.low ? 2 : f.mid ? 1 : 0);
   if (f.low) return low(m, f);
   const t = torso(f), pal = palette({ skin: f.skin, body: f.body, pants: f.bare || f.tier === 1 ? f.skin : f.pants, armor: f.armor ?? '#cfd7dc', hcol: f.hcol, team: f.team, hair: HAIR[f.civ] ?? '#2c1f1c', ...(f.exo ? { dark: '#3b414d' } : {}), ...(f.tier === 7 ? { c1: shade(f.body, -0.1), c2: shade(f.body, -0.16) } : f.tier === 1 ? { c1: '#7a5230' } : f.helmet === 'jaguar' ? { c1: '#e2a63f' } : {}) });
   m.push(0, f.ride ? -0.125 : 0, 0);
@@ -185,7 +196,7 @@ export function lookFor(civ: string, line: Line, tier: number, uq: number): { fi
   const body = look.body ?? (t === 1 ? '#9c6b40' : t === 7 ? ({ west: '#8a8257', med: '#8d8a62', north: '#7c7a52', east: '#7b8055', nile: '#c2a36b', orient: '#b7976a', steppe: '#87804f', andes: '#7f8250' })[R] : t === 8 ? '#e4e9ec' : t === 6 ? team : (rng || line === 'settler' || line === 'scout' ? mix(CREAM, team, 0.12) : mix(team, '#3f2f2a', 0.12)));
   const pants = t === 1 ? '#7a5030' : t === 7 ? shade(body, -0.08) : t === 8 ? '#4a515e' : t === 6 ? (R === 'nile' ? '#c8452f' : '#e9e2d2') : mix(team, '#3f2f2a', 0.7);
   const armor = look.armor ?? (inf || (cav && !lt) ? (t === 3 ? BRONZE : t === 4 || (t === 5 && R !== 'east') ? STEEL : undefined) : line === 'general' && t >= 3 && t <= 5 ? GOLD : undefined);
-  return { look, fig: { skin: c.skin, team, body, pants, armor: t === 8 && !look.armor ? '#cfd7dc' : armor, helmet, hcol: look.helmet === 'corinth' ? BRONZE : look.helmet === 'samurai' ? '#2f3542' : HM[t], weapon, shield, cape: look.cape ?? line === 'general', bare: look.bare ?? (t === 1 && (R === 'andes' || R === 'nile')), skirt: look.skirt ?? (t >= 2 && t <= 3 && R !== 'steppe' && R !== 'north'), exo: t === 8, tier: t, civ, lam: look.helmet === 'samurai', robe: line === 'settler' || line === 'scout' || (rng || line === 'general') && (R === 'orient' || R === 'nile' || R === 'east') } };
+  return { look, fig: { skin: c.skin, team, body, pants, armor: t === 8 && !look.armor ? '#cfd7dc' : armor, helmet, hcol: look.helmet === 'corinth' ? BRONZE : look.helmet === 'samurai' ? '#2f3542' : HM[t], weapon, shield, cape: look.cape ?? line === 'general', bare: look.bare ?? (t === 1 && (R === 'andes' || R === 'nile')), skirt: look.skirt ?? (t >= 2 && t <= 3 && R !== 'steppe' && R !== 'north'), exo: t === 8, tier: t, civ, line, own: look.body, lam: look.helmet === 'samurai', robe: line === 'settler' || line === 'scout' || (rng || line === 'general') && (R === 'orient' || R === 'nile' || R === 'east') } };
 }
 const wheel = (m: MB, x: number, y: number, z: number, r: number, c = WOODC) => { if (c !== '#6a655c') { m.limb(WHEEL, x, y, z); m.push(x, y, z); m.scaled(0.13, r, r); m.kit('wheel', { wood: c, steel: c === '#38363a' ? '#26252a' : '#5f5a5a' }); m.pop(); m.limb(0); return; } m.limb(WHEEL, x, y, z); m.cyl(r, r, 0.035, 9, x, y, z, c, { rz: Math.PI / 2 }); m.cyl(r * 0.6, r * 0.6, 0.04, 4, x, y, z, shade(c, -0.12), { rz: Math.PI / 2 }); m.cyl(r * 0.22, r * 0.22, 0.06, 5, x, y, z, IRON, { rz: Math.PI / 2 }); m.limb(0); };
 const tracks = (m: MB, w: number, len: number, h: number) => { for (const s of [1, -1]) { m.poly([[-0.055, 0, -len * 0.42], [0.055, 0, -len * 0.42], [0.055, 0, len * 0.42], [-0.055, 0, len * 0.42], [-0.055, h, -len / 2], [0.055, h, -len / 2], [0.055, h, len / 2], [-0.055, h, len / 2]], [[0, 1, 2, 3], [7, 6, 5, 4], [3, 2, 6, 7], [1, 0, 4, 5], [2, 1, 5, 6], [0, 3, 7, 4]], s * w, 0, 0, '#3c3a38'); for (let i = -2; i <= 2; i++) wheel(m, s * (w + 0.045), h * 0.45, (i * len) / 6.2, h * 0.34, '#6a655c'); } };
@@ -194,8 +205,8 @@ function tank(m: MB, team: string, c: string) {
   tracks(m, 0.2, 0.78, 0.17); m.box(0.4, 0.13, 0.72, 0, 0.12, 0, c, { tx: 0.8, tz: 0.86 }); m.box(0.3, 0.13, 0.3, 0, 0.25, -0.04, shade(c, 0.03), { tx: 0.72, tz: 0.72 }); m.box(0.305, 0.03, 0.305, 0, 0.275, -0.04, team);
   m.cyl(0.028, 0.022, 0.46, 6, 0, 0.08, 0.32, shade(c, -0.1), { rx: Math.PI / 2 }); m.push(0, 0.24, 0); m.pop(); m.cyl(0.028, 0.024, 0.44, 6, 0, 0.095, 0.32, shade(c, -0.08), { rx: Math.PI / 2 }); m.cyl(0.05, 0.05, 0.03, 7, 0.05, 0.38, -0.07, shade(c, -0.05)); m.tube([-0.1, 0.36, -0.14], [-0.1, 0.62, -0.16], 0.005, BLACK);
 }
-export function unitModel(civ: string, line: Line, tier: number, uq: number, team?: string, far = false): MB {
-  const m = new MB(), { fig, look } = lookFor(civ, line, tier, uq); fig.low = far; if (team) fig.team = team; const T = fig.team;
+export function unitModel(civ: string, line: Line, tier: number, uq: number, team?: string, far = false, mid = false): MB {
+  const m = new MB(), { fig, look } = lookFor(civ, line, tier, uq); fig.low = far; fig.mid = mid; if (team) fig.team = team; const T = fig.team;
   if (line === 'inf' || line === 'sword' || line === 'ranged' || line === 'settler') { if (line === 'settler') { fig.pack = uq > -2; if (uq < -2) fig.weapon = TOOLS[-3 - uq]; fig.helmet = tier >= 6 ? 'kepi' : fig.helmet; if (uq === -3 && tier >= 6) { fig.helmet = 'steel'; fig.hcol = '#f0b429'; } } figure(m, fig); return m; }
   if (line === 'light' && tier >= 7 && uq < 0) { // armored car, skimmer
     const c = tier === 8 ? '#dfe5e8' : '#8a8257'; if (tier === 7) for (const z of [0.22, -0.22]) for (const s of [1, -1]) wheel(m, s * 0.16, 0.08, z, 0.08, '#38363a'); else { m.box(0.26, 0.04, 0.66, 0, 0.1, 0, '#6ff0ff', { glow: 0.8 }); for (const s of [1, -1]) m.box(0.16, 0.03, 0.2, s * 0.22, 0.14, -0.2, T, { tx: 0.6 }); }
