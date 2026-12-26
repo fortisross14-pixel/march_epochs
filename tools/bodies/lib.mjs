@@ -1,0 +1,29 @@
+import fs from 'fs'; import { execSync } from 'child_process'; import { MeshoptSimplifier as MS } from 'meshoptimizer'; await MS.ready;
+export const COL = { skin: '#f2a878', team: '#d8342e', cream: '#e8d6ad', leather: '#7c4a28', white: '#fbf6ea', dark: '#3a2418' };
+export const MN = Object.keys(COL);
+const lin = (h) => [1, 3, 5].map((i) => { const c = parseInt(h.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+export function load(base) {
+  const m = JSON.parse(fs.readFileSync(base + '.json')); execSync(`python3 -c "from PIL import Image; open('${base}.rgb','wb').write(Image.open('${base}.jpeg').convert('RGB').tobytes())"`); const px = fs.readFileSync(base + '.rgb');
+  const pos = [], id = [], key = new Map(); // weld, turn to face +z
+  for (let i = 0; i < m.pos.length; i += 3) { const x = -m.pos[i + 2], y = m.pos[i + 1], z = m.pos[i], k = [x, y, z].map((v) => Math.round(v * 5000)).join(); if (!key.has(k)) { key.set(k, pos.length / 3); pos.push(x, y, z); } id.push(key.get(k)); }
+  const F = [], T = (u, v) => { const x = Math.min(1023, Math.max(0, Math.floor(u * 1024))), y = Math.min(1023, Math.max(0, Math.floor(v * 1024))), o = (y * 1024 + x) * 3; return [px[o], px[o + 1], px[o + 2]]; };
+  for (let i = 0; i < m.idx.length; i += 3) { const q = [0, 1, 2].map((k) => m.idx[i + k]), f = q.map((k) => id[k]); if (new Set(f).size < 3) continue; const s = []; for (const [a, b, c] of [[1, 1, 1], [4, 1, 1], [1, 4, 1], [1, 1, 4], [2, 2, 1], [1, 2, 2], [2, 1, 2]]) { const t = a + b + c; s.push(T((m.uv[q[0] * 2] * a + m.uv[q[1] * 2] * b + m.uv[q[2] * 2] * c) / t, (m.uv[q[0] * 2 + 1] * a + m.uv[q[1] * 2 + 1] * b + m.uv[q[2] * 2 + 1] * c) / t)); } F.push({ v: f, s }); }
+  return { pos, F };
+}
+export function crease(pos, tris, mats, deg = 48) { // split at sharp edges and colour borders
+  const fn = tris.map(([a, b, c]) => { const p = (i, k) => pos[i * 3 + k], u = [0, 1, 2].map((k) => p(b, k) - p(a, k)), v = [0, 1, 2].map((k) => p(c, k) - p(a, k)); return [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; }), un = fn.map((n) => { const l = Math.hypot(...n) || 1; return n.map((v) => v / l); });
+  const at = new Map(); tris.forEach((t, f) => t.forEach((v) => (at.get(v) ?? at.set(v, []).get(v)).push(f))); const cos = Math.cos(deg * Math.PI / 180), o = { pos: [], nor: [], col: [], mat: [], idx: [] }, key = new Map();
+  tris.forEach((t, f) => t.forEach((v) => { const n = [0, 0, 0]; for (const g of at.get(v)) if (un[g][0] * un[f][0] + un[g][1] * un[f][1] + un[g][2] * un[f][2] > cos) for (let k = 0; k < 3; k++) n[k] += fn[g][k]; const l = Math.hypot(...n) || 1, N = n.map((x) => x / l), k = [v, mats[f], ...N.map((x) => Math.round(x * 50))].join(); if (!key.has(k)) { key.set(k, o.pos.length / 3); o.pos.push(pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]); o.nor.push(...N); o.mat.push(mats[f]); } o.idx.push(key.get(k)); })); return o;
+}
+export function ao(o, rays = 72) { const n = o.idx.length / 3, T = []; for (let i = 0; i < n; i++) { const p = [0, 1, 2].map((k) => o.idx[i * 3 + k] * 3).map((q) => [o.pos[q], o.pos[q + 1], o.pos[q + 2]]); T.push([p[0], p[1].map((v, k) => v - p[0][k]), p[2].map((v, k) => v - p[0][k])]); }
+  const D = []; for (let i = 0; i < rays; i++) { const y = 1 - 2 * (i + 0.5) / rays, r = Math.sqrt(1 - y * y), a = i * 2.39996; D.push([Math.cos(a) * r, y, Math.sin(a) * r]); } const out = [];
+  for (let v = 0; v < o.pos.length / 3; v++) { const N = o.nor.slice(v * 3, v * 3 + 3), P = [0, 1, 2].map((k) => o.pos[v * 3 + k] + N[k] * 0.004); let h = 0, w = 0; for (const d of D) { const c = d[0] * N[0] + d[1] * N[1] + d[2] * N[2]; if (c < 0.1) continue; w += c; for (const [a, e, f] of T) { const px = d[1] * f[2] - d[2] * f[1], py = d[2] * f[0] - d[0] * f[2], pz = d[0] * f[1] - d[1] * f[0], det = e[0] * px + e[1] * py + e[2] * pz; if (Math.abs(det) < 1e-9) continue; const tx = P[0] - a[0], ty = P[1] - a[1], tz = P[2] - a[2], u = (tx * px + ty * py + tz * pz) / det; if (u < 0 || u > 1) continue; const qx = ty * e[2] - tz * e[1], qy = tz * e[0] - tx * e[2], qz = tx * e[1] - ty * e[0], b = (d[0] * qx + d[1] * qy + d[2] * qz) / det; if (b < 0 || u + b > 1) continue; const t = (f[0] * qx + f[1] * qy + f[2] * qz) / det; if (t > 1e-4 && t < 0.3) { h += c * (1 - t / 0.3 * 0.7); break; } } } out.push(1 - 0.85 * h / w); } return out; }
+export function paint(o, c = COL) { const L = MN.map((n) => lin(c[n])), a = o.ao; o.col = o.mat.flatMap((m, i) => L[m].map((v) => v * (a ? 0.3 + 0.7 * a[i] : 1))); return o; }
+/** Simplify region by region, colour borders kept as seams. */
+export function slim(pos, tris, mats, regionOf, budget) {
+  const P = [], key = new Map(), src = [], idx = []; tris.forEach((t, f) => t.forEach((v) => { const k = v * 16 + mats[f]; if (!key.has(k)) { key.set(k, P.length / 3); P.push(pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]); src.push([v, mats[f]]); } idx.push(key.get(k)); }));
+  const FP = new Float32Array(P), AT = new Float32Array(src.flatMap(([, m]) => MN.map((_, i) => (i === m ? 1 : 0)))); let I = new Uint32Array(idx);
+  for (const [r, want] of Object.entries(budget)) { const inR = [], out = []; for (let i = 0; i < I.length; i += 3) { const c = [0, 1, 2].map((k) => (P[I[i] * 3 + k] + P[I[i + 1] * 3 + k] + P[I[i + 2] * 3 + k]) / 3); (regionOf(c) === r ? inR : out).push(I[i], I[i + 1], I[i + 2]); }
+    const lp = new Set(out.map((i) => src[i][0])), lock = new Uint8Array(src.map(([v]) => (lp.has(v) ? 1 : 0))); const [res, err] = MS.simplifyWithAttributes(new Uint32Array(inR), FP, 3, AT, MN.length, MN.map(() => 0.3), lock, want * 3, 1, []); console.log('  ', r, inR.length / 3, '->', res.length / 3, 'err', err.toFixed(4)); I = new Uint32Array([...out, ...res]); }
+  const T = [], M = []; for (let i = 0; i < I.length; i += 3) { T.push([0, 1, 2].map((k) => src[I[i + k]][0])); M.push(src[I[i]][1]); } return { tris: T, mats: M };
+}
