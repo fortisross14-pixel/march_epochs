@@ -46,7 +46,7 @@ export interface City {
   wl: number; gap: number;                // walls: level 0-3, and pieces missing
   job: '' | 'wall' | 'road'; jp: number; jl: number; // what the whole town is building, its progress, the wall level it will be
   show: string;                           // treasure on display
-  lvl: number; up: number;  id: number; b: number; n: number; name: string; c: number; pop: number; grow: number; first: number; was?: number; blk: number; ash: number; ashBy: number; cap: boolean; capBy: number; capT: number; unrest: number; }
+  lvl: number; up: number;  id: number; b: number; n: number; name: string; c: number; pop: number; grow: number; first: number; was?: number; blk: number; ash: number; ashBy: number; call?: number; /* citizens sent for */ cap: boolean; capBy: number; capT: number; unrest: number; }
 export interface Route { a: number; b: number; v: number; }
 export interface Nation {
   id: number; civ: number; human: boolean; alive: boolean; age: number; res: Bag; rate: number[]; gross: number[];

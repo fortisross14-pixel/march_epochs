@@ -27,6 +27,7 @@ import { DESERT, F_GAME, F_NONE, F_OIL, F_ORE, F_ROCK, F_RUIN, F_TREES, FERTILE,
 export const DT = 0.1;
 export const CITIZEN_SHARE = 0.68; // the rest of the limit is kept for soldiers
 export const POP_MAX = 180;
+export const CALL_TIME = 14; // seconds for a citizen you sent for
 const rgb = (c: number) => [1, 3, 5].map((i) => parseInt(CIVS[c].color.slice(i, i + 2), 16));
 /** Rivals whose colours are easy to tell apart. */
 function pickCivs(first: number, rest: number[], n: number): number[] {
@@ -342,6 +343,12 @@ export class Game {
     b.q.push({ line, p: 0, time: t, cost });
     return '';
   }
+  /** Citizens come by themselves; food on the table brings them sooner. */
+  callCost(city: City): Bag { const c = zeros(); c[FOOD] = Math.round((36 + city.pop * 2.4) / 5) * 5; return c; }
+  whyNotCall(city: City): string { const n = this.nations[city.n]; if (this.blds.get(city.b)!.prog < 1) return 'Still being founded'; if ((city.call ?? 0) >= 5) return 'Five are on their way already'; if (n.pop + n.army + (city.call ?? 0) >= n.cap) return 'No room. Build Homes'; return this.can(city.n, this.callCost(city)) ? '' : 'Not enough food'; }
+  callCitizen(city: City): string { const w = this.whyNotCall(city); if (w) return w; this.pay(city.n, this.callCost(city)); city.call = (city.call ?? 0) + 1; return ''; }
+  /** Seconds until the next citizen, or why nobody comes. */
+  nextCitizen(city: City): number | string { const n = this.nations[city.n], b = this.blds.get(city.b)!, own = n.pop < Math.floor(n.cap * CITIZEN_SHARE); if (city.unrest > 0) return 'Nobody comes during unrest'; if (n.starve) return 'Nobody comes to a hungry town'; if (n.pop + n.army >= n.cap) return 'No room. Build Homes'; if (!own && !city.call) return 'The rest of your room is kept for soldiers. Build Homes'; if (!city.call && n.res[FOOD] < 12) return 'Not enough food'; const v = (city.call ? 1 / CALL_TIME : 0) + (own ? (0.055 / (1 + city.pop * 0.055)) * (1 + this.mod(city.n, 'pop_growth')) * (this.t - b.hit < 10 ? 0.2 : 1) : 0); return Math.max(1, Math.ceil((1 - city.grow) / v)); }
   cancelTrain(b: Building, i: number) { const q = b.q[i]; if (!q) return; q.cost.forEach((v, r) => (this.nations[b.n].res[r] += v)); b.q.splice(i, 1); }
 
   spawn(n: number, line: Line, c: number): Unit {
@@ -453,7 +460,7 @@ export class Game {
       if (isWall(b.type) && (b.prog < 1)) { this.removeB(b); continue; } if (!gift && !isWall(b.type) && b.type !== 'city' && (b.prog < 1 || b.type === 'palace' || (d.perNation && this.bldCount(by, b.type) >= d.perNation) || (d.cat === 'military' && this.rng.next() < 0.5) || this.rng.next() < 0.18)) { this.ev.push({ k: 'raze', id: b.id, type: b.type, n: from, c: b.c }); this.removeB(b); continue; }
       this.bldsOf[from].splice(this.bldsOf[from].indexOf(b), 1); this.bldsOf[by].push(b); b.n = by; b.mhp = this.hpOf(b); b.hp = Math.min(b.hp, b.mhp); if (b.type === 'city') b.hp = b.mhp * 0.35;
     }
-    city.was = from; city.n = by; if (!gift) city.pop = Math.max(2, Math.floor(city.pop * 0.65)); city.capBy = -1; city.capT = 0; city.unrest = 75; city.up = -1; city.job = ''; city.jp = 0;
+    city.was = from; city.n = by; city.call = 0; if (!gift) city.pop = Math.max(2, Math.floor(city.pop * 0.65)); city.capBy = -1; city.capT = 0; city.unrest = 75; city.up = -1; city.job = ''; city.jp = 0;
     A.cities--; B.cities++; this.terrDirty = true; if (gift) { for (const n of [A, B]) if (n.alive) { this.refresh(n); this.assign(n); } return; } B.stats.taken++;
     if (city.show) this.ev.push({ k: 'item', n: by, item: city.show, how: 'taken', c: city.c, from });
     this.ev.push({ k: 'capture', n: by, from, city: city.id });
@@ -630,9 +637,10 @@ export class Game {
       if (c.unrest > 0) c.unrest--;
       const b = this.blds.get(c.b)!;
       if (b.prog < 1 || n.starve || c.unrest > 0) continue;
-      if (room > 0 && n.pop < Math.floor(n.cap * CITIZEN_SHARE)) {
-        c.grow += (0.055 / (1 + c.pop * 0.055)) * G * (this.t - b.hit < 10 ? 0.2 : 1) * (n.human ? 1 : Math.sqrt(this.diff().aiRate));
-        if (c.grow >= 1 && n.res[FOOD] >= 12) { c.grow = 0; c.pop++; n.res[FOOD] -= 12; this.ev.push({ k: 'grow', n: id, c: c.c }); }
+      const born = n.pop < Math.floor(n.cap * CITIZEN_SHARE);
+      if (room > 0 && (born || c.call)) {
+        c.grow += (c.call ? 1 / CALL_TIME : 0) + (!born ? 0 : 0.055 / (1 + c.pop * 0.055)) * G * (this.t - b.hit < 10 ? 0.2 : 1) * (n.human ? 1 : Math.sqrt(this.diff().aiRate));
+        if (c.grow >= 1 && (c.call || n.res[FOOD] >= 12)) { c.grow = 0; c.pop++; if (c.call) c.call--; else n.res[FOOD] -= 12; this.ev.push({ k: 'grow', n: id, c: c.c }); }
       }
     }
     if (n.human && room <= 0 && this.tick % 600 < 10) this.ev.push({ k: 'alert', n: id, kind: 'pop', c: this.capital(id)?.c ?? 0 });

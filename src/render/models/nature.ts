@@ -26,7 +26,9 @@ export function rock(kind: 'stone' | 'ore' | 'mountain' | 'snowmountain' | 'oil'
   if (kind === 'stone') return m.kit('n_stone', { c1: '#a99b8b', c2: '#c9bba7' });
   if (kind === 'ore') return m.kit('n_ore', { c1: '#806759', c2: '#9c8170', c3: '#e07a3c' });
   if (kind === 'pebble') return m.kit('n_pebble', { c1: '#b09c82', c2: '#cbb798' });
-  if (kind === 'oil') { m.cyl(0.42, 0.4, 0.03, 9, 0, 0, 0, '#2a2530'); m.ball(0.07, 0.1, 0.04, 0.08, '#3b3446', { sy: 0.6 }); m.ball(0.05, -0.14, 0.03, -0.05, '#3b3446', { sy: 0.6 }); m.push(0.36, 0, 0.12); m.kit('n_pebble', { c1: '#8c7f72', c2: '#a99b8b' }); return m.pop(); }
+  if (kind === 'oil') { // a seep: stained earth, a pool with a coloured sheen, bubbles and a few stones
+    m.cyl(0.5, 0.44, 0.035, 11, 0, 0, 0, '#8d7450', { jit: 0.05 }); m.cyl(0.37, 0.36, 0.02, 11, 0, 0.032, 0, '#4b4358'); m.cyl(0.13, 0.13, 0.008, 9, -0.12, 0.05, 0.1, '#8b7fc0', { sz: 0.5 } as never); m.cyl(0.08, 0.08, 0.008, 8, 0.14, 0.05, -0.12, '#5fa7a6');
+    m.ball(0.075, 0.08, 0.05, 0.1, '#665c7c', { sy: 0.7 }); m.ball(0.045, -0.1, 0.05, -0.12, '#665c7c', { sy: 0.7 }); m.push(0.42, 0, 0.16); m.kit('n_pebble', { c1: '#a89684', c2: '#c4b19a' }); return m.pop(); }
   return kind === 'snowmountain' ? m.kit('n_mountS' + (v % 3), { c1: '#978c86', c2: '#aea49b', c3: '#7d7272', white: '#f7f8fb' }) : m.kit('n_mount' + (v % 3), { c1: '#a88a70', c2: '#c4a583', c3: '#87695a', white: '#f6f2ec' });
 }
 export function ruin(): MB { const m = new MB(), c = '#cdbfa2'; m.cyl(0.55, 0.55, 0.05, 10, 0, 0, 0, '#a99c80'); for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.283, h = [0.6, 0.35, 0.62, 0.2, 0.6, 0.45][i]; m.cyl(0.06, 0.05, h, 6, Math.sin(a) * 0.42, 0.04, Math.cos(a) * 0.42, c); } m.box(0.5, 0.08, 0.13, 0.21, 0.64, 0.36, c, { ry: 1.05 }); m.box(0.2, 0.2, 0.2, 0, 0.05, 0, '#e0b23f', { ry: 0.5, glow: 0.35 }); return m; }

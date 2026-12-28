@@ -114,7 +114,10 @@ export class Planet {
     });
     const m = new THREE.Mesh(g, this.water); m.renderOrder = 1; m.frustumCulled = false; this.root.add(m);
   }
-  private small = new Set<THREE.Object3D>();
+  private small = new Set<THREE.Object3D>(); private oil: THREE.Object3D[] = []; private oilOn = false;
+  /** Black seeps mean nothing until somebody has a use for oil. */
+  showOil(on: boolean) { if (on === this.oilOn) return; this.oilOn = on; for (const o of this.oil) o.visible = on; }
+  get oilSeen() { return this.oilOn; }
   private nature() {
     const w = this.g.w, { p } = w.geo, R = this.R; const solid: [number, number, number, number][] = []; const lots = new Map<string, { mb: () => MB; by: Map<number, number[]> }>();
     const put = (key: string, mb: () => MB, c: number, dx: number, dz: number, s: number, ry: number, sink = 0, tall = 1) => { let l = lots.get(key); if (!l) lots.set(key, (l = { mb, by: new Map() })); const k = this.cellSeed[c]; let a = l.by.get(k); if (!a) l.by.set(k, (a = [])); a.push(c, dx, dz, s, ry, sink, tall); const bulk = BULK[/^[a-z]+S?/.exec(key)![0]]; if (bulk && w.land[c] >= 0) solid.push([c, dx, dz, bulk * s]); };
@@ -148,7 +151,7 @@ export class Planet {
           const P = up.clone().addScaledVector(t1, dx / R).addScaledVector(t2, dz / R).normalize(), h = Math.max(w.land[c] < 0 ? -0.05 : 0.03, this.height(P.x, P.y, P.z, c)) - 0.02 - sink;
           B.makeBasis(t1, up, t2.clone()); q.setFromRotationMatrix(B); q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry)); m4.compose(P.multiplyScalar(R + h), q, new THREE.Vector3(sc, sc * tall, sc)); im.setMatrixAt(i, m4); ic[i] = c;
         }
-        g.setAttribute('iCell', new THREE.InstancedBufferAttribute(ic, 1)); im.customDepthMaterial = this.plantDep; im.castShadow = im.receiveShadow = true; im.frustumCulled = false; this.root.add(im); if (/^(grass|pebble|bush|fern)/.test(key)) { im.castShadow = key[0] !== 'g'; this.small.add(im); } this.chunks[s]?.m.push(im);
+        g.setAttribute('iCell', new THREE.InstancedBufferAttribute(ic, 1)); im.customDepthMaterial = this.plantDep; im.castShadow = im.receiveShadow = true; im.frustumCulled = false; this.root.add(im); if (/^(grass|pebble|bush|fern)/.test(key)) { im.castShadow = key[0] !== 'g'; this.small.add(im); } if (key === 'oil') { im.visible = this.oilOn; this.oil.push(im); } this.chunks[s]?.m.push(im);
       }
     }
   }
@@ -245,7 +248,7 @@ export class Planet {
   private bMat?: THREE.ShaderMaterial; private acc = 0;
   update(dt: number, cam: THREE.Vector3, far: number) {
     this.acc += dt; if (this.acc > 0.12) { this.write(this.acc); this.acc = 0; }
-    const lim = this.R / cam.length(), a0 = Math.acos(Math.min(1, lim)) + 0.27, cd = cam.clone().normalize(), lc = Math.cos(Math.min(Math.PI, a0)); for (const c of this.chunks) if (c) { const v = c.c.dot(cd) > lc; for (const m of c.m) m.visible = v && (far < 0.25 || !this.small.has(m as THREE.InstancedMesh)); }
+    const lim = this.R / cam.length(), a0 = Math.acos(Math.min(1, lim)) + 0.27, cd = cam.clone().normalize(), lc = Math.cos(Math.min(Math.PI, a0)); for (const c of this.chunks) if (c) { const v = c.c.dot(cd) > lc; for (const m of c.m) m.visible = v && (far < 0.25 || !this.small.has(m as THREE.InstancedMesh)) && (this.oilOn || !this.oil.includes(m)); }
     const m = new THREE.Matrix4(), up = new THREE.Vector3(), t1 = new THREE.Vector3(), t2 = new THREE.Vector3(); const used = new Map<THREE.InstancedMesh, number>(); const near = cam.length() - this.R;
     for (const c of this.clouds) { c.pos.applyAxisAngle(c.axis, c.sp * dt); up.copy(c.pos); t1.set(0, 1, 0).cross(up).normalize(); t2.copy(t1).cross(up); const i = used.get(c.m) ?? 0; used.set(c.m, i + 1); const s = c.s * (near < 9 ? 0.0001 : Math.min(1, (near - 9) / 8)); m.makeBasis(t1.multiplyScalar(s), up.clone().multiplyScalar(s), t2.multiplyScalar(s)); m.setPosition(up.multiplyScalar(this.R + 4.6)); c.m.setMatrixAt(i, m); }
     for (const c of used.keys()) c.instanceMatrix.needsUpdate = true;

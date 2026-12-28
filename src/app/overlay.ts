@@ -37,10 +37,10 @@ export class Overlay {
     if (this.cv.width !== Math.round(W * D) || this.cv.height !== Math.round(H * D)) { this.cv.width = Math.round(W * D); this.cv.height = Math.round(H * D); } c.setTransform(D, 0, 0, D, 0, 0); c.clearRect(0, 0, W, H); this.rects = []; const dist = v.rig.dist, far = dist > 31, me = g.me; c.textBaseline = 'middle';
     // buildings: work under way
     for (const b of g.blds.values()) {
-      const vis = v.all || g.seen[b.c] || b.n === me; if (!vis || far) continue; const q = b.q[0], wall = b.type === 'wall' || b.type === 'gate', show = (b.prog < 1 && !wall) || (b.n === me && q) || (wall ? b.prog >= 1 && b.hp < b.mhp * 0.9 : b.hp < b.mhp * 0.98); if (!show || b.type === 'city') continue;
+      const vis = v.all || g.seen[b.c] || b.n === me; if (!vis || far) continue; const q = b.q[0], wall = b.type === 'wall' || b.type === 'gate', show = (b.prog < 1 && !wall) || (b.n === me && (q || b.pj)) || (wall ? b.prog >= 1 && b.hp < b.mhp * 0.9 : b.hp < b.mhp * 0.98); if (!show || b.type === 'city') continue;
       const p = v.project(v.cellPos(b.c, b.prog < 1 ? 0.7 : 1.05)); if (!p || p.x < -50 || p.y < -50 || p.x > W + 50 || p.y > H + 50) continue;
       if (b.prog < 1 && !wall) { const none = b.n === me && !b.crew; this.ring(p.x, p.y, 11, b.prog, none ? '#ff8a6a' : '#ffd36b', b.n === me ? (none ? 'sleepy' : 'hammer-nails') : ''); } else if (b.hp < b.mhp * 0.98) this.bar(p.x - 21, p.y, 42, b.hp / b.mhp, b.n === me ? '#9fe07a' : '#ff8a6a');
-      if (b.n === me && q && b.prog >= 1) this.ring(p.x, p.y - 12, 11, q.p, '#8fe3c4', LINES[q.line].icon);
+      if (b.n === me && b.prog >= 1) { if (q) this.making(p.x, p.y - 12, q.p, LINES[q.line].icon, b.q.length); else if (b.pj) this.making(p.x, p.y - 12, b.pp, 'book-cover', 1, '#ffd36b'); }
     }
     // who hides where
     const holes = new Map<number, number>(); for (const u of g.byNation[me]) if (u.in) holes.set(u.in, (holes.get(u.in) ?? 0) + 1);
@@ -74,7 +74,7 @@ export class Overlay {
       c.globalAlpha = v.all || g.seen[x.c] || x.n === me ? 1 : 0.72; c.fillStyle = 'rgba(16,14,16,.4)'; c.beginPath(); c.roundRect(X, Y + 3, w, h, h / 2); c.fill(); c.fillStyle = on ? '#4a3d2c' : 'rgba(35,38,40,.94)'; c.beginPath(); c.roundRect(X, Y, w, h, h / 2); c.fill(); c.strokeStyle = on ? '#ffdf94' : civ.color; c.lineWidth = 1.6; c.stroke();
       c.fillStyle = civ.color; c.beginPath(); c.arc(X + h / 2, p.y, h / 2 - 1, 0, 7); c.fill(); this.emblem(g.nations[x.n].civ, civ.emblem, X + h / 2, p.y, h - 3); c.fillStyle = '#fbf0d8'; c.textAlign = 'left'; c.fillText(x.name, X + h + 5, p.y + 0.5); if (x.cap) this.icon('crown', X + h / 2, Y - 5, 12, '#ffd36b');
       c.fillStyle = '#ffd36b'; c.textAlign = 'right'; c.fillText(String(x.pop), X + w - 10 * k, p.y + 0.5); if (b && b.hp < b.mhp * 0.99) this.bar(p.x - 34, Y + h + 4, 68, b.hp / b.mhp, x.n === me ? '#9fe07a' : '#ff7a5c', 5);
-      if (x.n === me && b?.q[0] && !far) this.ring(X + w + 15, p.y, 10, b.q[0].p, '#8fe3c4', LINES[b.q[0].line].icon); if (x.n === me && !far && (x.up >= 0 || x.job)) { const none = b && !b.crew; this.ring(X - 15, p.y, 10, x.job ? x.jp : x.up, none ? '#ff8a6a' : '#ffd36b', none ? 'sleepy' : x.job === 'wall' ? 'stone-wall' : x.job === 'road' ? 'stone-path' : 'hammer-nails'); } if (x.unrest > 0 && x.n === me) this.icon('uprising', X + w + (b?.q[0] ? 38 : 14), p.y, 16, '#ffb08a'); c.globalAlpha = 1;
+      if (x.n === me && b && !far) { let y = Y + h + (b.hp < b.mhp * 0.99 ? 22 : 13); if (b.q[0]) { this.making(p.x, y, b.q[0].p, LINES[b.q[0].line].icon, b.q.length); y += 19; } if (x.call) this.making(p.x, y, x.grow, 'person', x.call, '#ffd36b'); } if (x.n === me && !far && (x.up >= 0 || x.job)) { const none = b && !b.crew; this.ring(X - 15, p.y, 10, x.job ? x.jp : x.up, none ? '#ff8a6a' : '#ffd36b', none ? 'sleepy' : x.job === 'wall' ? 'stone-wall' : x.job === 'road' ? 'stone-path' : 'hammer-nails'); } if (x.unrest > 0 && x.n === me) this.icon('uprising', X + w + 14, p.y, 16, '#ffb08a'); c.globalAlpha = 1;
     }
     // rally line
     if (s.selB) { const b = g.blds.get(s.selB); if (b && b.rally >= 0) { const a = v.project(v.cellPos(b.c, 0.3)), z = v.project(v.cellPos(b.rally, 0.1)); if (a && z) { c.strokeStyle = 'rgba(255,233,176,.8)'; c.setLineDash([7, 6]); c.lineDashOffset = -this.t * 22; c.lineWidth = 2; c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(z.x, z.y); c.stroke(); c.setLineDash([]); this.icon('rally-the-troops', z.x, z.y - 9, 20, '#ffe9b0'); } } }
@@ -84,6 +84,12 @@ export class Overlay {
     // word by the pointer
     const m = s.mouse; this.msgT -= dt; const say = this.msgT > 0 ? this.msg : m.in ? s.why() : ''; if (say && m.x >= 0) { const bad = this.msgT > 0 || (v.ghost && !v.ghost.ok); c.font = `700 15px ${F}`; const w = c.measureText(say).width + 22, X = Math.max(4, Math.min(W - w - 4, m.x + 18)), Y = Math.max(4, m.y - 34); c.globalAlpha = this.msgT > 0 ? Math.min(1, this.msgT * 2.5) : 1; c.fillStyle = bad ? 'rgba(92,30,24,.95)' : 'rgba(35,38,40,.95)'; c.beginPath(); c.roundRect(X, Y, w, 26, 13); c.fill(); c.fillStyle = '#fbf0d8'; c.textAlign = 'left'; c.fillText(say, X + 11, Y + 13.5); c.globalAlpha = 1; }
     void AGES; void BLD; void cellDir;
+  }
+  /** Something is being made here: what, how far along, and how many are waiting. Red when it is ready but has no room. */
+  private making(x: number, y: number, k: number, icon: string, n: number, col = '#8fe3c4') {
+    const c = this.x, w = 62, X = x - w / 2 + 6; c.fillStyle = 'rgba(24,26,28,.92)'; c.beginPath(); c.roundRect(X - 6, y - 6.5, w + 10, 13, 6.5); c.fill(); c.fillStyle = 'rgba(255,255,255,.16)'; c.beginPath(); c.roundRect(X + 4, y - 3.5, w - 4, 7, 3.5); c.fill();
+    c.fillStyle = k >= 1 ? '#ff8a6a' : col; c.beginPath(); c.roundRect(X + 4, y - 3.5, Math.max(7, (w - 4) * Math.min(1, k)), 7, 3.5); c.fill(); c.fillStyle = 'rgba(24,26,28,.96)'; c.beginPath(); c.arc(X - 4, y, 11, 0, 7); c.fill(); c.strokeStyle = k >= 1 ? '#ff8a6a' : col; c.lineWidth = 1.5; c.stroke(); this.icon(icon, X - 4, y, 15, '#fbf0d8');
+    if (n > 1) { c.font = `800 13px ${F}`; c.textAlign = 'left'; const t = `×${n}`; c.lineWidth = 3.5; c.strokeStyle = 'rgba(24,26,28,.9)'; c.strokeText(t, X + w + 7, y + 0.5); c.fillStyle = '#fbf0d8'; c.fillText(t, X + w + 7, y + 0.5); }
   }
   private ring(x: number, y: number, r: number, k: number, col: string, icon: string) { const c = this.x; c.fillStyle = 'rgba(30,32,34,.92)'; c.beginPath(); c.arc(x, y, r + 2, 0, 7); c.fill(); c.strokeStyle = 'rgba(255,255,255,.14)'; c.lineWidth = 3; c.beginPath(); c.arc(x, y, r, 0, 7); c.stroke(); c.strokeStyle = col; c.beginPath(); c.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + Math.min(1, k) * Math.PI * 2); c.stroke(); if (icon) this.icon(icon, x, y, r * 1.2, '#fbf0d8'); }
 }

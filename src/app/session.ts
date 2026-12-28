@@ -9,6 +9,7 @@ import { TECHS } from '../data/techs';
 import { atSea, canHit } from '../sim/combat';
 import { TREATY_NAME } from '../sim/diplomacy';
 import { disc, dist, nearest } from '../sim/geo';
+import { F_GAME, F_OIL, F_ORE, F_ROCK, F_RUIN, F_TREES } from '../sim/world';
 import { DT, type Game } from '../sim/game';
 import { meta, toSave } from '../sim/save';
 import type { Building, Ev, Hero, Unit } from '../sim/types';
@@ -40,7 +41,7 @@ export class Session {
   mouse = { x: -1, y: -1, in: false }; box: { x0: number; y0: number; x1: number; y1: number } | null = null; private down: { x: number; y: number; b: number; t: number; shift: boolean } | null = null; private keys = new Set<string>(); private lastClick = { t: 0, line: '' }; hoverC = -1; hoverId = 0; private lastWarn = 0; private hurtAt = new Map<string, number>(); moved = 0; zoomed = 0; idleI = 0;
   constructor(public g: Game, public canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     this.v = new View(g, canvas); this.ov = new Overlay(this, overlay); this.v.setQuality(settings.value.quality); this.v.planet.snap(); this.v.onSound = (k, p, vol) => { const d = p.distanceTo(this.v.rig.cam.position); if (d < 60) { const s = this.v.project(p); audio.play(k, (vol ?? 1) * Math.min(1, 14 / d), s ? (s.x / innerWidth) * 2 - 1 : 0); } };
-    const c = g.capital(g.me); if (c) this.v.rig.jump(cellDir(g, c.c), 34); this.v.rig.want = 13; this.listen(); this.bump();
+    const c = g.capital(g.me); if (c) this.v.rig.jump(cellDir(g, c.c), 34); this.v.rig.want = 13; this.oil(false); this.listen(); this.bump();
   }
   bump() { this.tick.value++; }
   get groups() { return this.g.groups; }
@@ -70,7 +71,7 @@ export class Session {
     for (const e of evs) switch (e.k) {
       case 'built': if (e.n === me) { const d = BLD[e.type]; if (e.type !== 'house' && g.t > 2) this.toast(`${g.bName(me, e.type)} finished${!this.n.auto && d.slots && d.res !== undefined ? `: ${d.slots} jobs open` : ''}`, d.icon, 'good', e.c, undefined, e.type === 'bunker' || e.type === 'shield' ? way(e.type) : undefined); } else if (BLD[e.type].cat === 'wonder' && g.t > 2) this.toast(`${nm(e.n)} completed the ${BLD[e.type].name}`, BLD[e.type].icon, 'bad', met(e.n) ? e.c : -1, e.n); break;
       case 'tech': if (e.n === me) { this.toast(`${TECHS[e.tech].name} learned`, TECHS[e.tech].icon, 'good'); audio.play('tech'); } break;
-      case 'age': if (e.n === me) { this.banner.value = { kind: 'age', a: e.age, t: performance.now() }; audio.play('age'); void this.save('auto'); } else if (met(e.n)) this.toast(`${nm(e.n)} entered the ${AGES[e.age - 1].name}`, 'hourglass', 'info', -1, e.n); break;
+      case 'age': if (e.n === me) { this.oil(true); this.banner.value = { kind: 'age', a: e.age, t: performance.now() }; audio.play('age'); void this.save('auto'); } else if (met(e.n)) this.toast(`${nm(e.n)} entered the ${AGES[e.age - 1].name}`, 'hourglass', 'info', -1, e.n); break;
       case 'met': if (e.a === me || e.b === me) { const o = e.a === me ? e.b : e.a; this.toast(`You met ${lo(o)}`, g.civ(o).emblem, 'info', g.capital(o)?.c ?? -1, o); audio.play('meet'); } break;
       case 'war': if (e.a === me || e.b === me) { this.banner.value = { kind: 'war', a: e.a, b: e.b, t: performance.now() }; audio.play('war'); } else if (met(e.a) && met(e.b)) this.toast(`${nm(e.a)} declared war on ${lo(e.b)}`, 'crossed-swords', 'info', -1, e.a); break;
       case 'peace': if (e.a === me || e.b === me) { this.toast(`Peace with ${lo(e.a === me ? e.b : e.a)}`, 'peace-dove', 'good'); audio.play('meet'); } break;
@@ -116,6 +117,7 @@ export class Session {
     }
   }
   private jamT = 0;
+  private oil(say: boolean) { const g = this.g; if (this.n.age < BLD.oilwell.age || this.v.planet.oilSeen) return; this.v.planet.showOil(true); if (!say) return; const at = [...g.w.feat.keys()].filter((c) => g.w.feat[c] === F_OIL && g.explored[g.me][c] && !g.bAt[c]), own = at.filter((c) => g.owner[c] === g.me); this.toast(at.length ? `Black seeps have a use now: ${own.length ? `${own.length} oil ${own.length > 1 ? 'fields' : 'field'} in your land` : `${at.length} oil ${at.length > 1 ? 'fields' : 'field'} known, none in your land`}` : 'Black seeps have a use now. Find some oil', 'oil-pump', 'good', own[0] ?? at[0] ?? -1); }
   private alert(kind: string, c: number) {
     const now = this.g.t, T = { attack: ['Under attack', 'crossed-swords', 14], starve: ['Your people are starving', 'meat', 40], winter: ['Winter is coming. Farms will slow', 'snowflake-2', 60], pop: ['No room to grow. Build homes', 'house', 75], idle: ['Your scout has nothing left to find by land', 'spyglass', 30], jobs: ['People have no work. Build more workplaces', 'person', 90], crash: ['An aircraft had nowhere to land', 'jet-fighter', 10], ambush: ['Ambush! They were waiting in the woods', 'hidden', 14], mine: ['You walked into a minefield. Send Engineers first', 'minefield', 20], rout: ['Your troops are fleeing', 'run', 18] }[kind] as [string, string, number]; if (!T) return;
     if (now - (this.hurtAt.get(kind) ?? -999) < T[2]) return; this.hurtAt.set(kind, now); const bad = kind === 'attack' || kind === 'starve' || kind === 'rout' || kind === 'mine' || kind === 'ambush'; this.toast(T[0], T[1], bad ? 'bad' : 'info', c, undefined, kind === 'ambush' || kind === 'mine' ? way(kind) : undefined); if (kind === 'attack' || kind === 'rout') { this.alertC = c; this.ov.pulse(c); audio.play('alert'); }
@@ -246,7 +248,15 @@ export class Session {
     if (M.k === 'dig') {
       if (M.f === 'fill') return 'Drag over your own works to fill them in'; if (!this.line.length) return (this.hoverC >= 0 && whyNotField(g, g.me, M.f, this.hoverC)) || 'Press and drag to draw the line';
       const k = digCells(g, g.me, M.f, this.line).length; if (!k) return fieldsOf(g, g.me) >= FIELD_MAX ? `${FIELD_MAX} works is all you can look after` : whyNotField(g, g.me, M.f, this.line[0]); const c = fieldCost(g, g.me, M.f, k); return `${FIELD[M.f].name}, ${k} step${k > 1 ? 's' : ''}: ${c.map((v, i) => (v ? `${v} ${RES_DEFS[i].name.toLowerCase()}` : '')).filter(Boolean).join(', ')}${g.can(g.me, c) ? '' : '. Too expensive'}`;
-    } if (M.k === 'build' && this.v.ghost) { const w = g.whyNotBuild(g.me, M.type, this.v.ghost.c); if (w) return w; if (!g.can(g.me, g.buildCost(g.me, M.type))) return 'Not enough resources'; const d = BLD[M.type]; if (d.need === 'rare') { const r = RARES[g.w.rare[this.v.ghost.c]]; return r ? `Claims ${r.name}` : ''; } return d.res !== undefined && d.need !== 'flat' && d.need !== 'coast' && d.need !== 'oil' ? `Yield ${Math.round(g.richness(g.me, d, this.v.ghost.c) * 100)}%` : ''; } if (M.k === 'found' && this.v.ghost) return g.whyNotCity(g.me, this.v.ghost.c) || 'Found a city here'; if (M.k === 'jump') { const u = this.units().find((x) => x.line === 'para' && !x.sky && boarding(g, x) >= 0); return u ? whyNotJump(g, u, this.hoverC) || 'Drop them here' : ''; } if (M.k === 'amove') return 'Attack toward…'; if (M.k === 'nuke' || M.k === 'missile') return 'Choose a target'; return ''; }
+    } if (M.k === 'build' && this.v.ghost) { const w = g.whyNotBuild(g.me, M.type, this.v.ghost.c); if (w) return w; if (!g.can(g.me, g.buildCost(g.me, M.type))) return 'Not enough resources'; const d = BLD[M.type]; if (d.need === 'rare') { const r = RARES[g.w.rare[this.v.ghost.c]]; return r ? `Claims ${r.name}` : ''; } return d.res !== undefined && d.need !== 'flat' && d.need !== 'coast' && d.need !== 'oil' ? `Yield ${Math.round(g.richness(g.me, d, this.v.ghost.c) * 100)}%` : ''; } if (M.k === 'found' && this.v.ghost) return g.whyNotCity(g.me, this.v.ghost.c) || 'Found a city here'; if (M.k === 'jump') { const u = this.units().find((x) => x.line === 'para' && !x.sky && boarding(g, x) >= 0); return u ? whyNotJump(g, u, this.hoverC) || 'Drop them here' : ''; } if (M.k === 'amove') return 'Attack toward…'; if (M.k === 'nuke' || M.k === 'missile') return 'Choose a target'; return this.what(); }
+  /** Rest the pointer on something and it says what it is good for. */
+  private what(): string {
+    const c = this.hoverC, g = this.g, w = g.w, m = this.mouse; if (c !== this.restC || Math.hypot(m.x - this.restX, m.y - this.restY) > 6) { this.restC = c; this.restX = m.x; this.restY = m.y; this.restT = performance.now(); return ''; }
+    if (performance.now() - this.restT < 550 || c < 0 || this.hoverId || this.box || this.mode.value.k !== 'none' || !g.explored[g.me][c] || g.bAt[c]) return ''; const near = disc(w.geo, c, 1), at = (f: number) => w.feat[c] === f || (!w.feat[c] && near.some((x) => w.feat[x] === f && !g.bAt[x])), later = (a: number) => (this.n.age < a ? ` from the ${AGES[a - 1].name}` : '');
+    if (g.hoards.some((h) => h.c === c)) return 'A treasure. Send a squad'; if (w.rare[c] >= 0) { const r = RARES[w.rare[c]]; return `${r.name}: place a Trading House on it${later(r.age)}`; } if (g.lairs.some((l) => l.c === c)) return 'A den of beasts'; if (w.land[c] < 0) return ''; if (w.rough[c] === 2) return 'Mountains. Nobody can cross';
+    if (at(F_RUIN)) return 'Ruins. Send a squad to search them'; if (this.v.planet.oilSeen && at(F_OIL)) return 'An oil seep: place an Oil Well on it'; if (at(F_ORE)) return `Ore: place an Iron Mine close by${later(BLD.mine.age)}`; if (at(F_ROCK)) return 'Rocks: place a Quarry close by'; if (at(F_GAME)) return 'Deer: place a Hunting Camp close by'; return at(F_TREES) ? 'Woods: place a Lumber Camp close by' : '';
+  }
+  private restC = -1; private restX = 0; private restY = 0; private restT = 0;
   private boxSelect(b: { x0: number; y0: number; x1: number; y1: number }, add: boolean) {
     const [x0, x1] = [Math.min(b.x0, b.x1), Math.max(b.x0, b.x1)], [y0, y1] = [Math.min(b.y0, b.y1), Math.max(b.y0, b.y1)], g = this.g, hit: Unit[] = [];
     for (const u of g.byNation[g.me]) { const v = this.v.units.get(u.id); if (!v?.vis) continue; const p = this.v.project(v.p.clone().multiplyScalar(g.R + v.alt + 0.2)); if (p && p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1) hit.push(u); }

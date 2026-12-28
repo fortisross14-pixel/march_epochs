@@ -53,4 +53,9 @@ describe('citizens', () => {
 });
 describe('saves', () => {
   it('continues a loaded match exactly', () => { const g = game(9); autopilot(g); run(g, 400); const h = fromSave(toSave(g)); expect(h.units.size).toBe(g.units.size); run(h, 60); run(g, 60); expect(Math.abs(h.nations[1].pop - g.nations[1].pop)).toBeLessThanOrEqual(3); expect([...h.owner].filter((x) => x === 1).length).toBeGreaterThan(50); }, 30000);
+  it('lets you send for citizens with food, but never past the room you have', () => {
+    const g = new Game({ seed: 5, size: 'small', civ: 0, diff: 'medium', map: 'pangaea' }).begin(), n = g.nations[0], c = g.capital(0)!; for (const x of g.nations) x.ai = null;
+    n.res[0] = 500; const food = n.res[0], cost = g.callCost(c)[0]; expect(g.callCitizen(c)).toBe(''); expect(n.res[0]).toBe(food - cost); expect(typeof g.nextCitizen(c)).toBe('number'); const p = c.pop; for (let i = 0; i < 160; i++) g.step(); expect(c.pop).toBe(p + 1); expect(c.call).toBe(0);
+    n.res[0] = 5000; while (!g.whyNotCall(c)) g.callCitizen(c); for (let i = 0; i < 1500; i++) g.step(); expect(n.pop + n.army).toBeLessThanOrEqual(n.cap); expect(g.whyNotCall(c)).toBe('No room. Build Homes');
+  });
 });
