@@ -3,6 +3,7 @@ import { CIVS } from '../data/civs';
 import { FIELD_IX, type FieldKind } from '../data/field';
 import { enlist, hideTreasures, tally } from './heroes';
 import { Game } from './game';
+import { chapterOf } from './mission';
 import type { Settings } from './types';
 
 export const SAVE_VERSION = 2;
@@ -10,14 +11,14 @@ const rle = (a: ArrayLike<number>): number[] => { const o: number[] = []; let p 
 const unrle = (o: number[], into: Uint8Array) => { let i = 0; for (let k = 0; k < o.length; k += 2) { into.fill(o[k], i, i + o[k + 1]); i += o[k + 1]; } };
 const r4 = (_: string, v: unknown) => (typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 1e6) / 1e6 : v);
 
-export interface SaveMeta { name: string; civ: string; age: number; t: number; at: number; diff: string; size: string; }
+export interface SaveMeta { mission?: string; name: string; civ: string; age: number; t: number; at: number; diff: string; size: string; }
 export function toSave(g: Game): string {
   return JSON.stringify({
     v: SAVE_VERSION, s: { ...g.s, civs: g.nations.slice(0, g.count).map((n) => n.civ) }, t: g.t, tick: g.tick, id: g.nextId, rng: g.rng.s, n: g.nations, u: [...g.units.values()], b: [...g.blds.values()], c: [...g.cities.values()],
-    p: g.pairs, op: g.op, gr: g.grudge, of: g.offers, un: g.un, win: g.win, uq: g.uniq, l: g.lairs, ex: g.explored.map(rle), f: rle(g.w.feat), rd: g.roads, cut: [...g.cutAt], ho: g.hoards, ch: g.choices, gp: g.groups, fw: [...g.field.values()], dg: g.digs,
+    p: g.pairs, op: g.op, gr: g.grudge, of: g.offers, un: g.un, win: g.win, uq: g.uniq, l: g.lairs, ex: g.explored.map(rle), f: rle(g.w.feat), rd: g.roads, cut: [...g.cutAt], ho: g.hoards, ch: g.choices, gp: g.groups, fw: [...g.field.values()], dg: g.digs, ms: g.mission?.s,
   }, r4);
 }
-export function meta(g: Game): SaveMeta { const n = g.nations[g.me]; return { name: CIVS[n.civ].name, civ: CIVS[n.civ].id, age: n.age, t: g.t, at: Date.now(), diff: g.s.diff, size: g.s.size }; }
+export function meta(g: Game): SaveMeta { const n = g.nations[g.me]; return { mission: g.s.mission, name: g.mission ? g.mission.def.title : CIVS[n.civ].name, civ: CIVS[n.civ].id, age: n.age, t: g.t, at: Date.now(), diff: g.s.diff, size: g.s.size }; }
 /** Matches from before settlements had levels and administration existed. */
 interface Old { n: Record<string, unknown>[]; b: { type: string; n: number }[]; u: { line: string }[]; c: { pop: number; cap: boolean }[]; }
 function old1(d: Old) {
@@ -26,7 +27,8 @@ function old1(d: Old) {
 }
 export function fromSave(text: string): Game {
   const d = JSON.parse(text); if (d.v === 1) old1(d); else if (d.v !== SAVE_VERSION) throw new Error('This save is from another version.');
-  const g = new Game({ gen: 1, ...d.s } as Settings);
+  if (d.s.mission && (!chapterOf(d.s.mission) || (chapterOf(d.s.mission)!.ch.rev ?? 0) !== d.ms?.rev)) throw new Error('This chapter has changed since the save. Please start it again.');
+  const g = new Game({ gen: 1, ...d.s } as Settings); if (g.mission) g.mission.s = d.ms;
   g.t = d.t; g.tick = d.tick; g.nextId = d.id; g.rng.s = d.rng; g.nations = d.n; g.pairs = d.p; g.op = d.op; g.grudge = d.gr; g.offers = d.of; g.un = d.un; g.win = d.win; g.uniq = d.uq; g.lairs = d.l;
   for (const l of g.lairs) if (l.next === null) l.next = 1e9;
   unrle(d.f, g.w.feat); d.ex.forEach((e: number[], i: number) => unrle(e, g.explored[i]));
@@ -39,7 +41,7 @@ export function fromSave(text: string): Game {
   g.territory();
   // generals from before commanders had names, and a planet that had no treasures yet
   for (const n of g.nations.slice(0, g.count)) { for (const h of n.heroes) tally(h); for (const u of [...g.byNation[n.id]]) if (u.line === 'general' && !u.hero) { if (n.heroes.length < 3) enlist(g, n.id, ['shield', 'siege', 'riders'][n.heroes.length], u.c, u); else g.kill(u); } }
-  if (d.ho) g.hoards = d.ho; else hideTreasures(g);
+  if (d.ho) g.hoards = d.ho; else if (!g.mission) hideTreasures(g);
   g.sight(); g.drain();
   return g;
 }

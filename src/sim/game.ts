@@ -17,6 +17,7 @@ import { canHide, leaveB } from './hide';
 import { digTick, dropField, fieldToll, passFields, vehicle } from './field';
 import { DIG_CREW, FIELD } from '../data/field';
 import { ITEM, WALLS } from '../data/heroes';
+import { Mission, missionWorld } from './mission';
 import { ballot, diploTick, meet, canAttack } from './diplomacy';
 import { disc, dist, nearest } from './geo';
 import { Pathfinder, type Travel } from './path';
@@ -50,12 +51,13 @@ export class Game {
   field = new Map<number, Field>(); fk: Uint8Array; digs: Dig[] = []; // field works by cell, their kind for quick looks, and lines being dug
   hoards: Hoard[] = []; choices: { city: number; from: number; t: number }[] = []; // treasures still out there; captured cities waiting for the player's word
   groups: number[][] = Array.from({ length: 10 }, () => []); // the player's numbered groups
+  mission: Mission | null = null; // the campaign chapter being played, if any
   headless = false; // true in simulated matches: skips the human's sight
 
   constructor(public s: Settings) {
     this.rng = new Rng(s.seed * 31 + 7);
     const n = s.civs?.length ?? { small: 5, medium: 8, large: 12 }[s.size];
-    s.gen ??= 2; this.w = makeWorld(s.seed, s.size, n, s.map, s.gen);
+    s.gen ??= 2; this.w = s.mission ? missionWorld(s) : makeWorld(s.seed, s.size, n, s.map, s.gen); if (s.mission) this.mission = new Mission(this, s.mission);
     this.R = this.w.R;
     const N = this.w.n;
     this.owner = new Int8Array(N).fill(-1); this.ownCity = new Int32Array(N); this.blocked = new Uint8Array(N); this.bAt = new Int32Array(N);
@@ -78,6 +80,7 @@ export class Game {
 
   /** Place the colonies. Separate from the constructor so a save can be loaded instead. */
   begin(): this {
+    if (this.mission) { this.mission.begin(); return this; }
     for (let i = 0; i < this.count; i++) {
       const c = this.w.starts[i], city = this.foundCity(i, c, true);
       city.pop = 6;
@@ -105,7 +108,7 @@ export class Game {
   pair(a: number, b: number): Pair { return this.pairs[Math.min(a, b) * this.count + Math.max(a, b)]; }
   hostile(a: number, b: number): boolean { if (a === b) return false; const W = this.wild; if (a === W || b === W) return true; return this.pair(a, b).war; }
   mod(n: number, k: ModKey): number { return this.nations[n].mods[k] ?? 0; }
-  civ(n: number) { return CIVS[this.nations[n].civ]; }
+  civ(n: number) { return this.mission?.civ(n) ?? CIVS[this.nations[n].civ]; }
   /** +1 deep winter in the north, -1 in the south. Every game opens in spring where the player lives. */
   get season() { return -Math.sin((this.t / YEAR) * Math.PI * 2) * (Math.sign(this.w.geo.p[this.w.starts[this.me] * 3 + 1]) || 1); }
   winterAt(c: number): number { // 0..1 how deep winter is at a cell
@@ -159,8 +162,8 @@ export class Game {
     for (const c of this.cities.values()) if (c.n === n.id && c.show) add(ITEM[c.show]?.eff);
     cap = Math.round(cap);
     n.mods = m;
-    n.cap = Math.min(POP_MAX, cap + (m.pop_cap ?? 0));
-    n.cityLimit = 1 + (m.city_limit ?? 0);
+    n.cap = Math.min(POP_MAX, cap + (m.pop_cap ?? 0) + (n.room ?? 0));
+    n.cityLimit = n.lim ?? 1 + (m.city_limit ?? 0);
     for (const u of this.byNation[n.id]) this.stats(u, true);
   }
   unitPower(n: number, line: Line, tier: number, uq: number) {
@@ -237,7 +240,7 @@ export class Game {
   // ───────────── commands (used by the interface and by rivals alike)
   whyNotTech(n: number, i: number): string {
     const N = this.nations[n], t = TECHS[i];
-    if (N.techs[i]) return 'Known'; if (t.age > N.age + 1) return `Needs the ${AGES[t.age - 2].name}`;
+    if (N.techs[i]) return 'Known'; if (this.mission && t.age > this.mission.maxAge) return 'Not in this chapter'; if (t.age > N.age + 1) return `Needs the ${AGES[t.age - 2].name}`;
     return '';
   }
   research(n: number, i: number, queue = false): boolean {
@@ -248,14 +251,14 @@ export class Game {
     return true;
   }
   whyNotAge(n: number): string {
-    const N = this.nations[n]; if (N.age >= 8) return 'This is the last age'; if (N.ageP >= 0) return 'Already under way';
+    const N = this.nations[n]; if (N.age >= 8) return 'This is the last age'; if (this.mission && N.age >= this.mission.maxAge) return 'This chapter stays in its age'; if (N.ageP >= 0) return 'Already under way';
     const k = this.techsInAge(n); if (k < TECHS_PER_AGE) return `Learn ${TECHS_PER_AGE - k} more ${AGES[N.age - 1].name} ${TECHS_PER_AGE - k === 1 ? 'technology' : 'technologies'}`;
     return this.can(n, this.ageCost(n)!) ? '' : 'Not enough resources';
   }
   advance(n: number): boolean { if (this.whyNotAge(n)) return false; this.pay(n, this.ageCost(n)!); this.nations[n].ageP = 0; return true; }
 
   unlocked(n: number, d: BuildingDef): boolean {
-    const N = this.nations[n]; if (d.id === 'city' || N.age < d.age) return false;
+    const N = this.nations[n]; if (d.id === 'city' || N.age < d.age || (N.human && this.mission?.banned(d.id))) return false;
     return (!d.tech || N.techs[IX[d.tech]]) && (!d.proj || !!N.proj[d.proj]);
   }
   richness(n: number, d: BuildingDef, c: number): number {
@@ -322,7 +325,7 @@ export class Game {
     if (BLD[b.type].border) this.terrDirty = true;
   }
   trainable(n: number, line: Line): string {
-    const t = this.tierOf(n, line);
+    const t = this.tierOf(n, line); if (this.nations[n].human && this.mission?.banned(line)) return 'Not in this chapter';
     if (!t && LINE_AGE[line]) return `Needs the ${AGES[LINE_AGE[line]! - 1].name}`;
     if (!t) return line === 'sub' || line === 'missile' || line === 'nuke' ? 'Your Laboratory must develop this' : 'Needs a new technology';
     if (line === 'settler' && this.nations[n].cities + this.byNation[n].filter((u) => u.line === 'settler').length + this.queued(n, 'settler') >= this.nations[n].cityLimit) return `City limit reached (${this.nations[n].cityLimit})`;
@@ -485,7 +488,7 @@ export class Game {
     this.terrDirty = false;
     const { geo } = this.w, inf = new Float32Array(this.w.n).fill(-1); this.owner.fill(-1); this.ownCity.fill(0);
     for (const n of this.nations) n.land = 0;
-    const claim = (n: number, city: number, c: number, r: number) => { for (const x of disc(geo, c, Math.ceil(r * 1.15))) { const v = r - dist(geo, x, c); if (v > inf[x] && v >= 0) { inf[x] = v; this.owner[x] = n; this.ownCity[x] = city; } } };
+    const claim = (n: number, city: number, c: number, r: number) => { if (this.mission) r = Math.min(r, 11); for (const x of disc(geo, c, Math.ceil(r * 1.15))) { const d = dist(geo, x, c), v = r - d + (this.mission && d < 4.6 ? 50 : 0); if (v > inf[x] && v >= 0) { inf[x] = v; this.owner[x] = n; this.ownCity[x] = city; } } };
     for (const b of this.blds.values()) {
       const d = BLD[b.type]; if (!d.border || b.prog < (b.type === 'city' ? 0.3 : 1)) continue;
       const N = this.nations[b.n];
@@ -571,7 +574,7 @@ export class Game {
   buildK(n: Nation) { return (1 + (n.mods.build_speed ?? 0)) * (n.human || !n.ai ? 1 : Math.sqrt(this.diff().aiRate)); }
   income(n: Nation, dt: number) {
     const id = n.id, rate = zeros(), m = (k: ModKey) => n.mods[k] ?? 0, D = this.diff();
-    const k = n.human ? D.youRate : D.aiRate * (1 + (n.age - 1) * (this.s.diff === 'hard' ? 0.03 : 0));
+    const k = (n.human ? D.youRate : D.aiRate * (1 + (n.age - 1) * (this.s.diff === 'hard' ? 0.03 : 0))) * (n.pace ?? 1);
     for (const b of this.bldsOf[id]) {
       if (!b.workers || b.prog < 1) continue;
       const d = BLD[b.type], r = d.res!, city = this.cities.get(b.city);
@@ -841,7 +844,7 @@ export class Game {
     for (let i = 0; i < n; i++) { const N = this.nations[i]; if (N.alive && N.ai && this.t >= N.ai.t) { N.ai.t = this.t + this.diff().aiThink * (0.85 + this.rng.next() * 0.3); aiThink(this, N); } }
     if (this.tick % 10 === 8) this.victory();
   }
-  finish(n: number, kind: Win['kind']) { if (this.win) return; this.win = { n, kind, t: this.t }; this.ev.push({ k: 'win', win: this.win }); }
+  finish(n: number, kind: Win['kind']) { if (this.win) return; if (this.mission && kind !== 'mission' && kind !== 'defeat') { this.mission.s.v[n === this.me ? `won:${kind}` : `lost:${kind}`] = 1; return; } this.win = { n, kind, t: this.t }; this.ev.push({ k: 'win', win: this.win }); }
   capitalsHeld(n: number) { let k = 0; for (const c of this.cities.values()) if (c.cap && c.n === n) k++; return k; }
   capitalsNeeded() { return Math.floor(this.count / 2) + 1; }
   gdpShare(n: number) { let s = 0; for (const x of this.nations) if (x.alive) s += x.gdp; return s ? this.nations[n].gdp / s : 0; }
@@ -852,7 +855,7 @@ export class Game {
   /** With an exchange a few partners will do. Without one, everybody still standing has to trade with you. */
   partnersNeeded(n = this.me) { let k = 0; for (let o = 0; o < this.count; o++) if (this.nations[o].alive) k++; return this.has(n, 'stock') ? Math.max(1, Math.min(3, Math.floor((k - 1) / 2))) : Math.max(1, k - 1); }
   private victory() {
-    if (this.win) return;
+    if (this.win) return; if (this.mission) return this.mission.tick();
     let alive = 0, last = 0; for (const n of this.nations) if (n.alive) { alive++; last = n.id; }
     if (!this.headless && !this.nations[this.me].alive) return this.finish(this.me, 'defeat');
     if (alive === 1) return this.finish(last, 'conquest');

@@ -328,7 +328,7 @@ function war(g: Game, n: Nation, cities: City[]) {
     if (spot >= 0) { const home = mine.filter((u) => (ai.mode !== 'attack' || dist(g.w.geo, u.c, spot) < 16) && u.o.k !== 'amove' && !u.tgt); if (home.length) g.order(home.map((u) => u.id), 'amove', nearLand(g, spot)); }
   }
   if (!foes.length) {
-    ai.target = -1; ai.mode = 'peace';
+    ai.target = -1; ai.mode = 'peace'; if (n.role) return; // in a campaign the story decides about wars
     if (g.t > ai.warT) {
       ai.warT = g.t + 14 + g.rng.next() * 16;
       let best = -1, bv = 0.8; const D = g.s.diff;
@@ -344,6 +344,7 @@ function war(g: Game, n: Nation, cities: City[]) {
     }
     return;
   }
+  if (n.hold && g.t < n.hold && ai.mode !== 'attack') return;
   if (ai.target < 0 || !foes.includes(ai.target)) { ai.target = foes.map((o) => ({ o, d: reachable(g, n, o) })).filter((x) => x.d >= 0).sort((a, b) => a.d - b.d)[0]?.o ?? -1; ai.mode = 'gather'; ai.wave = []; }
   if (ai.target < 0) return;
   // pick the city to take: close and weak

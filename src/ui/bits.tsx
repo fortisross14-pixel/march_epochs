@@ -26,9 +26,13 @@ export function Art({ sheet, i, s, h, class: k, round }: { sheet: Sheet; i: numb
 export const Res = ({ r, s = 20 }: { r: number; s?: number }) => r === ADMIN ? <Art sheet="studies" i={31} s={s} round class="rs" /> : <Art sheet="res" i={r} s={s} round class="rs" />;
 export const fmt = (v: number) => { const a = Math.abs(v); return a >= 10000 ? `${(v / 1000).toFixed(a >= 100000 ? 0 : 1)}k` : String(Math.floor(v)); };
 export const Cost = ({ c, have, s = 17 }: { c: Bag; have?: Bag; s?: number }) => <span class="cost">{c.map((v, i) => (v > 0 ? <span key={i} class={have && have[i] < v ? 'short' : ''} title={RES_DEFS[i].name}><Res r={i} s={s} />{fmt(v)}</span> : null))}</span>;
-export const Emblem = ({ civ, s = 34 }: { civ: number; s?: number }) => <span class="emblem" style={{ width: px(s), height: px(s), background: CIVS[civ].color }}><Art sheet="emblems" i={civ} s={s} round /></span>;
+/** In a campaign a side can wear another colour and another face. */
+let looks: Record<number, { color?: string; face?: [number, string] }> = {};
+export const setLooks = (l: typeof looks) => { looks = l; };
+const tint = (civ: number) => looks[civ]?.color ?? CIVS[civ].color;
+export const Emblem = ({ civ, s = 34 }: { civ: number; s?: number }) => <span class="emblem" style={{ width: px(s), height: px(s), background: tint(civ) }}><Art sheet="emblems" i={civ} s={s} round /></span>;
 /** A leader's portrait with the nation's emblem at the corner. */
-export const Leader = ({ civ, s = 44, badge = true }: { civ: number; s?: number; badge?: boolean }) => <span class="leader" style={{ width: px(s), height: px(s), '--c': CIVS[civ].color } as never}><Art sheet="leaders" i={civ} s={s} />{badge && <Emblem civ={civ} s={Math.max(18, Math.round(s * 0.36))} />}</span>;
+export const Leader = ({ civ, s = 44, badge = true }: { civ: number; s?: number; badge?: boolean }) => <span class="leader" style={{ width: px(s), height: px(s), '--c': tint(civ) } as never}>{looks[civ]?.face ? <Face civ={looks[civ].face![0]} name={looks[civ].face![1]} s={s} /> : <Art sheet="leaders" i={civ} s={s} />}{badge && <Emblem civ={civ} s={Math.max(18, Math.round(s * 0.36))} />}</span>;
 /** A commander's painted face. */
 export const Face = ({ civ, name, s = 62 }: { civ: number; name: string; s?: number | string }) => <Art sheet="commanders" i={faceOf(CIVS[civ].id, civ, name)} s={s} />;
 /** A wide window onto a square painting. */

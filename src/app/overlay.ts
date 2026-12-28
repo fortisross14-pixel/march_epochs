@@ -21,6 +21,8 @@ const OBJ = new Image(); OBJ.src = `./art/objects.webp?v=${VERSION.id}`;
 export class Overlay {
   x: CanvasRenderingContext2D; floats: Float[] = []; pulses: { c: number; t: number }[] = []; private msg = ''; private msgT = 0; private rects: { id: number; x: number; y: number; w: number; h: number }[] = []; private t = 0;
   constructor(private s: Session, private cv: HTMLCanvasElement) { this.x = cv.getContext('2d')!; }
+  /** Places the open goals point at, main ones first. */
+  marks(): [number, boolean][] { const m = this.s.g.mission; if (!m || this.s.g.win) return []; const out: [number, boolean][] = []; for (const G of m.goals) { if (m.is(G.id) || m.s.missed.includes(G.id) || !G.mark) continue; for (const k of Array.isArray(G.mark) ? G.mark : [G.mark]) { if (G.k === 'see' && m.seen(k)) continue; const c = m.at(k); if (!out.some((x) => x[0] === c)) out.push([c, !G.bonus]); } } return out; }
   float(c: number, text: string, col: string) { this.floats.push({ c, text, col, t: 0 }); }
   pulse(c: number) { this.pulses.push({ c, t: 0 }); }
   note(text: string) { this.msg = text; this.msgT = 1.9; }
@@ -52,6 +54,8 @@ export class Overlay {
     if (!far) for (const b of g.bldsOf[me]) if (sacked(g, b)) sign(b.c, 1.2, 'torch', '#ff9a4a');
     // lines being dug
     if (!far) for (const d of g.digs) if (d.n === me) { const p = v.project(v.cellPos(d.cells[Math.min(d.at, d.cells.length - 1)], 0.7)), none = !d.crew && !d.eng; if (p && p.x > -30 && p.x < W + 30 && p.y > -30 && p.y < H + 30) this.ring(p.x, p.y, 11, (d.at + d.p) / d.cells.length, none ? '#ff8a6a' : '#ffd36b', none ? 'sleepy' : FIELD[d.k].icon); }
+    // where the open goals are
+    if (g.mission && !g.win) for (const [at, main] of this.marks()) { const p = v.project(v.cellPos(at, 1.5 + Math.sin(this.t * 3) * 0.12)); if (!p) continue; const m = 60, ox = p.x < m || p.x > W - m || p.y < 110 || p.y > H - 200, x = Math.max(m, Math.min(W - m, p.x)), y = Math.max(110, Math.min(H - 200, p.y)), col = main ? '#ffcf5c' : '#8fe3c4'; if (ox && !main) continue; c.save(); c.translate(x, y); c.fillStyle = 'rgba(32,24,20,.92)'; c.beginPath(); c.arc(0, 0, 17, 0, 7); c.fill(); c.strokeStyle = col; c.lineWidth = 3; c.stroke(); if (!ox) { c.fillStyle = col; c.beginPath(); c.moveTo(-6, 19); c.lineTo(6, 19); c.lineTo(0, 28); c.fill(); } c.restore(); this.icon('flying-flag', x, y, 20, col); }
     // treasures still out there
     for (const h of g.hoards) { if (!g.explored[me][h.c] && !v.all) continue; const p = v.project(v.cellPos(h.c, far ? 0.4 : 0.95)); if (!p || p.x < -30 || p.x > W + 30 || p.y < -30 || p.y > H + 30) continue; c.fillStyle = 'rgba(40,28,12,.9)'; c.beginPath(); c.arc(p.x, p.y, 16, 0, 7); c.fill(); c.strokeStyle = '#ffd36b'; c.lineWidth = 2.5; c.stroke(); if (OBJ.complete && OBJ.naturalWidth) { const w = OBJ.naturalWidth / 5; c.save(); c.beginPath(); c.arc(p.x, p.y, 15, 0, 7); c.clip(); c.imageSmoothingQuality = 'high'; c.drawImage(OBJ, 4.04 * w, 3.04 * w, w * 0.92, w * 0.92, p.x - 15, p.y - 15, 30, 30); c.restore(); } else this.icon('open-treasure-chest', p.x, p.y, 17, '#ffd36b'); }
     // units

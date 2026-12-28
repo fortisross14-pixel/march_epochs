@@ -23,6 +23,7 @@ export class Minimap {
     const pt = (p: THREE.Vector3): [number, number] | null => (p.dot(f) < 0.05 ? null : [W / 2 + p.dot(e) * r, W / 2 - p.dot(n) * r]), P = new THREE.Vector3();
     for (const u of g.units.values()) { if (u.n === g.wild || (!all && u.n !== g.me && (!g.seen[u.c] || !spotted(g, u, g.me)))) continue; const q = pt(P.set(u.x, u.y, u.z)); if (!q) continue; x.fillStyle = u.n === g.me ? '#ffffff' : g.civ(u.n).color; x.fillRect(q[0] - 1.2, q[1] - 1.2, 2.4, 2.4); }
     for (const c of g.cities.values()) { if (!all && !ex[c.c]) continue; const q = pt(cellDir(g, c.c, P)); if (!q) continue; x.fillStyle = '#1d1b1d'; x.beginPath(); x.arc(q[0], q[1], c.cap ? 4.4 : 3.4, 0, 7); x.fill(); x.fillStyle = g.civ(c.n).color; x.beginPath(); x.arc(q[0], q[1], c.cap ? 3.2 : 2.3, 0, 7); x.fill(); }
+    for (const [c, main] of this.s.ov.marks()) { const q = pt(cellDir(g, c, P)); if (!q) continue; x.fillStyle = main ? '#ffcf5c' : '#8fe3c4'; x.strokeStyle = '#2a1d14'; x.lineWidth = 1.5; x.beginPath(); x.moveTo(q[0], q[1] - 6); x.lineTo(q[0] + 5, q[1]); x.lineTo(q[0], q[1] + 6); x.lineTo(q[0] - 5, q[1]); x.closePath(); x.fill(); x.stroke(); }
     for (const p of this.s.ov.pulses) { const q = pt(cellDir(g, p.c, P)); if (q) { x.strokeStyle = '#ff5b40'; x.lineWidth = 2; x.beginPath(); x.arc(q[0], q[1], 4 + (p.t % 1) * 12, 0, 7); x.stroke(); } }
     const w = Math.min(0.9, (v.rig.dist * 0.62) / g.R); x.strokeStyle = 'rgba(255,244,214,.85)'; x.lineWidth = 1.3; x.strokeRect(W / 2 - (r * w) / 2, W / 2 - (r * w) / 3.2, r * w, (r * w) / 1.6);
   }

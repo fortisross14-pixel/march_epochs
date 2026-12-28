@@ -27,6 +27,7 @@ import { View, cellDir } from '../render/view';
 import { audio } from '../audio/audio';
 import { Overlay } from './overlay';
 import { saveSlot, settings } from './store';
+import { finished } from './progress';
 
 export interface Toast { id: number; text: string; icon: string; tone: 'info' | 'good' | 'bad'; c: number; at: number; n?: number; art?: [string, number]; }
 export type Panel = '' | 'tech' | 'nations' | 'economy' | 'victory' | 'court' | 'heroes' | 'menu';
@@ -35,27 +36,33 @@ const YOU = 'You';
 const way = (k: keyof typeof WAYS): [string, number] => ['ways', WAYS[k]];
 export class Session {
   tick = signal(0); toasts = signal<Toast[]>([]); panel = signal<Panel>(''); mode = signal<Mode>({ k: 'none' }); banner = signal<{ kind: 'age' | 'war' | 'vote'; a: number; b?: number; t: number } | null>(null);
+  /** Campaign: the briefing is open, someone speaks, the goal being explained. */
+  story = signal(false); said = signal<{ who: string; text: string; t: number } | null>(null); private lines: { who: string; text: string }[] = []; private saidT = 0; log: { who: string; text: string }[] = []; goal = '';
   tab = signal<BCat>('economy'); armed = signal(false); focusN = signal(-1); over = signal(false);
   v: View; ov: Overlay; sel = new Set<number>(); selB = 0; look = 0; // look: a rival unit being inspected
   speed = 1; paused = false; alertC = -1; private acc = 0; private last = 0; private raf = 0; private uiT = 0; private ovT = 0; private tid = 1; private autoT = 0; private slow = 0; private off: (() => void)[] = [];
   mouse = { x: -1, y: -1, in: false }; box: { x0: number; y0: number; x1: number; y1: number } | null = null; private down: { x: number; y: number; b: number; t: number; shift: boolean } | null = null; private keys = new Set<string>(); private lastClick = { t: 0, line: '' }; hoverC = -1; hoverId = 0; private lastWarn = 0; private hurtAt = new Map<string, number>(); moved = 0; zoomed = 0; idleI = 0;
   constructor(public g: Game, public canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     this.v = new View(g, canvas); this.ov = new Overlay(this, overlay); this.v.setQuality(settings.value.quality); this.v.planet.snap(); this.v.onSound = (k, p, vol) => { const d = p.distanceTo(this.v.rig.cam.position); if (d < 60) { const s = this.v.project(p); audio.play(k, (vol ?? 1) * Math.min(1, 14 / d), s ? (s.x / innerWidth) * 2 - 1 : 0); } };
-    const c = g.capital(g.me); if (c) this.v.rig.jump(cellDir(g, c.c), 34); this.v.rig.want = 13; this.oil(false); this.listen(); this.bump();
+    const c = g.capital(g.me)?.c ?? g.byNation[g.me][0]?.c; if (c !== undefined) this.v.rig.jump(cellDir(g, c), 34); if (g.mission && g.t < 1) this.story.value = true; this.v.rig.want = 13; this.oil(false); this.listen(); this.bump();
   }
   bump() { this.tick.value++; }
+  begin() { this.story.value = false; this.last = performance.now(); this.v.rig.want = 13; audio.play('page'); this.bump(); }
+  hush() { this.saidT = 0; this.talk(performance.now()); }
+  /** One voice at a time, long enough to read. */
+  private talk(t: number) { if (this.said.value && t < this.saidT) return; const n = this.lines.shift(); if (!n) { if (this.said.value) this.said.value = null; return; } this.said.value = { ...n, t }; this.saidT = t + 3500 + n.text.length * 62; audio.play('page', 0.7); }
   get groups() { return this.g.groups; }
   get n() { return this.g.nations[this.g.me]; }
   start() { this.last = performance.now(); const f = (t: number) => { this.raf = requestAnimationFrame(f); this.frame(t); }; this.raf = requestAnimationFrame(f); }
   destroy() { cancelAnimationFrame(this.raf); this.off.forEach((f) => f()); this.v.dispose(); }
   private frame(t: number) {
     const dt = Math.min(0.1, (t - this.last) / 1000); this.last = t; const g = this.g;
-    this.camera(); const run = !this.paused && !this.over.value && this.panel.value !== 'menu';
+    this.camera(); const run = !this.paused && !this.over.value && !this.story.value && this.panel.value !== 'menu' && !(this.g.mission && this.panel.value === 'victory');
     if (run) { this.acc += dt * this.speed; let k = 0; const t0 = performance.now(); while (this.acc >= DT && k < 10 && performance.now() - t0 < 14) { g.step(); this.acc -= DT; k++; } if (this.acc > 1) this.acc = 0; }
     const ev = g.drain(); if (ev.length) { this.v.events(ev); this.handle(ev); }
     this.hover(); this.v.sel = this.sel; this.v.selB = this.selB || (this.look && g.blds.has(this.look) ? this.look : 0); this.v.hover = this.hoverId; this.v.render(dt, this.speed, !run);
     if (t - this.ovT > 24) { this.ovT = t; this.ov.draw(dt); }
-    if (t - this.uiT > 220) { this.uiT = t; this.clean(); const cp = g.capital(g.me); if (cp && run && g.t > 30) { const w = g.winterAt(cp.c); if (w > 0.12 && this.wasW <= 0.12 && this.n.age < 6) this.alert('winter', cp.c); this.wasW = w; if (this.n.idle > 2 && this.n.idle > this.n.pop * 0.12 && (this.n.auto || (this.n.idle > 5 && this.n.jobs.every((j, i) => j >= this.n.slots[i])))) this.alert('jobs', cp.c); } this.bump(); audio.mood(this.n.age, [...g.byNation[g.me]].some((u) => g.t - u.hit < 6), g.winterAt(this.focusCell())); }
+    if (t - this.uiT > 220) { this.uiT = t; this.clean(); if (g.mission) { if (run) this.talk(t); if ((this.moved > 8 && this.zoomed > 0) || g.t > 75) g.mission.s.v.cam = 1; } const cp = g.capital(g.me); if (cp && run && g.t > 30) { const w = g.winterAt(cp.c); if (w > 0.12 && this.wasW <= 0.12 && this.n.age < 6) this.alert('winter', cp.c); this.wasW = w; if (this.n.idle > 2 && this.n.idle > this.n.pop * 0.12 && (this.n.auto || (this.n.idle > 5 && this.n.jobs.every((j, i) => j >= this.n.slots[i])))) this.alert('jobs', cp.c); } this.bump(); audio.mood(this.n.age, [...g.byNation[g.me]].some((u) => g.t - u.hit < 6), g.winterAt(this.focusCell())); }
     if (run && g.t - this.autoT > 150) { this.autoT = g.t; if (g.t > 60) void this.save('auto'); }
     if (settings.value.autoQ && document.visibilityState === 'visible') { this.slow = this.v.fps < 26 ? this.slow + dt : Math.max(0, this.slow - dt); if (this.slow > 5 && this.v.quality > 0) { this.slow = 0; this.v.setQuality(this.v.quality - 1); this.v.fps = 45; } }
   }
@@ -113,7 +120,9 @@ export class Session {
       case 'item': { const d = ITEM[e.item], pic: [string, number] = ['objects', itemArt(e.item)]; if (e.n === me) { this.toast(e.how === 'found' ? `Treasure found: ${d.name}` : e.how === 'made' ? `${d.name} is ready. Give it to a commander` : `You won the ${d.name}`, d.icon, 'good', e.c, undefined, pic); if (e.how !== 'made') audio.play('win', 0.7); else audio.play('built'); } else if (e.how === 'taken' && e.from === me) this.toast(`${nm(e.n)} took the ${d.name}`, d.icon, 'bad', e.c, e.n, pic); else if (e.how === 'found' && met(e.n)) this.toast(`${nm(e.n)} found the ${d.name}`, d.icon, 'info', -1, e.n, pic); break; }
       case 'alert': if (e.n === me) this.alert(e.kind, e.c); break;
       case 'trained': if (e.n === me) audio.play('ready', 0.5); break;
-      case 'win': this.over.value = true; this.v.all = true; this.v.planet.reveal(); audio.play(e.win.n === me && e.win.kind !== 'defeat' ? 'win' : 'lost'); this.panel.value = ''; break;
+      case 'say': if (e.who === '!') { this.toast(e.text, 'hazard-sign', 'bad'); audio.play('horn'); this.log.push(e); } else { this.lines.push(e); this.log.push(e); } if (this.log.length > 40) this.log.shift(); break;
+      case 'goal': { const G = g.mission!.def.goals.find((x) => x.id === e.id)!; if (e.what === 'done') { this.toast(G.t, 'check-mark', 'good'); audio.play('tech'); if (!g.win) void this.save('auto'); } else if (e.what === 'missed') this.toast(`Too late: ${G.t}`, 'hourglass', 'bad'); else for (const k of G.mark ? (Array.isArray(G.mark) ? G.mark : [G.mark]) : []) this.ov.pulse(g.mission!.at(k)); break; }
+      case 'win': if (g.mission && e.win.kind === 'mission') finished(g.mission.s.id, g.s.diff, g.t); this.said.value = null; this.over.value = true; this.v.all = true; this.v.planet.reveal(); audio.play(e.win.n === me && e.win.kind !== 'defeat' ? 'win' : 'lost'); this.panel.value = ''; break;
     }
   }
   private jamT = 0;

@@ -91,6 +91,7 @@ export function weigh(g: Game, from: number, to: number, kind: OfferKind): { v: 
   const no = (v: number, why: string) => ({ v, why });
   switch (kind) {
     case 'peace': {
+      if (g.mission?.locked(from, to)) return no(-99, 'Words will not end this war.');
       if (g.t - p.since < 45) return no(-50, 'The war has barely begun.');
       const lost = A.cities < 2 ? 25 : 0, v = (str - 1) * 40 + lost + (0.6 - t.aggr) * 40 + (g.t - p.since) / 14 + g.diff().mercy * (g.nations[from].human ? 1 : 0) - 14;
       return no(v, v > 0 ? 'Enough. Let it end here.' : str < 0.9 ? 'Why stop now? We are winning.' : 'Not yet.');
@@ -106,7 +107,7 @@ export function weigh(g: Game, from: number, to: number, kind: OfferKind): { v: 
 export function propose(g: Game, from: number, to: number, kind: OfferKind, res?: number, amt?: number): { ok: boolean; why: string } {
   const F = g.nations[from], T = g.nations[to]; if (!F.alive || !T.alive || !g.pair(from, to).met) return { ok: false, why: 'We have not met.' };
   if (kind === 'gift') { const a = Math.min(amt ?? 0, F.res[res ?? 0]); if (a <= 0) return { ok: false, why: 'Nothing to give.' }; F.res[res!] -= a; T.res[res!] += a; const v = (a * RES_DEFS[res!].value) / (30 + T.age * 22); g.grudge[to][from] = Math.min(45, g.grudge[to][from] + v * (g.grudge[to][from] > 20 ? 0.4 : 1)); g.op[to][from] = Math.min(100, g.op[to][from] + v * 0.6); g.ev.push({ k: 'reply', from: to, kind, ok: true, why: 'A generous gift.' }); return { ok: true, why: 'A generous gift.' }; }
-  if (T.human) { if (g.offers.some((o) => o.from === from && o.kind === kind)) return { ok: false, why: '' }; const offer: Offer = { id: g.nextId++, from, to, kind, t: g.t }; g.offers.push(offer); g.ev.push({ k: 'offer', offer }); return { ok: false, why: '' }; }
+  if (T.human && kind === 'peace' && g.mission?.locked(from, to)) return { ok: false, why: '' }; if (T.human) { if (g.offers.some((o) => o.from === from && o.kind === kind)) return { ok: false, why: '' }; const offer: Offer = { id: g.nextId++, from, to, kind, t: g.t }; g.offers.push(offer); g.ev.push({ k: 'offer', offer }); return { ok: false, why: '' }; }
   const w = weigh(g, from, to, kind), ok = w.v > 0; if (ok) enact(g, from, to, kind); else if (kind === 'demand') { g.grudge[to][from] -= 10; }
   if (F.human) g.ev.push({ k: 'reply', from: to, kind, ok, why: w.why });
   return { ok, why: w.why };

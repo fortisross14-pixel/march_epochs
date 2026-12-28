@@ -34,6 +34,7 @@ export function wallCost(g: Game, city: City): Bag {
 }
 export function whyNotWall(g: Game, city: City): string {
   const w = wallNext(g, city); if (!w) return 'The best walls there are'; const d = WALLS[w.lvl - 1], N = g.nations[city.n];
+  if (g.mission && !N.human && !w.repair) return 'Not in this chapter'; // rival walls stand only where the story puts them
   if (city.lvl < 2) return 'Needs a Town'; if (N.age < d.age) return `Needs the ${AGES[d.age - 1].name}`; if (d.tech && !g.knows(city.n, d.tech)) return `Needs ${g.techName(d.tech)}`;
   if (busy(g, city)) return busy(g, city); if (city.unrest > 0) return 'Unrest'; if (g.t - g.blds.get(city.b)!.hit < 6) return 'Not during an attack';
   return g.can(city.n, wallCost(g, city)) ? '' : 'Not enough resources';
@@ -43,7 +44,7 @@ export function startWall(g: Game, city: City): boolean {
   if (whyNotWall(g, city)) return false; const w = wallNext(g, city)!; g.pay(city.n, wallCost(g, city)); raise(g, city, 0.03); city.job = 'wall'; city.jp = 0; city.jl = w.lvl; g.assign(g.nations[city.n]); return true;
 }
 /** Put wall and gates on every open cell of the ring. */
-function raise(g: Game, city: City, prog: number) {
+export function raise(g: Game, city: City, prog: number) {
   const { nb } = g.w.geo, ring = wallGaps(g, city), inR = new Set(ring), all = ringOf(g, city.c), open = (x: number, out: boolean) => { for (let e = 0; e < 6; e++) { const m = nb[x * 6 + e]; if (m < 0 || inR.has(m) || !g.canStand(m)) continue; const d = dist(g.w.geo, m, city.c) - dist(g.w.geo, x, city.c); if (out ? d > 0.3 : d < -0.3) return true; } return false; };
   const gates = new Set(all.filter((x) => g.bAt[x] && g.blds.get(g.bAt[x])?.type === 'gate')); for (const x of ring) if (g.road[x]) gates.add(x);
   const cand = ring.filter((x) => !gates.has(x) && g.w.rare[x] < 0 && open(x, true) && open(x, false));

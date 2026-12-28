@@ -1,0 +1,173 @@
+// The Classical Age: Rome, from a village of runaways to an empire coming apart at the edges.
+import type { Campaign, Chapter, Side } from '../../sim/mission';
+import { EUROPE, MIDSEA, town } from './kit';
+const you = (s: Partial<Side>): Side => ({ civ: 'rome', age: 3, ...s });
+const CAST: Chapter['cast'] = { livia: ['Livia, who runs the market', 'greece', 'Bouboulina'], marcus: ['Marcus, centurion', 'rome', 'Agrippa'], sci: ['Scipio', 'rome', 'Scipio'] };
+
+const hills: Chapter = {
+  id: 'rome-1', title: 'Seven Hills', when: '753 BC', where: 'The Tiber', mins: 30, maxAge: 3, look: 'Rome',
+  map: { f: 42, parts: [{ coast: 'latium', bio: EUROPE, draw: [['ridge', 0.16, [[13.4, 42.5], [13.9, 41.9]]], ['hills', 0.12, [[12.75, 41.75]]], ['flat', 0.2, [[12.5, 41.9]]], ['hills', 0.14, [[12.2, 42.3]]]] }], places: { Rome: [12.5, 41.88], Veii: [12.35, 42.55], Alba: [12.95, 41.55], Sabina: [13.1, 42.35], Capua: [14.1, 41.2], Ostia: [12.35, 41.6] }, homes: ['Rome', 'Veii', 'Alba', 'Sabina', 'Capua'], ruins: 6, rares: [['marble', 'Sabina'], ['horses', 'Capua'], ['spices', 'Ostia']] },
+  sides: [you({ age: 2, leader: 'Romulus', bare: true, techs: ['fire', 'farming', 'tools', 'clans', 'bronze'], units: [['settler', 1, 'Rome'], ['inf', 3, 'Rome'], ['scout', 1, 'Rome']], res: { food: 380, wood: 360, stone: 160, know: 60, admin: 50 }, limit: 2, room: 6 }),
+    { civ: 'greece', name: 'The Sabines', adj: 'Sabine', leader: 'Titus Tatius', face: ['greece', 'Leonidas'], color: '#5a8ac0', age: 2, mode: 'calm', towns: [{ at: 'Sabina', name: 'Cures', lvl: 2, pop: 14, b: town(2, 2) }], units: [['inf', 3, 'Sabina'], ['ranged', 2, 'Sabina']], limit: 1 },
+    { civ: 'persia', name: 'Alba Longa', adj: 'Alban', leader: 'Numitor', face: ['persia', 'Surena'], color: '#d8c070', age: 2, mode: 'calm', towns: [{ at: 'Alba', name: 'Alba Longa', lvl: 2, pop: 12, b: town(2, 2) }], units: [['inf', 2, 'Alba'], ['ranged', 2, 'Alba']], limit: 1 },
+    { civ: 'ottoman', name: 'Veii', adj: 'Veian', leader: 'The Etruscan king', face: ['ottoman', 'Turgut'], color: '#7a5a9a', age: 2, mode: 'war', hold: 1e9, rate: 0.7, towns: [{ at: 'Veii', name: 'Veii', lvl: 2, pop: 14, b: town(2, 2, 'stable') }], units: [['inf', 3, 'Veii'], ['ranged', 3, 'Veii'], ['cav', 1, 'Veii']], limit: 1 }],
+  met: [1, 2, 3], war: [[0, 3]], like: [[2, 25]], cast: { ...CAST, rom: ['Romulus', 'rome'], tat: ['Titus Tatius', 'greece', 'Leonidas'] }, ban: ['w_pyramid'],
+  story: ['Two brothers argued about which hill to build on. There is one brother now, and nobody brings it up.', 'It is a bad place for a town: swamp in the middle, floods in spring, and neighbours on every side who were there first. The only people who come are the ones who cannot stay anywhere else.', 'So that becomes the rule. Debts, bad luck, runaway, wrong family: come in. Shut the gate behind you.'],
+  end: 'There were more languages than houses. Somebody drained the swamp, and somebody put a market on it. In a hundred years people would call that puddle the Forum.\n\nMarcus’s mother said it would never last.',
+  goals: [
+    { id: 'found', t: 'Found Rome', k: 'found', at: 'Rome', mark: 'Rome', hint: 'On the marked hill, by the river.' },
+    { id: 'folk', t: 'Open the gates: reach 30 citizens', k: 'people', n: 30, after: 'found', hint: 'Homes and food. Pay for extra citizens in the town whenever you can.' },
+    { id: 'wall', t: 'Raise a wall around Rome', k: 'wall', at: 'Rome', lvl: 1, after: 'found', point: '.c-wall' },
+    { id: 'sab', t: 'Make one people out of two: ally with the Sabines', k: 'treaty', with: [1], pact: 'ally', after: 'found', point: '.nav-nations', hint: 'They have every reason not to like you. Gifts, trade, patience.' },
+    { id: 'veii', t: 'Take Veii', k: 'take', at: ['Veii'], ally: true, mark: 'Veii', after: 'sab', hint: 'Ask your new allies along.' },
+    { id: 'age', t: 'Reach the Classical Age', k: 'age', n: 3, after: 'folk', point: '.advance', hint: 'Four Bronze Age technologies, then Advance.' },
+    { id: 'alba', t: 'Stay friends with grandfather in Alba Longa', k: 'treaty', with: [2], pact: 'ally', bonus: true },
+  ],
+  beats: [
+    { when: (m) => m.t > 3, do: (m) => m.say('rom', 'Here. I ploughed the line myself. Anyone who jumps over it answers to me. Everybody else is welcome.') },
+    { when: (m) => m.is('found'), do: (m) => m.say('marcus', 'We have three thieves, a shepherd, two men who will not give their names, and me. It is a start.') },
+    { when: (m) => m.t > 260, do: (m) => { m.like(1, 8); m.say('tat', 'Our daughters say your people are loud, poor and quite funny. I am coming over to see for myself. I am bringing the army, but only out of habit.'); } },
+    { when: (m) => m.is('sab'), do: (m) => { m.war(1, 3); m.give({ admin: 50 }); m.say('tat', 'Two kings, one town. We will take turns with the good chair.'); } },
+  ],
+  waves: [{ side: 3, from: 'Veii', to: 'Rome', at: 420, every: 220, times: 7, up: 1.12, u: { inf: 2, ranged: 1 }, until: 'veii', warn: 'Veii has sent men to see how strong the gate is.' }],
+};
+const ITALY = (f: number): Chapter['map'] => ({ f, parts: [{ coast: 'italy', bio: EUROPE, draw: [['ridge', 0.24, [[13, 43], [13.9, 42.1], [15, 41]]], ['hills', 0.3, [[11.4, 44.3], [12.4, 43.7]]], ['flat', 0.6, [[12.4, 41.7]]], ['flat', 0.5, [[14.6, 40.9]]], ['flat', 0.7, [[11, 45]]], ['flat', 0.5, [[16.4, 40.8]]]] }], places: { Rome: [12.4, 41.8], Capua: [14.5, 41], Tarentum: [16.8, 40.6], Arretium: [11.6, 43.3], Bononia: [11.2, 44.8], Mediolanum: [9.4, 45.4], Cannae: [15.6, 41.4], Rhegium: [16.2, 38.8], Corfin: [14, 42.6] }, homes: ['Rome', 'Capua', 'Tarentum', 'Arretium', 'Bononia', 'Corfin'], ruins: 6, rares: [['horses', 'Capua'], ['marble', 'Arretium'], ['silk', 'Tarentum'], ['furs', 'Mediolanum']] });
+const roads: Chapter = {
+  id: 'rome-2', title: 'All Roads', when: '312 BC', where: 'Central Italy', mins: 35, maxAge: 3, map: ITALY(50), look: 'Rome',
+  sides: [you({ leader: 'Appius Claudius', gov: 'republic', bare: true, techs: ['fire', 'farming', 'tools', 'clans', 'pottery', 'bronze', 'writing', 'wheel', 'masonry', 'irrigation', 'ironwork', 'laws'], towns: [{ at: 'Rome', name: 'Rome', lvl: 3, pop: 28, b: town(3, 3, 'palace'), wall: 2 }], units: [['inf', 3, 'Rome'], ['sword', 3, 'Rome'], ['ranged', 2, 'Rome'], ['scout', 1, 'Rome']], res: { food: 700, wood: 600, stone: 450, know: 300, iron: 250, admin: 120 }, limit: 5 }),
+    { civ: 'greece', name: 'Capua', adj: 'Capuan', leader: 'The council of Capua', face: ['greece', 'Bouboulina'], color: '#5aa0c8', age: 3, mode: 'calm', towns: [{ at: 'Capua', name: 'Capua', lvl: 2, pop: 16, b: town(3, 2) }], units: [['inf', 2, 'Capua'], ['cav', 2, 'Capua']], limit: 1 },
+    { civ: 'persia', name: 'Arretium', adj: 'Etruscan', leader: 'Lars', face: ['persia', 'Rostam'], color: '#8a6ac0', age: 3, mode: 'calm', towns: [{ at: 'Arretium', name: 'Arretium', lvl: 2, pop: 14, b: town(3, 2) }], units: [['inf', 3, 'Arretium'], ['ranged', 2, 'Arretium']], limit: 1 },
+    { civ: 'norse', name: 'The Samnites', adj: 'Samnite', leader: 'Gavius Pontius', face: ['norse', 'Rollo'], color: '#a0502c', age: 3, mode: 'war', hold: 1080, rate: 0.85, towns: [{ at: 'Corfin', name: 'Corfinium', lvl: 2, pop: 16, b: town(3, 2, 'barracks') }, { at: 'Cannae', name: 'Luceria', lvl: 2, pop: 12, b: town(3, 2) }], units: [['inf', 4, 'Corfin'], ['sword', 3, 'Corfin'], ['ranged', 3, 'Corfin'], ['inf', 3, 'Cannae'], ['ranged', 2, 'Cannae']], limit: 2 }],
+  met: [1, 2, 3], war: [[0, 3]], like: [[1, 15], [2, 5]], cast: { ...CAST, app: ['Appius Claudius', 'rome', 'Trajan'], gav: ['Gavius Pontius', 'norse', 'Rollo'] }, see: [['Rome', 13]],
+  story: ['Appius Claudius is going blind, and he has spent the entire treasury on a road.', 'It is absurdly straight. It has gutters. Senators have come out to look at it and gone home again shaking their heads.', '“An army goes home,” says Appius. “A road stays. In a hundred years they will not remember who they fought. They will remember which way they walk.”'],
+  end: 'By the time it was finished Appius could no longer see it. He had himself driven down the middle, with his shoes off, and felt every joint with his feet.\n\n“Good,” he said. “Keep going.”',
+  goals: [
+    { id: 'eng', t: 'Learn Engineering', k: 'tech', know: ['engineering'], point: '.research', hint: 'Bridges, drains and very straight lines.' },
+    { id: 'cap', t: 'Bring Capua into the league', k: 'treaty', with: [1], pact: 'ally', mark: 'Capua', point: '.nav-nations', hint: 'They are richer than you and nervous about the Samnites.' },
+    { id: 'arr', t: 'Bring Arretium into the league', k: 'treaty', with: [2], pact: 'ally', mark: 'Arretium' },
+    { id: 'towns', t: 'Have 4 towns of your own', k: 'towns', n: 4, hint: 'Found colonies with Settlers, or take Samnite towns.' },
+    { id: 'road', t: 'Build 3 roads between your towns', k: 'road', n: 3, after: 'eng', point: '.c-road', hint: 'Click a town and order the road to the next one.' },
+    { id: 'sam', t: 'End the Samnite war: take Corfinium and Luceria', k: 'take', at: ['Corfin', 'Cannae'], ally: true, mark: ['Corfin', 'Cannae'], after: 'cap', hint: 'They are at home in the hills. You are at home on a road.' },
+    { id: 'rout', t: 'Run 2 trade routes', k: 'routes', n: 2, bonus: true, hint: 'A Market, and friends to trade with.' },
+  ],
+  beats: [
+    { when: (m) => m.t > 3, do: (m) => m.say('app', 'Straight. No, straighter. If there is a hill, tell the hill.') },
+    { when: (m) => m.t > 200, do: (m) => m.say('gav', 'Your legions march beautifully on flat ground. Come up here. We have a narrow valley we would love to show you.') },
+    { when: (m) => m.is('cap'), do: (m) => { m.war(1, 3); m.say('livia', 'Capua is in. They want perfume contracts. I said yes before they finished the sentence.'); } },
+    { when: (m) => m.is('road'), do: (m) => { m.give({ admin: 100, food: 300 }); m.say('marcus', 'Twenty miles before lunch and my boots are dry. I take back everything I said about the old man.'); } },
+  ],
+  waves: [{ side: 3, from: 'Corfin', to: 'Rome', at: 360, every: 240, times: 7, up: 1.12, u: { inf: 2, sword: 2, ranged: 1 }, until: 'sam', warn: 'Samnites are coming down from the hills.' }],
+};
+const fleet: Chapter = {
+  id: 'rome-3', title: 'Learning to Row', when: '260 BC', where: 'Sicily', mins: 40, maxAge: 3, look: 'Messana',
+  map: { f: 50, parts: [{ coast: 'sicily', bio: MIDSEA, draw: [['ridge', 0.18, [[14.9, 37.8]]], ['hills', 0.3, [[13.7, 37.6], [14.4, 37.8]]], ['flat', 0.4, [[13.3, 38]]], ['flat', 0.4, [[15.4, 38.2]]], ['flat', 0.4, [[10.2, 36.7]]], ['land', 0.34, [[15.6, 38.6], [16.2, 38.9]]]] }], places: { Messana: [15.35, 38.05], Rhegium: [16.2, 38.8], Syracuse: [15, 37.05], Panormus: [13.4, 38], Lilybaeum: [12.6, 37.7], Carthage: [10.2, 36.75], '~Mylae': [14.8, 38.7], '~Aegates': [12, 38.3], '~Africa': [11.4, 37.4] }, homes: ['Rhegium', 'Messana', 'Syracuse', 'Panormus', 'Lilybaeum', 'Carthage'], ruins: 5, rares: [['marble', 'Syracuse'], ['spices', 'Carthage'], ['gems', 'Panormus']] },
+  sides: [you({ leader: 'Gaius Duilius', gov: 'republic', bare: true, techs: ['fire', 'farming', 'tools', 'clans', 'pottery', 'bronze', 'writing', 'wheel', 'masonry', 'irrigation', 'ironwork', 'laws', 'engineering', 'coinage'], towns: [{ at: 'Messana', name: 'Messana', lvl: 2, pop: 18, b: town(3, 2, 'office', 'house*2') }, { at: 'Rhegium', name: 'Rhegium', lvl: 2, pop: 14, b: town(3, 2) }], units: [['inf', 4, 'Messana'], ['sword', 4, 'Messana'], ['ranged', 2, 'Messana'], ['scout', 1, 'Messana']], res: { food: 700, wood: 500, stone: 300, know: 260, iron: 260, admin: 120 }, limit: 5 }),
+    { civ: 'mali', name: 'Carthage', adj: 'Carthaginian', leader: 'Hamilcar', face: ['mali', 'Sundiata'], color: '#b05ac0', age: 3, mode: 'war', hold: 1e9, rate: 0.85, towns: [{ at: 'Carthage', name: 'Carthage', lvl: 3, pop: 28, b: town(3, 3, 'dock'), wall: 2 }, { at: 'Panormus', name: 'Panormus', lvl: 2, pop: 14, b: town(3, 2, 'dock') }, { at: 'Lilybaeum', name: 'Lilybaeum', lvl: 2, pop: 12, b: town(3, 2, 'tower') }], units: [['inf', 4, 'Panormus'], ['ranged', 3, 'Panormus'], ['cav', 2, 'Panormus'], ['inf', 3, 'Lilybaeum'], ['ranged', 3, 'Lilybaeum'], ['inf', 4, 'Carthage'], ['cav', 3, 'Carthage'], ['ranged', 4, 'Carthage']], limit: 3 },
+    { civ: 'greece', name: 'Syracuse', adj: 'Syracusan', leader: 'Hiero', face: ['greece', 'Themistocles'], color: '#e0d070', age: 3, mode: 'calm', towns: [{ at: 'Syracuse', name: 'Syracuse', lvl: 3, pop: 20, b: town(3, 3, 'dock'), wall: 2 }], units: [['inf', 3, 'Syracuse'], ['ranged', 3, 'Syracuse'], ['siege', 1, 'Syracuse']], limit: 1 }],
+  met: [1, 2], war: [[0, 1]], like: [[2, 10]], cast: { ...CAST, ham: ['Hamilcar of Carthage', 'mali', 'Sundiata'], hiero: ['Hiero of Syracuse', 'greece', 'Themistocles'] }, see: [['Messana', 11], ['Rhegium', 9]],
+  story: ['Rome has the best army in the world and has just discovered that Sicily is an island.', 'Carthage has five hundred warships and four hundred years of practice. Rome has a wreck that washed up on the beach last Tuesday.', 'Livia has had it taken apart and every plank numbered. Meanwhile Marcus is teaching farmers to row, sitting on benches, in the sand.'],
+  end: 'They lost seven hundred ships in the end, most of them to the weather. Every time, the Senate sighed and built another two hundred.\n\n“They are not good at it,” Hamilcar told his son, who was nine. “They just do not stop. Remember that, Hannibal.”',
+  goals: [
+    { id: 'sail', t: 'Learn Sailing', k: 'tech', know: ['sailing'], point: '.research', hint: 'From one wreck and a lot of guessing.' },
+    { id: 'dock', t: 'Build a Harbor', k: 'build', type: 'dock', point: '.b-dock', tab: 'economy' },
+    { id: 'ships', t: 'Launch 7 warships', k: 'have', line: 'ship', n: 7, after: 'dock', hint: 'Each needs wood and iron.', point: '.u-ship' },
+    { id: 'mylae', t: 'Sink the fleet off Mylae', k: 'slay', tag: 'mylae', mark: '~Mylae', after: 'sail', hint: 'All your ships at once. Damaged ones can heal near your own harbor.' },
+    { id: 'pan', t: 'Take Panormus', k: 'take', at: ['Panormus'], ally: true, mark: 'Panormus', hint: 'On land you know what you are doing.' },
+    { id: 'lil', t: 'Take Lilybaeum', k: 'take', at: ['Lilybaeum'], ally: true, mark: 'Lilybaeum', after: 'pan' },
+    { id: 'aeg', t: 'Win the last battle at the Aegates', k: 'slay', tag: 'aegates', mark: '~Aegates', after: 'mylae', hint: 'Everything Carthage has left is coming with supplies.' },
+    { id: 'syr', t: 'Win Syracuse as an ally', k: 'treaty', with: [2], pact: 'ally', bonus: true, hint: 'Hiero has a young engineer who does interesting things with mirrors.' },
+  ],
+  beats: [
+    { when: (m) => m.t > 3, do: (m) => { m.put(1, 'ship', Math.max(2, Math.round(4 * m.k)), '~Mylae', 'mylae'); m.say('livia', 'Plank one hundred and forty goes next to plank one hundred and forty-one. You would be amazed how much of shipbuilding is just that.'); } },
+    { when: (m) => m.is('dock'), do: (m) => m.say('marcus', 'They can row on a beach. Now we try it with water. Some of them have asked how deep it is.') },
+    { when: (m) => m.is('mylae'), do: (m) => { m.put(1, 'ship', Math.max(2, Math.round(6 * m.k)), '~Aegates', 'aegates'); m.give({ iron: 200, wood: 200 }); m.say('ham', 'You put a bridge on a ship. With a spike in it. That is the ugliest thing I have ever seen, and it took forty of mine.'); } },
+    { when: (m) => m.is('pan'), do: (m) => m.say('hiero', 'I bet on you quite early, you may remember. I would like that remembered.') },
+  ],
+  waves: [{ side: 1, from: 'Panormus', to: 'Messana', at: 340, every: 230, times: 7, up: 1.12, u: { inf: 2, cav: 1, ranged: 1 }, until: 'pan', warn: 'A Carthaginian army is on the coast road.' }],
+};
+const hannibal: Chapter = {
+  id: 'rome-4', title: 'At the Gates', when: '216 BC', where: 'Italy', mins: 45, maxAge: 3, map: ITALY(52), look: 'Rome',
+  sides: [you({ leader: 'Fabius', face: ['rome', 'Scipio'], gov: 'republic', towns: [{ at: 'Rome', name: 'Rome', lvl: 3, pop: 34, b: town(3, 4, 'palace', 'barracks'), wall: 2 }, { at: 'Capua', name: 'Capua', lvl: 2, pop: 14, b: town(3, 2) }, { at: 'Arretium', name: 'Arretium', lvl: 2, pop: 12, b: town(3, 2) }], units: [['inf', 3, 'Rome'], ['sword', 2, 'Rome'], ['ranged', 3, 'Rome'], ['inf', 2, 'Capua'], ['ranged', 2, 'Capua'], ['inf', 2, 'Arretium']], res: { food: 800, wood: 600, stone: 500, know: 400, iron: 400, admin: 140 }, limit: 6 }),
+    { civ: 'mali', name: 'Carthage', adj: 'Carthaginian', leader: 'Hannibal', face: ['mali', 'Sundiata'], color: '#b05ac0', age: 3, mode: 'off' },
+    { civ: 'norse', name: 'The Gauls', adj: 'Gallic', leader: 'Magalos', face: ['norse', 'Rollo'], color: '#4f9d6b', age: 3, mode: 'war', hold: 1e9, rate: 0.7, towns: [{ at: 'Bononia', name: 'Bononia', lvl: 2, pop: 15, b: town(3, 2, 'barracks') }], units: [['sword', 4, 'Bononia'], ['inf', 2, 'Bononia'], ['ranged', 2, 'Bononia']], limit: 1 },
+    { civ: 'greece', name: 'Tarentum', adj: 'Tarentine', leader: 'The council', face: ['greece', 'Bouboulina'], color: '#5aa0c8', age: 3, mode: 'calm', towns: [{ at: 'Tarentum', name: 'Tarentum', lvl: 2, pop: 14, b: town(3, 2, 'dock') }], units: [['inf', 3, 'Tarentum'], ['ranged', 2, 'Tarentum']], limit: 1 }],
+  met: [1, 2, 3], war: [[0, 1], [0, 2]], ally: [[1, 2]], like: [[3, 30]], cast: { ...CAST, han: ['Hannibal', 'mali', 'Sundiata'], fab: ['Fabius, called the Delayer', 'rome', 'Trajan'] }, see: [['Rome', 13], ['Capua', 9], ['Arretium', 9]],
+  story: ['He came over the mountains, in autumn, with elephants. Nobody had thought of guarding the mountains.', 'Three armies went out to stop him, and three armies are gone. The last one was the largest Rome ever raised. He let it walk into the middle, and then he closed the sides.', 'There is one man left who says: do not fight him. Burn the hay, follow him, wait. They call him the Delayer. They mean it as an insult.'],
+  end: 'He was in Italy for sixteen years and never lost a battle there. In the end he went home because Scipio had gone to Africa and was standing outside his house.\n\nYears later they met and talked about who was the greatest general of all. Hannibal put himself third. “And if you had beaten me?” asked Scipio. “First,” said Hannibal.',
+  goals: [
+    { id: 'wall', t: 'Get every town behind a wall', k: 'flag', f: 'walls', n: 3, hint: 'Palisades at least, in Rome, Capua and Arretium.' },
+    { id: 'wait', t: 'Hold Rome for 14 minutes', k: 'hold', at: ['Rome'], secs: 840, mark: 'Rome', hint: 'Do not meet him in the open yet. Archers on the walls, spears at the gates.' },
+    { id: 'cap', t: 'Keep Capua, or win it back', k: 'flag', f: 'capua', after: 'wait', mark: 'Capua', hint: 'It must be yours when Scipio arrives.' },
+    { id: 'army', t: 'Raise 18 squads', k: 'have', line: ['inf', 'sword', 'ranged', 'cav', 'light', 'siege'], n: 18, after: 'wait', hint: 'Now is the time to stop waiting.' },
+    { id: 'han', t: 'Beat Hannibal', k: 'slay', tag: 'han', after: 'wait', hint: 'He and his veterans camp near Cannae.', mark: 'Cannae' },
+    { id: 'gaul', t: 'Take Bononia', k: 'take', at: ['Bononia'], bonus: true, mark: 'Bononia', hint: 'The Gauls send him fresh men every summer.' },
+    { id: 'tar', t: 'Keep Tarentum out of the war', k: 'treaty', with: [3], pact: 'ally', bonus: true, hint: 'Hannibal is courting them too.' },
+  ],
+  each: (m) => { const c = ['Rome', 'Capua', 'Arretium'].filter((x) => m.owns(0, x) && (m.city(x)!.wl ?? 0) > 0).length; m.s.v.walls = Math.max(m.s.v.walls ?? 0, c); if (m.is('wait') && m.owns(0, 'Capua') && !m.s.v.capua) m.flag('capua'); if (m.is('wait') && m.t > 100) { const h = m.tagged('han'); if (h.length && !m.s.v.sent && m.since('wait') > 200) { m.flag('sent'); m.send(h, 'Capua'); m.say('han', 'You have hidden behind that wall long enough. I will be at Capua. Bring everybody.'); } } },
+  beats: [
+    { when: (m) => m.t > 3, do: (m) => { m.put(1, 'inf', 4, 'Cannae', 'han'); m.put(1, 'sword', 3, 'Cannae', 'han'); m.put(1, 'ranged', 3, 'Cannae', 'han'); m.put(1, 'cav', Math.round(4 * m.k), 'Cannae', 'han'); m.hero(1, 'riders', 'Cannae', 'Sundiata'); m.say('fab', 'He wants a battle. So the one thing we shall not give him is a battle. It is not glorious. Neither is being dead.'); } },
+    { when: (m) => m.t > 420, do: (m) => m.say('han', 'I am camped where I can read by the light of your watchfires. Your walls are very fine. Is nobody coming out?') },
+    { when: (m) => m.is('wait'), do: (m) => { m.put(0, 'sword', 4, 'Rome'); m.put(0, 'cav', 3, 'Rome'); m.hero(0, 'riders', 'Rome', 'Scipio'); m.give({ food: 500, iron: 300 }); m.say('sci', 'I was at Cannae. I got out over the bodies. I have thought about how he did it every night since, and I think I can do it to him.'); } },
+    { when: (m) => m.is('han'), do: (m) => m.say('sci', 'He got away. He always does. But he will not be back.') },
+  ],
+  waves: [{ side: 1, from: 'Cannae', to: 'Capua', at: 200, every: 210, times: 5, up: 1.1, u: { inf: 2, cav: 2, ranged: 1 }, until: 'han', warn: 'Hannibal’s army is moving on Capua.' }, { side: 1, from: 'Cannae', to: 'Rome', at: 380, every: 240, times: 4, up: 1.15, u: { inf: 2, sword: 2, cav: 2, siege: 1 }, until: 'han', warn: 'Hannibal is at the gates of Rome.' }, { side: 2, from: 'Bononia', to: 'Arretium', at: 300, every: 260, times: 6, u: { sword: 2, ranged: 1 }, until: 'gaul', warn: 'Gauls are crossing the northern hills.' }],
+  fail: [{ when: (m) => !m.owns(0, 'Rome'), t: 'Rome has fallen. Hannibal is in the Forum.' }],
+};
+const MED = (f: number): Chapter['map'] => ({ f, parts: [{ coast: 'midsea', bio: MIDSEA, draw: [['ridge', 0.7, [[6.6, 45], [10, 46.6], [13, 46.8]]], ['ridge', 0.5, [[-0.6, 42.7], [1.8, 42.4]]], ['ridge', 0.5, [[21, 41.8], [23.4, 42.6]]], ['hills', 0.8, [[31, 38.4], [33, 38.6]]], ['flat', 1.4, [[12.6, 42]]], ['flat', 1.4, [[3.6, 46.6]]], ['flat', 1.3, [[10, 36.2]]], ['paint', 0.9, [[31, 30.6]], 2], ['flat', 1.3, [[31, 30.2]]], ['flat', 1.2, [[36.6, 34.6]]], ['flat', 1.2, [[27.5, 41.4]]], ['flat', 1.2, [[-3.4, 39.6]]]] }], places: { Rome: [12.6, 42], Lugdunum: [4, 46.6], Tarraco: [-1, 41], Carthage: [9.9, 36.3], Alexandria: [30.6, 30.4], Palmyra: [36.8, 35], Byzantium: [27.6, 41.6], Athens: [22.4, 38.6], Sirmium: [18.4, 45.2], Dacia: [24.6, 46.4], '~West': [6.6, 40.4], '~East': [27, 34.4], '~Ionia': [18, 37.6], Sahara: [12, 31.6] }, homes: ['Rome', 'Lugdunum', 'Tarraco', 'Carthage', 'Alexandria', 'Palmyra', 'Byzantium', 'Athens', 'Sirmium'], ruins: 6, rares: [['marble', 'Athens'], ['silk', 'Palmyra'], ['spices', 'Alexandria'], ['ivory', 'Carthage'], ['gems', 'Tarraco'], ['furs', 'Dacia'], ['horses', 'Sirmium']] });
+const bread: Chapter = {
+  id: 'rome-5', title: 'Bread and Marble', when: '25 BC', where: 'The Mediterranean', mins: 40, maxAge: 3, map: MED(60), look: 'Rome',
+  sides: [you({ leader: 'Augustus', gov: 'republic', bare: true, techs: ['fire', 'farming', 'tools', 'clans', 'pottery', 'bronze', 'writing', 'wheel', 'masonry', 'irrigation', 'kingship', 'ironwork', 'laws', 'engineering', 'coinage', 'sailing'], towns: [{ at: 'Rome', name: 'Rome', lvl: 3, pop: 34, b: town(3, 4, 'palace', 'dock'), wall: 2 }, { at: 'Carthage', name: 'New Carthage', lvl: 2, pop: 12, b: 'farm*4 lumber house*3 market dock' }, { at: 'Lugdunum', name: 'Lugdunum', lvl: 2, pop: 12, b: 'farm*2 lumber*2 house*3 market mine' }], units: [['inf', 3, 'Rome'], ['sword', 3, 'Rome'], ['ranged', 2, 'Carthage'], ['ship', 2, '~West'], ['scout', 1, 'Rome']], res: { food: 900, wood: 900, stone: 600, know: 500, iron: 400, admin: 200 }, limit: 6 }),
+    { civ: 'egypt', name: 'Egypt', leader: 'The prefect', face: ['egypt', 'Horemheb'], age: 3, mode: 'calm', towns: [{ at: 'Alexandria', name: 'Alexandria', lvl: 3, pop: 24, b: town(3, 3, 'dock', 'university') }], units: [['inf', 3, 'Alexandria'], ['ranged', 3, 'Alexandria']], limit: 1 },
+    { civ: 'greece', name: 'Greece', leader: 'The archon', face: ['greece', 'Bouboulina'], age: 3, mode: 'calm', towns: [{ at: 'Athens', name: 'Athens', lvl: 3, pop: 20, b: town(3, 3, 'dock', 'university') }], units: [['inf', 3, 'Athens'], ['ranged', 2, 'Athens']], limit: 1 },
+    { civ: 'persia', name: 'Syria', adj: 'Syrian', leader: 'The caravan masters', face: ['persia', 'Artemisia'], color: '#c97a3a', age: 3, mode: 'calm', towns: [{ at: 'Palmyra', name: 'Palmyra', lvl: 2, pop: 16, b: town(3, 2, 'stable') }], units: [['cav', 3, 'Palmyra'], ['ranged', 2, 'Palmyra']], limit: 1 },
+    { civ: 'ottoman', name: 'Cilician pirates', adj: 'Pirate', leader: 'Nobody you can find', face: ['ottoman', 'Turgut'], color: '#55565c', age: 3, mode: 'off' }],
+  met: [1, 2, 3], war: [[0, 4]], like: [[1, 25], [2, 25], [3, 10]], cast: { ...CAST, aug: ['Augustus', 'rome'] }, see: [['Rome', 12], ['Carthage', 9], ['Lugdunum', 9], ['Alexandria', 6], ['Athens', 6]],
+  story: ['The wars are over. Everybody is a little surprised, and nobody knows what to do with their hands.', 'Rome is the largest city on earth, and it is made of brick and wood and falls down a lot. It eats a shipload of grain every day. If the ships are three days late, people start throwing things.', 'Augustus has a list. It is very long, and the word “war” is not on it.'],
+  end: '“I found it brick,” said Augustus, “and I am leaving it marble.” Livia, who had paid for the marble, said nothing.\n\nThen he asked his friends whether he had played his part well, and if so, would they please clap.',
+  goals: [
+    { id: 'routes', t: 'Run 4 trade routes', k: 'routes', n: 4, point: '.nav-nations', hint: 'A Market in each Town, and a trade treaty with Egypt, Greece and Syria.' },
+    { id: 'grain', t: 'Gather 22 food each second', k: 'income', res: 'food', n: 22, hint: 'Farms in Africa, a Mill in every Town, and the studies inside them.' },
+    { id: 'uni', t: 'Learn Philosophy, Medicine and Coinage', k: 'tech', know: ['philosophy', 'medicine', 'coinage'], point: '.research' },
+    { id: 'arena', t: 'Build the Grand Arena', k: 'build', type: 'w_arena', point: ['.b-w_arena', '.tab-wonder'], tab: 'wonder', hint: 'In Rome. Bread is one half of the plan.' },
+    { id: 'folk', t: 'Reach 110 citizens in your lands', k: 'people', n: 110, hint: 'Three more towns may be founded. Homes, Mills, Temples.' },
+    { id: 'sea', t: 'Clear the sea of pirates', k: 'slay', tag: 'pirates', mark: ['~East', '~Ionia'], bonus: true, hint: 'Six warships would settle it.' },
+    { id: 'peace', t: 'Have 3 Cities', k: 'towns', n: 3, lvl: 3, bonus: true, hint: 'The Roman peace looks good in marble.' },
+  ],
+  beats: [
+    { when: (m) => m.t > 3, do: (m) => { m.put(4, 'ship', Math.max(1, Math.round(2 * m.k)), '~East', 'pirates'); m.put(4, 'ship', Math.max(1, Math.round(2 * m.k)), '~Ionia', 'pirates'); m.say('aug', 'I would like clean water, paved streets, and one hundred days in a row on which nobody is stabbed in the Senate.'); } },
+    { when: (m) => m.is('routes'), do: (m) => { m.give({ admin: 120, stone: 300 }); m.say('livia', 'Pepper, glass, silk and a man who claims to have a unicorn. It is a goat. I let him in anyway.'); } },
+    { when: (m) => m.t > 600, do: (m) => m.say('marcus', 'Thirty years a soldier, and today I guarded a fountain. A child waved at me. I did not know what to do, so I waved back.') },
+    { when: (m) => m.is('arena'), do: (m) => m.say('aug', 'Fifty thousand people in one place, and they are all looking at something that is not me. Wonderful.') },
+  ],
+  waves: [{ side: 4, from: '~East', to: '~Ionia', at: 500, every: 300, times: 4, u: { ship: 2 }, until: 'sea', warn: 'Pirates are hunting the grain ships.' }],
+};
+const frontier: Chapter = {
+  id: 'rome-6', title: 'The Long Frontier', when: 'AD 270', where: 'The Roman Empire', mins: 55, maxAge: 4, map: MED(62), look: 'Rome',
+  sides: [you({ leader: 'Aurelian', face: ['rome', 'Trajan'], gov: 'empire', towns: [{ at: 'Rome', name: 'Rome', lvl: 3, pop: 36, b: town(3, 4, 'palace', 'barracks', 'dock'), wall: 2, cap: true }, { at: 'Sirmium', name: 'Sirmium', lvl: 2, pop: 16, b: town(3, 2, 'stable', 'siegeworks'), wall: 2 }, { at: 'Carthage', name: 'Carthage', lvl: 2, pop: 14, b: 'farm*4 lumber house*3 market dock barracks' }, { at: 'Athens', name: 'Athens', lvl: 2, pop: 13, b: town(3, 2) }], units: [['inf', 3, 'Rome'], ['sword', 4, 'Rome'], ['ranged', 3, 'Rome'], ['inf', 4, 'Sirmium'], ['sword', 3, 'Sirmium'], ['ranged', 4, 'Sirmium'], ['cav', 3, 'Sirmium'], ['siege', 1, 'Sirmium'], ['ranged', 2, 'Athens'], ['ship', 2, '~Ionia']], heroes: [['shield', 'Sirmium', 'Trajan']], res: { food: 1200, wood: 900, stone: 700, know: 700, iron: 700, admin: 260 }, limit: 8 }),
+    { civ: 'france', name: 'The Gallic Empire', adj: 'Gallic', leader: 'Tetricus', face: ['france', 'Vauban'], color: '#4a78c8', age: 3, mode: 'war', hold: 1500, rate: 0.85, towns: [{ at: 'Lugdunum', name: 'Lugdunum', lvl: 3, pop: 24, b: town(3, 3), wall: 2 }, { at: 'Tarraco', name: 'Tarraco', lvl: 2, pop: 14, b: town(3, 2) }], units: [['inf', 5, 'Lugdunum'], ['sword', 4, 'Lugdunum'], ['ranged', 4, 'Lugdunum'], ['inf', 3, 'Tarraco'], ['ranged', 2, 'Tarraco']], limit: 3 },
+    { civ: 'persia', name: 'Palmyra', adj: 'Palmyrene', leader: 'Zenobia', face: ['persia', 'Artemisia'], color: '#b0509a', age: 3, mode: 'war', hold: 1200, rate: 0.9, towns: [{ at: 'Palmyra', name: 'Palmyra', lvl: 3, pop: 26, b: town(3, 3, 'stable'), wall: 2 }, { at: 'Alexandria', name: 'Alexandria', lvl: 2, pop: 18, b: town(3, 2, 'dock') }], units: [['cav', 5, 'Palmyra'], ['light', 4, 'Palmyra'], ['ranged', 4, 'Palmyra'], ['inf', 3, 'Palmyra'], ['inf', 3, 'Alexandria'], ['ranged', 4, 'Alexandria']], limit: 3 },
+    { civ: 'norse', name: 'The Goths', adj: 'Gothic', leader: 'Cannabaudes', face: ['norse', 'Rollo'], color: '#8a6a3a', age: 3, mode: 'off' }],
+  met: [1, 2, 3], war: [[0, 1], [0, 2], [0, 3]], cast: { ...CAST, aur: ['Aurelian', 'rome', 'Trajan'], zen: ['Zenobia of Palmyra', 'persia', 'Artemisia'], tet: ['Tetricus', 'france', 'Vauban'] }, see: [['Rome', 12], ['Sirmium', 12], ['Carthage', 8], ['Athens', 9]],
+  story: ['There have been twenty-six emperors in fifty years. One of them died in bed.', 'The west has its own emperor now. The east has a queen who reads Greek, rides with her army and has just taken Egypt. The Goths are at the river again. Rome is building a wall around itself, for the first time in five hundred years.', 'The soldiers call Aurelian “hand on sword”. He is a farmer’s son and he sleeps four hours a night. He thinks it can still be mended.'],
+  end: 'It took him five years. They called him Restorer of the World and put it on the coins.\n\nZenobia walked in his triumph in golden chains so heavy that a man had to help her carry them. Afterwards he gave her a villa by the river. People saw them talking there sometimes, like old colleagues.',
+  goals: [
+    { id: 'goth', t: 'Throw the Goths back three times', k: 'slay', tag: 'goth', hint: 'They come down on Sirmium. Walls first, then ride them down.', mark: 'Sirmium' },
+    { id: 'wall', t: 'Give Rome the best walls you can', k: 'wall', at: 'Rome', lvl: 2, hint: 'Aurelian’s wall is still standing today.' },
+    { id: 'alex', t: 'Win back Alexandria', k: 'take', at: ['Alexandria'], mark: 'Alexandria', hint: 'The grain comes from there. Troops can cross the sea on their own, but send ships ahead.' },
+    { id: 'palm', t: 'Take Palmyra', k: 'take', at: ['Palmyra'], mark: 'Palmyra', after: 'alex', hint: 'Spears against her riders. Engines against her walls.' },
+    { id: 'gaul', t: 'Bring Gaul back', k: 'take', at: ['Lugdunum'], mark: 'Lugdunum', after: 'palm', hint: 'Tetricus is tired of being emperor. Beat his army outside the city and he may simply come home.' },
+    { id: 'one', t: 'Keep all four of your towns to the end', k: 'flag', f: 'one', bonus: true, hint: 'Rome, Sirmium, Carthage and Athens, never lost.' },
+  ],
+  each: (m) => { if (['Rome', 'Sirmium', 'Carthage', 'Athens'].some((x) => !m.owns(0, x)) && !m.s.missed.includes('one')) m.s.missed.push('one'); if (m.is('palm') && !m.s.v.home && m.near('Lugdunum', 10) >= 8 && m.g.nations[1].army <= 12) { m.flag('home'); m.say('tet', 'Save me from this, unconquered one. I mean it. I never wanted the job. May I come over?'); m.handOver('Lugdunum', 0); if (m.owns(1, 'Tarraco')) m.handOver('Tarraco', 0); } if (m.is('gaul') && !m.s.missed.includes('one') && !m.s.v.one) m.flag('one'); },
+  beats: [
+    { when: (m) => m.t > 3, do: (m) => { m.march(3, { sword: 3, inf: 2, ranged: 2 }, 'Dacia', 'Sirmium', 'goth'); m.say('aur', 'Goths first, then the queen, then the clown in Gaul. In that order. Who has the map?'); } },
+    { when: (m) => m.t > 300, do: (m) => { m.march(3, { sword: 4, cav: 2, ranged: 2 }, 'Dacia', 'Sirmium', 'goth'); m.say('marcus', 'More of them. Whole families, with wagons. They are running from something too, you know.'); } },
+    { when: (m) => m.t > 600, do: (m) => { m.march(3, { sword: 5, cav: 3, inf: 3, ranged: 2 }, 'Dacia', 'Sirmium', 'goth'); m.say('zen', 'Aurelian. I kept the east alive while Rome was busy murdering itself. You might say thank you. I shall settle for Asia Minor.'); } },
+    { when: (m) => m.is('goth'), do: (m) => { m.give({ iron: 300, admin: 80 }); m.say('aur', 'Give them land on the far bank and seed corn. I would rather have farmers there than graves.'); } },
+    { when: (m) => m.is('alex'), do: (m) => { m.give({ food: 900 }); m.say('livia', 'The grain ships are moving again. I had forgotten what it sounds like when nobody is shouting.'); } },
+    { when: (m) => m.is('palm'), do: (m) => m.say('zen', 'You found me at the river on a camel. It was a very good camel. Now what?') },
+  ],
+  waves: [{ side: 2, from: 'Palmyra', to: 'Athens', at: 700, every: 300, times: 5, up: 1.1, u: { cav: 2, light: 2, ranged: 1 }, until: 'palm', warn: 'Palmyrene riders are heading for Athens.' }, { side: 1, from: 'Lugdunum', to: 'Rome', at: 900, every: 320, times: 5, up: 1.1, u: { inf: 3, sword: 2, ranged: 2, siege: 1 }, until: 'gaul', warn: 'An army from Gaul is crossing the Alps.' }],
+  fail: [{ when: (m) => !m.owns(0, 'Rome'), t: 'Rome has fallen.' }, { when: (m) => m.t > 60 && !m.s.tags.goth, t: 'The frontier is gone.' }],
+};
+export const ROME: Campaign = { id: 'rome', age: 3, civ: 'rome', name: 'All Roads', who: 'Rome', kind: 'Alliances, roads and sieges', line: 'Runaways on a swampy hill build a road, then a fleet, then a world, and then have to hold it together.', art: ['homelands', 4], chapters: [hills, roads, fleet, hannibal, bread, frontier] };

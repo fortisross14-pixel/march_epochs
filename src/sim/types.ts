@@ -58,6 +58,8 @@ export interface Nation {
   routes: Route[]; tradeV: number; gdp: number; power: number; land: number;
   starve: number; trade: number[]; // trade: price pressure per resource
   heroes: Hero[]; vault: string[];
+  /** Campaign only: how a side behaves, when it may set out, and what it is allowed. */
+  role?: 'off' | 'calm' | 'war'; hold?: number; lim?: number; room?: number; pace?: number;
   space: number; spaceP: number; flight: number; ecoT: number; bad: number;
   ai: AIState | null; stats: { kills: number; lost: number; built: number; taken: number; wars: number }; hist: number[];
 }
@@ -70,7 +72,7 @@ export interface Pair { met: boolean; war: boolean; open: boolean; trade: boolea
 export interface Offer { id: number; from: number; to: number; kind: OfferKind; t: number; res?: number; amt?: number; }
 export type OfferKind = 'peace' | 'open' | 'trade' | 'pact' | 'ally' | 'gift' | 'demand';
 export interface UN { b: number; next: number; round: number; last: { cand: number[]; votes: number[]; by: number[] } | null; }
-export interface Win { n: number; kind: 'conquest' | 'diplomacy' | 'economy' | 'space' | 'defeat'; t: number; }
+export interface Win { n: number; kind: 'conquest' | 'diplomacy' | 'economy' | 'space' | 'defeat' | 'mission'; t: number; }
 
 export type Ev =
   | { k: 'shot'; from: number; to: number; line: Line | 'tower'; tier: number; hit: boolean; x: number; y: number; z: number; tx: number; ty: number; tz: number }
@@ -103,11 +105,14 @@ export type Ev =
   | { k: 'field'; c: number; n: number; f: FieldKind; on: boolean; boom: boolean } | { k: 'dug'; n: number; f: FieldKind; c: number; m: number }
   | { k: 'hero'; n: number; id: number; what: 'hired' | 'level' | 'fell' | 'back'; by: number; c: number }
   | { k: 'item'; n: number; item: string; how: 'found' | 'made' | 'taken' | 'lost'; c: number; from: number }
+  | { k: 'say'; who: string; text: string } | { k: 'goal'; id: string; what: 'new' | 'done' | 'missed' }
   | { k: 'territory' } | { k: 'grow'; n: number; c: number };
 
 export interface Settings { seed: number; size: SizeId; civ: number; diff: Difficulty; civs?: number[]; map?: MapId;
   /** How the planet is made. 1: the first, denser kind, kept for older saves. 2: forests in clumps, open ground around every start. */
-  gen?: 1 | 2; }
+  gen?: 1 | 2;
+  /** A campaign chapter: brings its own planet, sides and goals. */
+  mission?: string; }
 /** Difficulty numbers. The human's own bonus applies to `you`; rivals use `ai`. */
 export interface DiffDef { name: string; line: string; aiRate: number; aiCost: number; aiThink: number; aiArmy: number; warStart: number; youRate: number; youHp: number; mercy: number; }
 export const DIFF: Record<Difficulty, DiffDef> = {

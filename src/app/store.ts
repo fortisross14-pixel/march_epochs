@@ -5,10 +5,11 @@ const read = (): Settings => { try { return { ...DEF, ...JSON.parse(localStorage
 export const settings = signal<Settings>(read());
 export function setSetting<K extends keyof Settings>(k: K, v: Settings[K]) { settings.value = { ...settings.value, [k]: v }; try { localStorage.setItem(KEY, JSON.stringify(settings.value)); } catch { /* private window */ } }
 // saves: IndexedDB, falling back to memory when the browser forbids it
-export interface Slot { id: string; name: string; civ: string; age: number; t: number; at: number; diff: string; size: string; }
+export interface Slot { mission?: string; id: string; name: string; civ: string; age: number; t: number; at: number; diff: string; size: string; }
 const mem = new Map<string, unknown>();
 let dbp: Promise<IDBDatabase | null> | null = null;
 const db = () => (dbp ??= new Promise((ok) => { try { const r = indexedDB.open('march-of-epochs-2', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => ok(r.result); r.onerror = () => ok(null); r.onblocked = () => ok(null); } catch { ok(null); } }));
+export const kvPut = (k: string, v: unknown) => put(k, v), kvGet = <T,>(k: string) => get<T>(k);
 async function put(k: string, v: unknown): Promise<boolean> { mem.set(k, v); const d = await db(); if (!d) return false; return new Promise<boolean>((ok) => { try { const t = d.transaction('kv', 'readwrite'); v === undefined ? t.objectStore('kv').delete(k) : t.objectStore('kv').put(v, k); t.oncomplete = () => ok(true); t.onerror = t.onabort = () => ok(false); } catch { ok(false); } }); }
 async function get<T>(k: string): Promise<T | undefined> { const d = await db(); if (!d) return mem.get(k) as T; return new Promise((ok) => { try { const r = d.transaction('kv').objectStore('kv').get(k); r.onsuccess = () => ok(r.result as T); r.onerror = () => ok(undefined); } catch { ok(undefined); } }); }
 export const slots = signal<Slot[]>([]);
