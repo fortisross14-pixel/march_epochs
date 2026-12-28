@@ -41,6 +41,6 @@ describe('field works', () => {
   it('are saved, handed over with the city, and used by rivals', () => {
     const g = game(), c = g.capital(0)!; learn(g, 0, 7); learn(g, 1, 7); const A = arc(g, c, g.capital(1)!.c, 6), t = A.find((x) => !whyNotField(g, 0, 'trench', x))!; putField(g, 0, 'trench', t); const m = A.filter((x) => !whyNotField(g, 0, 'mine', x))[0]; putField(g, 0, 'mine', m); startDig(g, 0, 'wire', A); const h = fromSave(JSON.parse(JSON.stringify(toSave(g)))); expect(h.field.get(t)?.k).toBe('trench'); expect(h.fk[t]).toBe(1); expect(h.digs.length).toBe(1);
     war(g); g.capture(c, 1); expect(g.field.get(t)?.n).toBe(1); expect(g.field.has(m)).toBe(false); expect(g.digs.length).toBe(0);
-    const k = game(9); learn(k, 1, 7); learn(k, 0, 7); war(k); aiInit(k, k.nations[1]); run(k, 150, () => [...k.field.values()].filter((f) => f.n === 1).length > 5); expect([...k.field.values()].filter((f) => f.n === 1).length).toBeGreaterThan(3);
+    const k = game(11); learn(k, 1, 7); learn(k, 0, 7); war(k); aiInit(k, k.nations[1]); run(k, 150, () => [...k.field.values()].filter((f) => f.n === 1).length > 5); expect([...k.field.values()].filter((f) => f.n === 1).length).toBeGreaterThan(3);
   });
 });

@@ -16,4 +16,4 @@ export function howTo(ua = navigator.userAgent): string {
   if (/Safari\//.test(ua) && /Mac/.test(ua)) return 'In Safari, open the File menu, then “Add to Dock”. Games saved in Safari do not move over to the app.';
   return 'Open this page in Chrome or Edge to install it.';
 }
-if (import.meta.env.PROD && 'serviceWorker' in navigator) addEventListener('load', () => { void navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => undefined); });
+if (import.meta.env.PROD && 'serviceWorker' in navigator) addEventListener('load', () => { void navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((r) => r.update()).catch(() => undefined); }); // asking again is what brings the copy up to date
