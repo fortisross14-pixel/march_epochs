@@ -1,0 +1,16 @@
+{
+  "name": "March of Epochs",
+  "short_name": "March of Epochs",
+  "description": "Lead a colony from the first fire to another planet, on a small round world shared with rivals.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#2b2a2e",
+  "theme_color": "#2b2a2e",
+  "categories": ["games"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/mask-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

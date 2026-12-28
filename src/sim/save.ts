@@ -26,7 +26,7 @@ function old1(d: Old) {
 }
 export function fromSave(text: string): Game {
   const d = JSON.parse(text); if (d.v === 1) old1(d); else if (d.v !== SAVE_VERSION) throw new Error('This save is from another version.');
-  const g = new Game(d.s as Settings);
+  const g = new Game({ gen: 1, ...d.s } as Settings);
   g.t = d.t; g.tick = d.tick; g.nextId = d.id; g.rng.s = d.rng; g.nations = d.n; g.pairs = d.p; g.op = d.op; g.grudge = d.gr; g.offers = d.of; g.un = d.un; g.win = d.win; g.uniq = d.uq; g.lairs = d.l;
   for (const l of g.lairs) if (l.next === null) l.next = 1e9;
   unrle(d.f, g.w.feat); d.ex.forEach((e: number[], i: number) => unrle(e, g.explored[i]));

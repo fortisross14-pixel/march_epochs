@@ -41,13 +41,13 @@ const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 const smooth = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 /** map undefined: a planet from before maps could be chosen. */
-export function makeWorld(seed: number, size: SizeId, nations: number, map?: MapId): World {
-  for (let k = 0; k < 24; k++) { const w = tryWorld(seed + k * 7919, size, nations, map ?? 'continents', !map); if (w) { w.seed = seed; return w; } }
+export function makeWorld(seed: number, size: SizeId, nations: number, map?: MapId, gen: 1 | 2 = 2): World {
+  for (let k = 0; k < 24; k++) { const w = tryWorld(seed + k * 7919, size, nations, map ?? 'continents', !map, gen); if (w) { w.seed = seed; return w; } }
   throw new Error('No fair planet found for this seed');
 }
-function tryWorld(seed: number, size: SizeId, nations: number, map: MapId, old: boolean): World | null {
+function tryWorld(seed: number, size: SizeId, nations: number, map: MapId, old: boolean, gen: 1 | 2): World | null {
   const S = { ...SIZES[size] }; if (old && size === 'large') S.conts = 5; if (map === 'pangaea' || map === 'ring') S.conts = 1; if (map === 'islands') S.conts = Math.round(nations * 1.5) + 2; if (map === 'lakes') S.conts = 3; if (MAPS[map].land) S.land = MAPS[map].land;
-  const rng = new Rng(seed), geo = buildGeo(S.f), { n, R, p, nb } = geo;
+  const airy = gen === 2, rng = new Rng(seed), geo = buildGeo(S.f), { n, R, p, nb } = geo;
   const r = () => rng.next();
   const n1 = createNoise3D(r), n2 = createNoise3D(r), n3 = createNoise3D(r), n4 = createNoise3D(r);
   const fbm = (f: typeof n1, x: number, y: number, z: number, o: number) => { let a = 1, s = 0, m = 0, q = 1; for (let i = 0; i < o; i++) { s += f(x * q, y * q, z * q) * a; m += a; a *= 0.5; q *= 2; } return s / m; };
@@ -119,7 +119,7 @@ function tryWorld(seed: number, size: SizeId, nations: number, map: MapId, old: 
     landCells++;
     const ridge = 1 - Math.abs(fbm(n3, x * 2.4, y * 2.4, z * 2.4, 3)) * 1.9;
     const mt = Math.pow(clamp(ridge, 0, 1), 3) * smooth(2, 7, s) + n1(x * 9, y * 9, z * 9) * 0.1;
-    rough[i] = mt > 0.78 ? 2 : mt > 0.55 ? 1 : 0;
+    rough[i] = mt > (airy ? 0.82 : 0.78) ? 2 : mt > (airy ? 0.6 : 0.55) ? 1 : 0;
     elev[i] = 0.1 + Math.min(s, 6) * 0.03 + (n4(x * 6, y * 6, z * 6) + 1) * 0.07 + smooth(0.45, 0.75, mt) * 0.55 + smooth(0.75, 1, mt) * 1.3;
     const lat = Math.abs(y), temp = 1 - Math.pow(lat, 1.6) * 1.12 + n4(x * 2.5, y * 2.5, z * 2.5) * 0.08 - mt * 0.1;
     const m = clamp(0.7 - s * 0.018 + fbm(n4, x * 2.8 + 5, y * 2.8, z * 2.8, 3) * 0.55, 0, 1);
@@ -130,15 +130,15 @@ function tryWorld(seed: number, size: SizeId, nations: number, map: MapId, old: 
   }
 
   // Forests, rocks, ore, game.
-  const TREES = [0, 0, 0.18, 0.62, 0.7, 0.16, 0.05, 0.015, 0.6, 0.07, 0];
+  const TREES = airy ? [0, 0, 0.17, 0.4, 0.45, 0.17, 0.08, 0.015, 0.4, 0.09, 0] : [0, 0, 0.18, 0.62, 0.7, 0.16, 0.05, 0.015, 0.6, 0.07, 0], q7 = airy ? 5 : 7;
   for (let i = 0; i < n; i++) {
     if (!isLand[i] || rough[i] === 2) continue;
     const x = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2];
-    const f = fbm(n2, x * 7, y * 7, z * 7, 2) * 0.5 + 0.5;
+    const f = fbm(n2, x * q7, y * q7, z * q7, 2) * 0.5 + 0.5;
     const t = TREES[biome[i]];
-    if (t > 0 && f < t * 0.95 + 0.06 && rng.next() < 0.9) feat[i] = F_TREES;
+    if (t > 0 && f < t * 0.95 + 0.06 && rng.next() < (airy ? 0.97 : 0.9)) feat[i] = F_TREES;
     else if (rough[i] === 1) feat[i] = rng.next() < 0.3 ? F_ORE : rng.next() < 0.5 ? F_ROCK : F_NONE;
-    else if (rng.next() < 0.018) feat[i] = F_ROCK;
+    else if (rng.next() < (airy ? 0.009 : 0.018)) feat[i] = F_ROCK;
     else if (rng.next() < 0.03 && biome[i] !== DESERT && biome[i] !== ICE) feat[i] = F_GAME;
   }
 
@@ -184,13 +184,14 @@ function tryWorld(seed: number, size: SizeId, nations: number, map: MapId, old: 
     for (const c of area) {
       if (!isLand[c]) continue;
       if (biome[c] === DESERT || biome[c] === ICE) biome[c] = SAVANNA; else if (biome[c] === TUNDRA) biome[c] = TAIGA;
-      if (dist(geo, c, s) < 5 && rough[c]) { rough[c] = 0; elev[c] = 0.28 + rng.next() * 0.08; if (feat[c] === F_ORE) feat[c] = F_ROCK; }
-      if (dist(geo, c, s) < 2.5) feat[c] = F_NONE;
+      if (dist(geo, c, s) < (airy ? 6.5 : 5) && rough[c]) { rough[c] = 0; elev[c] = 0.28 + rng.next() * 0.08; if (feat[c] === F_ORE) feat[c] = F_ROCK; }
+      if (dist(geo, c, s) < (airy ? 6.5 : 2.5)) feat[c] = F_NONE;
       nearStart[c] = 1;
     }
     const flat = (c: number) => !!isLand[c] && rough[c] < 2;
-    patch(s, 3, 4.6, 11, F_TREES, flat); patch(s, 3.4, 5.4, 9, F_TREES, flat);
-    patch(s, 3, 4.6, 5, F_ROCK, flat); patch(s, 4, 6, 5, F_ORE, flat);
+    if (airy) { patch(s, 5, 6.2, 10, F_TREES, flat); patch(s, 5.2, 6.6, 8, F_TREES, flat); patch(s, 4.6, 5.8, 4, F_ROCK, flat); patch(s, 5, 6.4, 4, F_ORE, flat); }
+    else { patch(s, 3, 4.6, 11, F_TREES, flat); patch(s, 3.4, 5.4, 9, F_TREES, flat);
+    patch(s, 3, 4.6, 5, F_ROCK, flat); patch(s, 4, 6, 5, F_ORE, flat); }
     patch(s, 2.6, 4, 3, F_GAME, flat); patch(s, 3, 5, 2, F_GAME, flat);
     patch(s, 7, 11, 2, F_OIL, flat);
   }

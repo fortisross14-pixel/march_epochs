@@ -6,6 +6,7 @@ import { ADMIN, RES_DEFS, type Bag } from '../data/base';
 import { CIVS } from '../data/civs';
 import { faceOf } from '../data/heroes';
 import { audio } from '../audio/audio';
+import { VERSION } from '../app/version';
 import { ICONS } from './icons.gen';
 export const Icon = ({ n, s = 20, c, class: k }: { n: string; s?: number; c?: string; class?: string }) => <svg class={`ic ${k ?? ''}`} viewBox="0 0 512 512" width={s} height={s} style={{ color: c }} fill="currentColor" aria-hidden="true" dangerouslySetInnerHTML={{ __html: ICONS[n] ?? '' }} />;
 const SHEET = { ages: [4, 2], res: [5, 4], orders: [4, 4], tech: [4, 4], studies: [4, 4], emblems: [5, 4], leaders: [5, 4], homelands: [5, 4], power: [5, 4], worlds: [4, 4], objects: [5, 4], commanders: [5, 4], war: [4, 4], ways: [4, 5] } as const, FILE: Partial<Record<Sheet, string>> = { res: 'resources' };
@@ -13,13 +14,13 @@ export type Sheet = keyof typeof SHEET;
 /** Where things sit on the painted sheets. */
 export const POWER = { conquest: 0, diplomacy: 1, economy: 2, space: 3, gov: 4, decree: 14, council: 19 } as const, WORLD = { map: 0, size: 5, diff: 8, lvl: 11, win: 14, lose: 15 } as const;
 /** Fetch sheets early, so pictures do not pop in. */
-export const warm = (...f: Sheet[]) => f.flatMap((x) => (x === 'commanders' ? [1, 2, 3].map((k) => `${x}-${k}`) : [FILE[x] ?? x])).forEach((x) => { new Image().src = `./art/${x}.webp`; });
+export const warm = (...f: Sheet[]) => f.flatMap((x) => (x === 'commanders' ? [1, 2, 3].map((k) => `${x}-${k}`) : [FILE[x] ?? x])).forEach((x) => { new Image().src = `./art/${x}.webp?v=${VERSION.id}`; });
 /** Nation names inside a sentence: The Inca becomes the Inca. */
 export const mid = (n: string) => n.replace(/^The /, 'the ');
 export const px = (v?: number | string) => (typeof v === 'number' ? `${v}px` : v);
 /** A tile from the painted sheets. */
 export function Art({ sheet, i, s, h, class: k, round }: { sheet: Sheet; i: number; s?: number | string; h?: number | string; class?: string; round?: boolean }) {
-  const [c, r] = SHEET[sheet], per = c * r, j = i % per, url = sheet === 'tech' || sheet === 'studies' || sheet === 'commanders' ? `./art/${sheet}-${Math.floor(i / per) + 1}.webp` : `./art/${FILE[sheet] ?? sheet}.webp`;
+  const [c, r] = SHEET[sheet], per = c * r, j = i % per, url = sheet === 'tech' || sheet === 'studies' || sheet === 'commanders' ? `./art/${sheet}-${Math.floor(i / per) + 1}.webp?v=${VERSION.id}` : `./art/${FILE[sheet] ?? sheet}.webp?v=${VERSION.id}`;
   return <span class={`art ${round ? 'round' : ''} ${k ?? ''}`} style={{ width: px(s), height: px(h ?? s), backgroundImage: `url(${url})`, backgroundSize: `${c * 100}% ${r * 100}%`, backgroundPosition: `${((j % c) / (c - 1)) * 100}% ${(Math.floor(j / c) / (r - 1)) * 100}%` }} />;
 }
 export const Res = ({ r, s = 20 }: { r: number; s?: number }) => r === ADMIN ? <Art sheet="studies" i={31} s={s} round class="rs" /> : <Art sheet="res" i={r} s={s} round class="rs" />;

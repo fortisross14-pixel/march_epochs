@@ -124,16 +124,16 @@ export class Planet {
       if (w.rough[i] === 2) { if (h(1) < 0.8) { const snow = w.elev[i] > 1.35 || b === TAIGA || b === TUNDRA || b === ICE; const mv = Math.floor(h(9) * 3); put((snow ? 'mtS' : 'mt') + mv, () => rock(snow ? 'snowmountain' : 'mountain', mv), i, (h(2) - 0.5) * 0.35, (h(3) - 0.5) * 0.35, 0.9 + h(4) * 0.36, h(5) * 6.28, 0.12, 1.6 + h(6) * 0.35); } continue; }
       if (w.rare[i] >= 0) { const r = w.rare[i]; put('rare' + r, () => rare(RARES[r].id), i, 0, 0, 1.25, h(3) * 6.28); continue; }
       const kinds: TreeKind[] = b === JUNGLE ? ['palm', 'oak', 'fern'] : b === SAVANNA ? ['acacia', 'acacia', 'bush'] : b === DESERT ? ['palm', 'cactus'] : b === TAIGA ? ['pine', 'snowpine'] : b === TUNDRA || b === ICE ? ['snowpine'] : b === STEPPE ? ['oak', 'bush'] : ['oak', 'oak', 'pine'];
-      if (f === F_TREES) { const k = b === SAVANNA || b === STEPPE ? 2 : 3 + (h(1) > 0.6 ? 1 : 0); for (let j = 0; j < k; j++) { const a = (j / k) * 6.283 + h(j) * 1.2, r = j === 0 ? 0.05 : 0.3 + h(j + 20) * 0.22, t = kinds[Math.floor(h(j + 40) * kinds.length)], v = h(j + 50) > 0.5 ? 1 : 0; put(t + (t === 'oak' || t === 'palm' ? v : ''), () => tree(t, v), i, Math.sin(a) * r, Math.cos(a) * r, TALL[t]! * (0.82 + h(j + 60) * 0.36), h(j + 70) * 6.28, 0, t === 'oak' || t === 'acacia' ? 1.18 : 1.1); } }
+      if (f === F_TREES) { const k = b === SAVANNA || b === STEPPE ? 2 : 2 + (h(1) > 0.4 ? 1 : 0); for (let j = 0; j < k; j++) { const a = (j / k) * 6.283 + h(j) * 1.2, r = j === 0 ? 0.05 : 0.3 + h(j + 20) * 0.22, t = kinds[Math.floor(h(j + 40) * kinds.length)], v = h(j + 50) > 0.5 ? 1 : 0; put(t + (t === 'oak' || t === 'palm' ? v : ''), () => tree(t, v), i, Math.sin(a) * r, Math.cos(a) * r, TALL[t]! * (0.82 + h(j + 60) * 0.36), h(j + 70) * 6.28, 0, t === 'oak' || t === 'acacia' ? 1.18 : 1.1); } }
       else if (f === F_ROCK) put('stone', () => rock('stone'), i, 0, 0, 1.02 + h(2) * 0.3, h(3) * 6.28);
       else if (f === F_ORE) put('ore', () => rock('ore'), i, 0, 0, 1.02 + h(2) * 0.3, h(3) * 6.28);
       else if (f === F_OIL) put('oil', () => rock('oil'), i, 0, 0, 1.1, h(3) * 6.28);
       else if (f === F_RUIN) put('ruin', ruin, i, 0, 0, 1, h(3) * 6.28);
       else if (f !== F_GAME && w.rough[i] === 0) { // a little life between things
         if (b !== ICE) { const gc = b === DESERT ? '#c2a552' : b === SAVANNA || b === STEPPE ? '#c4ac48' : b === TUNDRA || b === TAIGA ? '#8f9a5c' : '#86a63c'; for (let j = 0; j < 2; j++) if (h(j + 80) < (b === DESERT ? 0.25 : 0.6)) put('grass' + gc, () => grass(gc), i, (h(j + 83) - 0.5) * 0.9, (h(j + 86) - 0.5) * 0.9, 0.9 + h(j + 89) * 0.7, h(j + 92) * 6.28); }
-        if (h(5) < 0.13 && b !== DESERT && b !== ICE) put('bush', () => tree('bush'), i, (h(6) - 0.5) * 0.7, (h(7) - 0.5) * 0.7, 0.55 + h(8) * 0.4, h(9) * 6.28);
-        else if (h(5) < 0.19) put('pebble', () => rock('pebble'), i, (h(6) - 0.5) * 0.7, (h(7) - 0.5) * 0.7, 0.8 + h(8) * 0.5, h(9) * 6.28);
-        else if (h(5) < 0.23 && (b === DESERT || b === GRASS || b === SAVANNA)) { const t: TreeKind = b === DESERT ? 'cactus' : b === SAVANNA ? 'acacia' : 'oak'; put(t + (t === 'oak' ? '0' : ''), () => tree(t), i, (h(6) - 0.5) * 0.6, (h(7) - 0.5) * 0.6, (0.8 + h(8) * 0.3) * TALL[t]!, h(9) * 6.28); }
+        if (h(5) < 0.045 && b !== DESERT && b !== ICE) put('bush', () => tree('bush'), i, (h(6) - 0.5) * 0.7, (h(7) - 0.5) * 0.7, 0.55 + h(8) * 0.4, h(9) * 6.28);
+        else if (h(5) < 0.075) put('pebble', () => rock('pebble'), i, (h(6) - 0.5) * 0.7, (h(7) - 0.5) * 0.7, 0.8 + h(8) * 0.5, h(9) * 6.28);
+        else if (h(5) < 0.085 && (b === DESERT || b === GRASS || b === SAVANNA)) { const t: TreeKind = b === DESERT ? 'cactus' : b === SAVANNA ? 'acacia' : 'oak'; put(t + (t === 'oak' ? '0' : ''), () => tree(t), i, (h(6) - 0.5) * 0.6, (h(7) - 0.5) * 0.6, (0.8 + h(8) * 0.3) * TALL[t]!, h(9) * 6.28); }
       }
     }
     for (const c of w.lairs) put('lair', lair, c, 0, 0, 1.1, hash(c) * 6.28); this.place(solid);

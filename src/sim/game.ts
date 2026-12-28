@@ -54,7 +54,7 @@ export class Game {
   constructor(public s: Settings) {
     this.rng = new Rng(s.seed * 31 + 7);
     const n = s.civs?.length ?? { small: 5, medium: 8, large: 12 }[s.size];
-    this.w = makeWorld(s.seed, s.size, n, s.map);
+    s.gen ??= 2; this.w = makeWorld(s.seed, s.size, n, s.map, s.gen);
     this.R = this.w.R;
     const N = this.w.n;
     this.owner = new Int8Array(N).fill(-1); this.ownCity = new Int32Array(N); this.blocked = new Uint8Array(N); this.bAt = new Int32Array(N);
@@ -482,7 +482,7 @@ export class Game {
     for (const b of this.blds.values()) {
       const d = BLD[b.type]; if (!d.border || b.prog < (b.type === 'city' ? 0.3 : 1)) continue;
       const N = this.nations[b.n];
-      if (b.type === 'city') claim(b.n, b.id, b.c, 6 + N.age * 0.55 + LEVELS[(this.cities.get(b.id)?.lvl ?? 1) - 1].border + this.mod(b.n, 'border') + this.bldsOf[b.n].reduce((s, x) => s + (x.city === b.id && x.type !== 'city' && x.type !== 'fort' && x.prog >= 1 ? BLD[x.type].border ?? 0 : 0), 0));
+      if (b.type === 'city') claim(b.n, b.id, b.c, 7 + N.age * 0.5 + LEVELS[(this.cities.get(b.id)?.lvl ?? 1) - 1].border + this.mod(b.n, 'border') + this.bldsOf[b.n].reduce((s, x) => s + (x.city === b.id && x.type !== 'city' && x.type !== 'fort' && x.prog >= 1 ? BLD[x.type].border ?? 0 : 0), 0));
       else if (b.type === 'fort') claim(b.n, b.city, b.c, 6 + N.age * 0.2);
     }
     for (const r of this.borders) r.fill(0);

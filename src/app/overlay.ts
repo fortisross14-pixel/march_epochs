@@ -1,4 +1,5 @@
 // The thin 2D layer over the planet: city names, health bars, unit badges, floating words, the selection box.
+import { VERSION } from './version';
 import { AGES } from '../data/base';
 import { BLD } from '../data/buildings';
 import { LINES } from '../data/units';
@@ -15,8 +16,8 @@ const P2 = new Map<string, Path2D>();
 export function iconPath(n: string): Path2D { let p = P2.get(n); if (!p) { p = new Path2D(); const s = ICONS[n] ?? ICONS['person'] ?? ''; for (const m of s.matchAll(/ d="([^"]+)"/g)) p.addPath(new Path2D(m[1])); P2.set(n, p); } return p; }
 interface Float { c: number; text: string; col: string; t: number; }
 const F = '"Alegreya Sans", sans-serif';
-const SHEET = new Image(); SHEET.src = './art/emblems.webp';
-const OBJ = new Image(); OBJ.src = './art/objects.webp';
+const SHEET = new Image(); SHEET.src = `./art/emblems.webp?v=${VERSION.id}`;
+const OBJ = new Image(); OBJ.src = `./art/objects.webp?v=${VERSION.id}`;
 export class Overlay {
   x: CanvasRenderingContext2D; floats: Float[] = []; pulses: { c: number; t: number }[] = []; private msg = ''; private msgT = 0; private rects: { id: number; x: number; y: number; w: number; h: number }[] = []; private t = 0;
   constructor(private s: Session, private cv: HTMLCanvasElement) { this.x = cv.getContext('2d')!; }

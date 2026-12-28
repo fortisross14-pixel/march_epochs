@@ -105,7 +105,9 @@ export type Ev =
   | { k: 'item'; n: number; item: string; how: 'found' | 'made' | 'taken' | 'lost'; c: number; from: number }
   | { k: 'territory' } | { k: 'grow'; n: number; c: number };
 
-export interface Settings { seed: number; size: SizeId; civ: number; diff: Difficulty; civs?: number[]; map?: MapId; }
+export interface Settings { seed: number; size: SizeId; civ: number; diff: Difficulty; civs?: number[]; map?: MapId;
+  /** How the planet is made. 1: the first, denser kind, kept for older saves. 2: forests in clumps, open ground around every start. */
+  gen?: 1 | 2; }
 /** Difficulty numbers. The human's own bonus applies to `you`; rivals use `ai`. */
 export interface DiffDef { name: string; line: string; aiRate: number; aiCost: number; aiThink: number; aiArmy: number; warStart: number; youRate: number; youHp: number; mercy: number; }
 export const DIFF: Record<Difficulty, DiffDef> = {

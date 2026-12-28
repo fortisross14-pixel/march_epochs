@@ -11,6 +11,7 @@ import { View, cellDir } from './render/view';
 import { Session } from './app/session';
 import { readSlot, settings } from './app/store';
 import { Battle } from './app/battle';
+import './app/install';
 import { beforeRefresh } from './app/version';
 import { audio } from './audio/audio';
 import { Hud } from './ui/hud';

@@ -41,3 +41,10 @@ cut('ways', 4, 4, 240, 'ways', 0.012)
 # a fifth row: the tank traps on their own, without the bunker behind them
 im = Image.open('art-src/ways.jpg').convert('RGB'); k = im.width / 2048; w = Image.open('public/art/ways.webp').convert('RGB'); o = Image.new('RGB', (960, 1200)); o.paste(w, (0, 0))
 o.paste(im.crop(tuple(round(v * k) for v in (30, 1690, 330, 1990))).resize((240, 240), Image.LANCZOS), (0, 960)); o.save('public/art/ways.webp', quality=84, method=6)
+# the app icon: the small planet with its first fire
+import os; os.makedirs('public/icons', exist_ok=True); im = Image.open('art-src/worlds.jpg').convert('RGB'); T = im.width // 4; cx, cy = T + T * 0.5, T + T * 0.5
+def icon(name, size, span, round_):
+    h = T * span / 2; t = im.crop((round(cx - h), round(cy - h), round(cx + h), round(cy + h))).resize((size, size), Image.LANCZOS)
+    if round_: m = Image.new('L', (size * 4, size * 4), 0); ImageDraw.Draw(m).rounded_rectangle((0, 0, size * 4 - 1, size * 4 - 1), size * 0.88, fill=255); t = t.convert('RGBA'); t.putalpha(m.resize((size, size), Image.LANCZOS))
+    t.save(f'public/icons/{name}.png', optimize=True)
+icon('icon-192', 192, 0.56, True); icon('icon-512', 512, 0.56, True); icon('mask-512', 512, 0.68, False); icon('apple-180', 180, 0.6, False)
