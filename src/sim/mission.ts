@@ -25,7 +25,7 @@ export interface Side {
   age?: number; /** Extra technologies known. All of the ages before are known unless `bare`. */ techs?: string[]; bare?: boolean; res?: Few; towns?: Town[]; units?: [Line, number, string, string?][];
   /** off: sits still and defends. calm: grows, trades, never starts a war. war: comes for you. */
   mode?: 'off' | 'calm' | 'war'; /** A warlike side stays home until then (seconds). */ hold?: number;
-  /** Cities it may have. */ limit?: number; /** Extra room for people. */ room?: number; gov?: string; heroes?: [spec: string, place: string, name?: string][]; /** How well it gathers. */ rate?: number;
+  /** Cities it may have. */ limit?: number; /** Extra room for people. */ room?: number; gov?: string; heroes?: [spec: string, place: string, name?: string][]; /** How well it gathers. */ rate?: number; /** Reach of its aircraft, times this. */ wing?: number;
 }
 export type Task =
   | { k: 'build'; type: string; n?: number; at?: string; r?: number } | { k: 'have'; line: Line | Line[]; n: number } | { k: 'stock'; res: Few; pay?: boolean } | { k: 'people'; n: number } | { k: 'jobs'; res: ResId; n: number } | { k: 'income'; res: ResId; n: number }
@@ -66,7 +66,7 @@ export class Mission {
   begin() {
     const g = this.g, D = this.def;
     D.sides.forEach((S, i) => {
-      const n = g.nations[i]; n.age = S.age ?? 1; n.lim = S.limit; n.room = S.room; n.pace = S.rate; n.res = [150, 170, 70, 0, 0, 0, 15].map((v) => v * (1 + (n.age - 1) * 1.1)); if (n.age > 1) n.res[3] = 60 * n.age; if (n.age > 2) n.res[4] = 60 * n.age; if (n.age > 5) n.res[5] = 200;
+      const n = g.nations[i]; n.age = S.age ?? 1; n.lim = S.limit; n.room = S.room; n.wing = S.wing; n.pace = S.mode === 'war' ? (S.rate ?? 1) * { easy: 0.42, medium: 0.58, hard: 0.82 }[g.s.diff] : S.rate; /* enemies start strong and grow slowly: time is on your side */ n.res = [150, 170, 70, 0, 0, 0, 15].map((v) => v * (1 + (n.age - 1) * 1.1)); if (n.age > 1) n.res[3] = 60 * n.age; if (n.age > 2) n.res[4] = 60 * n.age; if (n.age > 5) n.res[5] = 200;
       for (const r in S.res) n.res[RES.indexOf(r as ResId)] = S.res[r as ResId]!;
       TECHS.forEach((t, x) => { if ((!S.bare && t.age < n.age) || S.techs?.includes(t.id)) this.know(i, x); }); if (S.gov) n.gov = S.gov;
       if (i === 0 && D.deep) this.know(0, TECHS.findIndex((t) => t.id === 'navigation'), false);
@@ -78,7 +78,7 @@ export class Mission {
     for (const o of D.met ?? []) g.pair(0, o).met = true;
     for (const [o, v] of D.like ?? []) { g.op[o][0] = v; g.grudge[o][0] = v; }
     D.sides.forEach((S, i) => (S.towns ?? []).forEach((T, k) => this.town(i, T, T.cap ?? k === 0)));
-    D.sides.forEach((S, i) => { for (const [line, k, at, tag] of S.units ?? []) this.put(i, line, k, at, tag); for (const [spec, at, name] of S.heroes ?? []) this.hero(i, spec, at, name); });
+    D.sides.forEach((S, i) => { for (const [line, k, at, tag] of S.units ?? []) this.put(i, line, S.mode === 'war' && k > 1 ? Math.round(k * { easy: 0.75, medium: 1, hard: 1.25 }[g.s.diff]) : k, at, tag); for (const [spec, at, name] of S.heroes ?? []) this.hero(i, spec, at, name); });
     if (D.treasures === true) hideTreasures(g); else for (const [item, at, guard] of D.treasures || []) this.hoard(item, at, guard);
     for (const c of g.w.lairs) g.lairs.push({ c, alive: 0, next: 40 + g.rng.next() * 40 });
     g.territory(); for (const n of g.nations.slice(0, g.count)) { g.refresh(n); for (const u of g.byNation[n.id]) u.hp = u.mhp; g.assign(n); g.income(n, 0); if (n.human && !D.hand) n.auto = false; }
@@ -101,7 +101,7 @@ export class Mission {
   put(n: number, line: Line, k: number, at: string | number, tag?: string): Unit[] {
     const g = this.g, c = typeof at === 'string' ? this.at(at) : at, sea = NAVY.includes(line), ok = disc(g.w.geo, c, 5).filter((x) => (sea ? g.w.land[x] < 0 : AIR_REACH[line] || g.canStand(x)) && ![...g.units.values()].some((u) => u.c === x)), out: Unit[] = [];
     if (sea && !g.nations[n]?.tiers[line]) g.nations[n].tiers[line] = Math.max(3, g.nations[n].age);
-    for (let i = 0; i < k; i++) { const u = g.spawn(n, line, ok[i % ok.length] ?? c); if (AIR_REACH[line]) { const b = g.bldsOf[n].find((x) => x.type === 'airbase'); if (b) { u.home = b.id; u.down = true; u.fuel = 1; g.setPos(u, b.c); } } out.push(u); if (n < g.count) g.nations[n].army += LINES[line].pop; }
+    for (let i = 0; i < k; i++) { const u = g.spawn(n, line, ok[i % ok.length] ?? c); if (AIR_REACH[line]) { const b = g.bldsOf[n].filter((x) => x.type === 'airbase').sort((x, y) => dist(g.w.geo, x.c, c) - dist(g.w.geo, y.c, c))[0]; if (b) { u.home = b.id; u.down = true; u.fuel = 1; g.setPos(u, b.c); } } out.push(u); if (n < g.count) g.nations[n].army += LINES[line].pop; }
     if (tag) this.s.tags[tag] = [...(this.s.tags[tag] ?? []), ...out.map((u) => u.id)]; return out;
   }
   hero(n: number, spec: string, at: string, name?: string) { const g = this.g, h = enlist(g, n, spec, this.at(at)); if (name && HERO_NAMES[CIVS[g.nations[n].civ].id].includes(name)) h.name = name; return h; }
@@ -116,7 +116,7 @@ export class Mission {
   meet(o: number) { meet(this.g, 0, o); }
   like(o: number, v: number) { this.g.op[o][0] = Math.min(100, this.g.op[o][0] + v); this.g.grudge[o][0] += v; }
   /** Troops that march somewhere, fighting on the way. Numbers follow the difficulty unless `flat`. */
-  march(n: number, u: Troops, from: string, to: string, tag?: string, flat = false) { const g = this.g, all: Unit[] = []; for (const l in u) all.push(...this.put(n, l as Line, flat ? u[l as Line]! : Math.max(1, Math.round(u[l as Line]! * this.k)), from, tag)); this.send(all, to); return all; }
+  march(n: number, u: Troops, from: string, to: string, tag?: string, flat = false) { const g = this.g, all: Unit[] = []; for (const l in u) all.push(...this.put(n, l as Line, flat ? u[l as Line]! : Math.max(1, Math.round(u[l as Line]! * this.k)), from, tag)); this.send(all, to); const fly = all.filter((u) => AIR_REACH[u.line]); if (fly.length) this.s.tags[`fly:${to}`] = [...(this.s.tags[`fly:${to}`] ?? []), ...fly.map((u) => u.id)]; return all; }
   send(us: Unit[], to: string, k: 'amove' | 'move' = 'amove') { const g = this.g, sea = us.filter((u) => NAVY.includes(u.line)), land = us.filter((u) => !NAVY.includes(u.line)), c = this.at(to); if (land.length) g.order(land.map((u) => u.id), k, disc(g.w.geo, c, 3).find((x) => g.canStand(x)) ?? c); if (sea.length) g.order(sea.map((u) => u.id), k, disc(g.w.geo, c, 8).find((x) => g.w.land[x] < 0) ?? c); }
   tagged(tag: string): Unit[] { return (this.s.tags[tag] ?? []).map((i) => this.g.units.get(i)).filter((u): u is Unit => !!u); }
   mode(n: number, role: 'calm' | 'war', hold?: number) { const N = this.g.nations[n]; if (!N.ai) aiInit(this.g, N); N.role = role; N.hold = hold; }
@@ -125,6 +125,7 @@ export class Mission {
   owns(n: number, at: string) { return this.city(at)?.n === n; }
   handOver(at: string, to: number) { const c = this.city(at); if (c && c.n !== to) { this.g.capture(c, to, true); c.unrest = 0; } }
   near(at: string, r: number, n = 0, line?: Line[]) { const g = this.g, c = this.at(at); let k = 0; for (const u of g.byNation[n]) if ((!line || line.includes(u.line)) && dist(g.w.geo, u.c, c) <= r) k++; return k; }
+  dist(c: number, at: string) { return dist(this.g.w.geo, c, this.at(at)); }
   army(n = 0) { return this.g.byNation[n].filter((u) => !LINES[u.line].civilian && u.line !== 'scout').length; }
   built(type: string, n = 0) { let k = 0; for (const b of this.g.bldsOf[n]) if (b.type === type && b.prog >= 1) k++; return k; }
   is(goal: string) { return this.s.done[goal] !== undefined; }
@@ -136,6 +137,8 @@ export class Mission {
   flag(f: string, d = 1) { this.s.v[f] = (this.s.v[f] ?? 0) + d; }
   /** A goal reached by the story itself. */
   finish(goal: string) { this.complete(this.def.goals.find((x) => x.id === goal)!); }
+  /** You still have to win this people over: other nations cannot wipe them out first. */
+  needs(o: number) { return this.def.goals.some((G) => G.k === 'treaty' && !G.bonus && !this.is(G.id) && G.with.includes(o)); }
   lose(text: string) { if (this.g.win) return; this.s.why = text; this.g.finish(this.me, 'defeat'); }
 
   // ───────────── rules a chapter changes
@@ -165,8 +168,8 @@ export class Mission {
       case 'survive': return [Math.floor(this.t - t0), G.secs]; case 'wall': return yes(g.citiesOf(me).some((c) => c.wl >= G.lvl && (!G.at || this.city(G.at) === c)));
       case 'road': return [g.roads.filter((r) => r.k >= 1 && g.cities.get(r.a)?.n === me && g.cities.get(r.b)?.n === me).length, G.n]; case 'routes': return [n.routes.length, G.n]; case 'study': return yes(!!n.proj[G.what]);
       case 'kills': return [n.stats.kills - (this.s.v[`k:${G.id}`] ??= n.stats.kills), G.n]; case 'item': return [n.vault.length + n.heroes.reduce((a, h) => a + h.items.length, 0) + g.citiesOf(me).filter((c) => c.show).length, G.n];
-      case 'hero': return G.lv ? [Math.max(0, ...n.heroes.map((h) => h.lv)), G.lv] : [n.heroes.length, G.n ?? 1]; case 'dig': return [[...g.field.values()].filter((f) => f.n === me && f.k === G.f).length, G.n]; case 'parts': return [n.space, G.n];
-      case 'won': return yes(!!this.s.v[`won:${G.how}`]); case 'wreck': { const left = g.bldsOf[G.side].filter((b) => b.type === G.type).length, all = (this.s.v[`w:${G.id}`] ??= left); return [all - left, Math.max(1, all)]; }
+      case 'hero': return G.lv ? [Math.max(0, ...n.heroes.map((h) => h.lv)), G.lv] : [n.heroes.length, G.n ?? 1]; case 'dig': { const v = `d:${G.id}`; this.s.v[v] = Math.max(this.s.v[v] ?? 0, [...g.field.values()].filter((f) => f.n === me && f.k === G.f).length); return [this.s.v[v], G.n]; } case 'parts': return [n.space, G.n];
+      case 'won': return yes(!!this.s.v[`won:${G.how}`]); case 'wreck': { const left = g.bldsOf[G.side].filter((b) => b.type === G.type).length, all = (this.s.v[`w:${G.id}`] = Math.max(left, this.s.v[`w:${G.id}`] ?? 0)); return [all - left, Math.max(1, all)]; }
       case 'flag': return [this.s.v[G.f] ?? 0, G.n ?? 1];
     }
   }
@@ -179,12 +182,14 @@ export class Mission {
   tick() {
     const g = this.g, D = this.def; if (g.win) return;
     for (const G of this.goals) { if (this.is(G.id) || this.s.missed.includes(G.id)) continue; const [a, b] = this.progress(G); if (a >= b) this.complete(G); else if (this.left(G) === 0) { if (G.bonus) { this.s.missed.push(G.id); g.ev.push({ k: 'goal', id: G.id, what: 'missed' }); } else return this.lose(`Out of time: ${G.t.charAt(0).toLowerCase()}${G.t.slice(1)}.`); } }
+    for (const k in this.s.tags) if (k.startsWith('fly:')) { const us = this.tagged(k).filter((u) => u.down && u.o.k === 'idle' && u.fuel >= 0.95 && u.hp > u.mhp * 0.3); if (us.length) this.send(us, k.slice(4)); } // raiders refuel, then come again
     D.each?.(this); (D.beats ?? []).forEach((b, i) => { if (!this.s.fired.includes(i) && b.when(this)) { this.s.fired.push(i); b.do(this); } });
     (D.waves ?? []).forEach((w, i) => {
       const k = this.s.waves[i] ?? 0, from = w.after ? this.since(w.after) : this.t; if (from < 0 || (w.until && this.is(w.until)) || k >= (w.times ?? (w.every ? 99 : 1)) || from < w.at + k * (w.every ?? 0)) return;
       this.s.waves[i] = k + 1; const u: Troops = {}; for (const l in w.u) u[l as Line] = w.u[l as Line]! * Math.pow(w.up ?? 1, k); if (w.side >= 0 && !g.nations[w.side].alive && g.nations[w.side].cities === 0 && D.sides[w.side].towns?.length) return; this.march(w.side < 0 ? g.wild : w.side, u, w.from, w.to); if (w.warn && k === 0) this.say('!', w.warn);
     });
     if (!g.capital(this.me)?.cap) { const c = g.capital(this.me); if (c) c.cap = true; } // the first town you found is your capital
+    for (const G of D.goals) if (G.k === 'treaty' && !G.bonus && !this.is(G.id) && G.with.filter((o) => !D.sides[o].towns?.length || g.citiesOf(o).length).length < (G.n ?? G.with.length)) return this.lose('The people you needed as friends have lost their last town.');
     for (const f of D.fail ?? []) if (f.when(this)) return this.lose(f.t);
     if (!D.roam && !g.citiesOf(this.me).length && !g.byNation[this.me].some((u) => u.line === 'settler')) return this.lose('Your last town has fallen.');
     if (D.roam && !g.citiesOf(this.me).length && !g.byNation[this.me].length) return this.lose('Nobody is left to go on.');

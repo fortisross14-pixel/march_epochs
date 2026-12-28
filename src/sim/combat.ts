@@ -34,7 +34,7 @@ function advance(g: Game, u: Unit, x: number, y: number, z: number, step: number
   if (c !== u.c && !airborne(u) && !afloat(u) && solid(g, u, c) && !solid(g, u, u.c)) { // a mountain: slide along its foot. Houses are walked around on screen only, so towns can still be stormed
     const p = g.w.geo.p, bx = p[c * 3], by = p[c * 3 + 1], bz = p[c * 3 + 2], d0 = Math.hypot(ox - bx, oy - by, oz - bz), d1 = Math.hypot(u.x - bx, u.y - by, u.z - bz) || 1, f = Math.max(1, d0 / d1);
     u.x = bx + (u.x - bx) * f; u.y = by + (u.y - by) * f; u.z = bz + (u.z - bz) * f; const m = Math.hypot(u.x, u.y, u.z); u.x /= m; u.y /= m; u.z /= m; const e = nearest(g.w.geo, u.x, u.y, u.z, u.c);
-    if (e !== u.c && solid(g, u, e)) { u.x = ox; u.y = oy; u.z = oz; } else u.c = e;
+    if (e !== u.c && solid(g, u, e)) { const o = u.c * 3, h = Math.min(0.5, (step * 0.7) / (Math.hypot(ox - p[o], oy - p[o + 1], oz - p[o + 2]) * g.R + 1e-6)); u.x = ox + (p[o] - ox) * h; u.y = oy + (p[o + 1] - oy) * h; u.z = oz + (p[o + 2] - oz) * h; } else u.c = e; // wedged in a corner: back to the middle of the cell, and try again
   } else u.c = c;
   u.mv = true; u.still = 0;
   return d <= step + 0.02;
@@ -347,7 +347,7 @@ function follow(g: Game, u: Unit, step: number) {
   if (last) { if (advance(g, u, x, y, z, step)) u.pi++; }
   else {
     // cut corners: aim between this waypoint and the next
-    const e = u.path[u.pi + 1], tight = !air && [0, 1, 2, 3, 4, 5].some((k) => { const m = g.w.geo.nb[c * 6 + k]; return m >= 0 && g.w.rough[m] === 2; }); if (tight) { if (advance(g, u, x, y, z, step) || angle(g, u, x, y, z) < 0.25) u.pi++; return; } x = x * 0.62 + p[e * 3] * 0.38; y = y * 0.62 + p[e * 3 + 1] * 0.38; z = z * 0.62 + p[e * 3 + 2] * 0.38; const l = Math.hypot(x, y, z);
+    const e = u.path[u.pi + 1], tight = !air && [0, 1, 2, 3, 4, 5].some((k) => { const m = g.w.geo.nb[c * 6 + k]; return m >= 0 && (g.w.rough[m] === 2 || g.wall[m] > 0); }); if (tight) { if (advance(g, u, x, y, z, step) || angle(g, u, x, y, z) < 0.25) u.pi++; return; } x = x * 0.62 + p[e * 3] * 0.38; y = y * 0.62 + p[e * 3 + 1] * 0.38; z = z * 0.62 + p[e * 3 + 2] * 0.38; const l = Math.hypot(x, y, z);
     advance(g, u, x / l, y / l, z / l, step);
     if (u.c === c || angle(g, u, x / l, y / l, z / l) < 0.3) u.pi++;
   }
@@ -404,6 +404,7 @@ function captures(g: Game) {
     if (by < 0 || own > foe) { c.capT = Math.max(0, c.capT - 1); continue; }
     if (c.capBy !== by) { c.capBy = by; c.capT = 0; }
     b.hit = g.t; c.capT++;
+    if (c.capT >= 6 && by !== g.me && g.mission?.needs(c.n) && g.citiesOf(c.n).length < 2) { c.capT = 0; b.hp = b.mhp * 0.4; continue; } // a story still needs these people: they hold on
     if (c.capT >= 6) { const w = g.byNation[by].find((u) => (u.hero || u.near) && angle(g, u, x, y, z) < 4); g.capture(c, by); credit(g, w, 40); }
   }
 }

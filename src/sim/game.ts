@@ -194,7 +194,9 @@ export class Game {
     let same = 0; for (const u of this.byNation[n]) if (u.line === line) same++;
     const ramp = line === 'settler' ? 1 + (this.nations[n].cities - 1) * 0.45 : line === 'nuke' || line === 'missile' ? 1 : 1 + Math.max(0, same - 3) * 0.025;
     const k = (1 + this.mod(n, 'unit_cost') + (uq >= 0 ? this.civ(n).units[uq].cost ?? 0 : 0)) * ramp * this.costK(n);
-    return unitBaseCost(line, line === 'settler' || line === 'scout' ? Math.min(t, 4) : t).map((v) => Math.round((v * k) / 5) * 5);
+    const out = unitBaseCost(line, line === 'settler' || line === 'scout' ? Math.min(t, 4) : t).map((v) => Math.round((v * k) / 5) * 5);
+    if (this.nations[n].age < 3 && out[4]) { out[2] += out[4]; out[4] = 0; } // nobody digs iron yet: a chapter that hands out ships early takes stone
+    return out;
   }
   buildCostRaw(n: number, type: string): Bag { return this.buildCost(n, type, true); }
   buildCost(n: number, type: string, flat = false): Bag {
@@ -758,7 +760,7 @@ export class Game {
   roomAt(id: number): number { const b = this.blds.get(id); if (b) return b.type === 'airbase' && b.prog >= 1 ? AIR_ROOM + (b.lv - 1) * 2 : 0; return this.units.get(id)?.line === 'carrier' ? CARRIER_ROOM : 0; }
   basedAt(id: number): number { let k = 0; const n = this.blds.get(id)?.n ?? this.units.get(id)?.n ?? -1; if (n >= 0) for (const u of this.byNation[n]) if (u.home === id && AIR_REACH[u.line]) k++; return k; }
   homeCell(u: Unit): number { const b = this.blds.get(u.home); if (b) return b.n === u.n && b.type === 'airbase' ? b.c : -1; const s = this.units.get(u.home); return s && s.n === u.n ? s.c : -1; }
-  reach(u: Unit): number { return (AIR_REACH[u.line] ?? 0) * (1 + this.mod(u.n, 'air_range') + (u.tier >= 8 ? 0.35 : 0)); }
+  reach(u: Unit): number { return (AIR_REACH[u.line] ?? 0) * (1 + this.mod(u.n, 'air_range') + (u.tier >= 8 ? 0.35 : 0)) * (this.nations[u.n]?.wing ?? 1); }
   /** The closest base with a free place, for aircraft that lost theirs. */
   newHome(u: Unit, lim: number): number { let b = 0, d = lim; const see = (id: number, c: number) => { const e = dist(this.w.geo, u.c, c); if (e < d && this.basedAt(id) < this.roomAt(id)) { d = e; b = id; } }; for (const x of this.bldsOf[u.n]) if (x.type === 'airbase') see(x.id, x.c); for (const x of this.byNation[u.n]) if (x.line === 'carrier') see(x.id, x.c); return b; }
   private fly(us: Unit[], k: Order['k'], c: number, t: number) {

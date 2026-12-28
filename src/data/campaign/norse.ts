@@ -1,0 +1,192 @@
+// The Middle Ages: the people of the fjords, from the first raid to the last one.
+import type { Campaign, Chapter, Side } from '../../sim/mission';
+import { EUROPE, GRASS, NORTH, town } from './kit';
+const you = (s: Partial<Side>): Side => ({ civ: 'norse', age: 4, ...s });
+const T3 = ['fire', 'farming', 'tools', 'hunting', 'clans', 'pottery', 'taming', 'bronze', 'writing', 'wheel', 'irrigation', 'masonry', 'ironwork', 'sailing', 'laws', 'coinage', 'engineering', 'cavalry'];
+const CAST: Chapter['cast'] = { asa: ['Åsa, who steers', 'norse', 'Lagertha'], ulf: ['Ulf the Unlucky', 'norse', 'Rollo'], rag: ['Ragnar', 'norse', 'Ragnar'] };
+const NORTHSEA = (f: number): Chapter['map'] => ({ f, shelf: 9, parts: [{ coast: 'northsea', bio: EUROPE, draw: [['ridge', 0.6, [[7.6, 60], [8.6, 62.4]]], ['hills', 0.5, [[-3.4, 57], [-4.6, 57.4]]], ['hills', 0.3, [[-2, 54.4]]], ['flat', 0.9, [[-1, 53.8]]], ['flat', 0.9, [[-1.2, 51.4]]], ['flat', 0.8, [[6.2, 59.6]]], ['flat', 0.9, [[9.4, 56.2]]], ['flat', 0.9, [[2.4, 49.2]]], ['flat', 0.7, [[-0.6, 52.6]]]] }],
+  places: { Kaupang: [6.6, 59.6], Jelling: [9.4, 55.8], York: [-1.4, 54], London: [0, 51.9], Winchester: [-1.9, 51.2], Repton: [-0.9, 52.7], Boston: [0.4, 52.7], Exeter: [-4.3, 50.6], Lindisfarne: [-2.4, 56], Edinburgh: [-3.9, 56.4], Paris: [2.6, 49], Rouen: [0.9, 49.5], Dorestad: [5.4, 52], Orkney: [-3.4, 58.5], '~Sea': [2.6, 56.4], '~Fjord': [4.8, 59], '~Humber': [0.4, 54], '~Thames': [1.6, 51.9], '~Seine': [-0.4, 49.9] }, homes: ['Kaupang', 'York', 'London', 'Winchester', 'Paris', 'Edinburgh', 'Jelling', 'Dorestad'], ruins: 5, rares: [['furs', 'Kaupang'], ['silk', 'Paris'], ['gems', 'Dorestad'], ['horses', 'Winchester'], ['spices', 'London']] });
+
+const raid: Chapter = {
+  id: 'norse-1', title: 'A Poor Harvest', when: '793', where: 'The North Sea', mins: 30, maxAge: 4, map: NORTHSEA(62), look: 'Kaupang',
+  sides: [you({ leader: 'Lagertha', age: 3, bare: true, techs: T3, towns: [{ at: 'Kaupang', name: 'Kaupang', lvl: 2, pop: 16, b: 'farm*2 lumber*2 hunt house*4 quarry library barracks market mine' }], units: [['scout', 1, 'Kaupang'], ['sword', 3, 'Kaupang'], ['ranged', 1, 'Kaupang']], res: { food: 260, wood: 420, stone: 160, know: 160, iron: 160, admin: 60 }, limit: 3 }),
+    { civ: 'england', name: 'Northumbria', adj: 'Northumbrian', leader: 'Æthelred', face: ['england', 'Boudica'], color: '#c9a03a', age: 3, mode: 'off', towns: [{ at: 'Lindisfarne', name: 'Lindisfarne', lvl: 1, pop: 6, b: 'farm*2 house*2 temple' }, { at: 'York', name: 'York', lvl: 2, pop: 18, b: town(3, 2, 'barracks'), wall: 2 }], units: [['inf', 1, 'Lindisfarne'], ['inf', 3, 'York'], ['ranged', 1, 'York']] },
+    { civ: 'germany', name: 'The Danes', adj: 'Danish', leader: 'Sigfred', face: ['germany', 'Arminius'], color: '#b8433c', age: 3, mode: 'calm', towns: [{ at: 'Jelling', name: 'Jelling', lvl: 2, pop: 16, b: town(3, 2) }], units: [['inf', 3, 'Jelling'], ['sword', 2, 'Jelling']], limit: 1 }],
+  met: [2], war: [[0, 1]], like: [[2, 10]], cast: { ...CAST, sig: ['Sigfred of Denmark', 'germany', 'Arminius'] }, see: [['Kaupang', 12]],
+  story: ['The fields here are the size of blankets, and this year half of them did not come up.', 'Ulf has been across the western sea, by accident, because he is Ulf. He came back with a story. There is an island there, he says, with a house full of silver, and the men in it wear dresses and carry no swords.', 'Nobody believed him. Then he put a silver candlestick on the table.'],
+  end: 'They were home before the first frost, with silver for grain and grain for everybody.\n\nOn the other side of the sea a monk wrote that never before had such terror appeared in Britain. Åsa could not read it. She was already looking at the ships and thinking that four was not very many.',
+  goals: [
+    { id: 'dock', t: 'Build a Harbor', k: 'build', type: 'dock', point: '.b-dock', tab: 'economy', hint: 'Down in the fjord.' },
+    { id: 'ships', t: 'Build 3 longships', k: 'have', line: 'ship', n: 3, after: 'dock', point: '.u-ship', hint: 'They show the way and keep the sea clear. Soldiers can then cross on their own.' },
+    { id: 'cross', t: 'Land 5 squads near Lindisfarne', k: 'reach', at: 'Lindisfarne', n: 5, r: 8, line: ['inf', 'sword', 'ranged', 'cav'], mark: 'Lindisfarne', after: 'ships', hint: 'Select your warriors and right-click the far shore. They take to boats by themselves. Send your longships ahead: a boat full of soldiers is an easy target.' },
+    { id: 'raid', t: 'Take the silver of Lindisfarne', k: 'take', at: ['Lindisfarne'], mark: 'Lindisfarne', after: 'cross', hint: 'Afterwards you may loot it, keep it or give it back. The men of York will come either way.' },
+    { id: 'home', t: 'Store 1,400 food for the winter', k: 'stock', res: { food: 1400 }, after: 'raid', hint: 'Bought, grown or carried home.' },
+    { id: 'dane', t: 'Trade with the Danes', k: 'treaty', with: [2], pact: 'trade', bonus: true, hint: 'They have grain. They like furs.' },
+    { id: 'safe', t: 'Be done within 25 minutes', k: 'stock', res: { food: 1400 }, by: 1500, after: 'raid', bonus: true, hint: 'Before the first frost.' },
+  ],
+  beats: [
+    { when: (m) => m.t > 3, do: (m) => m.say('ulf', 'I did not get lost. I found England. It is not my fault it was in the way.') },
+    { when: (m) => m.is('ships'), do: (m) => m.say('asa', 'Flat enough to land on a beach, light enough to carry. If the wind stops, we row. If the wind gets worse, we find out who can swim.') },
+    { when: (m) => m.is('cross'), do: (m) => m.say('ulf', 'There. See? A house. Silver. Dresses. I want everybody here to say “sorry, Ulf”.') },
+    { when: (m) => m.is('raid'), do: (m) => { m.give({ admin: 60, iron: 200, food: 250 }); m.march(1, { inf: 3, cav: 2, ranged: 2 }, 'York', 'Lindisfarne'); m.say('asa', 'Quick, now. There is dust on the road from York, and it is moving faster than monks do.'); } },
+  ],
+};
+const army: Chapter = {
+  id: 'norse-2', title: 'The Great Army', when: '866', where: 'England', mins: 40, maxAge: 4, map: NORTHSEA(68), look: 'Repton',
+  sides: [you({ leader: 'Ivar', face: ['norse', 'Ragnar'], techs: ['steel'], units: [['settler', 2, 'Boston'], ['sword', 6, 'Boston'], ['inf', 3, 'Boston'], ['ranged', 4, 'Boston'], ['siege', 1, 'Boston'], ['scout', 1, 'Boston'], ['ship', 3, '~Humber']], res: { food: 700, wood: 650, stone: 260, know: 200, iron: 350, admin: 110 }, limit: 4, room: 10 }),
+    { civ: 'france', name: 'Northumbria', adj: 'Northumbrian', leader: 'Ælla', face: ['france', 'Roland'], color: '#c9a03a', age: 4, mode: 'calm', rate: 0.5, towns: [{ at: 'York', name: 'York', lvl: 2, pop: 18, b: town(3, 2, 'barracks'), wall: 2 }], units: [['inf', 3, 'York'], ['ranged', 3, 'York'], ['cav', 1, 'York']], limit: 1 },
+    { civ: 'england', name: 'Wessex', adj: 'West Saxon', leader: 'Alfred', face: ['england', 'Wellington'], color: '#b0342e', age: 4, mode: 'war', hold: 1200, rate: 0.75, towns: [{ at: 'Winchester', name: 'Winchester', lvl: 3, pop: 22, b: town(4, 3), wall: 2 }, { at: 'Exeter', name: 'Exeter', lvl: 2, pop: 14, b: town(3, 2) }], units: [['inf', 5, 'Winchester'], ['ranged', 4, 'Winchester'], ['cav', 2, 'Winchester'], ['inf', 3, 'Exeter'], ['ranged', 2, 'Exeter']], limit: 2 }],
+  met: [1, 2], cast: { ...CAST, ivar: ['Ivar the Boneless', 'norse', 'Ragnar'], alf: ['Alfred of Wessex', 'england', 'Wellington'] }, see: [['Repton', 11], ['~Humber', 7]],
+  story: ['For seventy years they came in summer and left in autumn, like swallows, only worse.', 'This time there are tents, and women, and children, and somebody has brought a cow. Three hundred ships have unloaded on the Humber and nobody is loading them again.', 'Ivar is carried everywhere on a shield because of his legs. He is the cleverest man in the army, and he would like to farm.'],
+  end: 'They drew a line across England along an old Roman road. North of it people measured in marks, argued at the Thing, and called their streets “gate”.\n\nThey still do. If you go to York, you can walk down Coppergate, where the cup makers were.',
+  goals: [
+    { id: 'camp', t: 'Found a camp at Repton', k: 'found', at: 'Repton', r: 7, mark: 'Repton', hint: 'Good soil, a river, and Mercia is too surprised to object.' },
+    { id: 'york', t: 'Take York', k: 'take', at: ['York'], mark: 'York', after: 'camp', hint: 'It has Roman walls. Build Siege Works, or starve it.' },
+    { id: 'farm', t: 'Put the army to the plough: have 10 Farms', k: 'build', type: 'farm', n: 10, after: 'york', hint: 'Swords do not grow anything.' },
+    { id: 'towns', t: 'Hold 4 towns', k: 'towns', n: 4, after: 'york', hint: 'There is a lot of empty land between York and Wessex.' },
+    { id: 'stand', t: 'Beat Alfred’s army in the field', k: 'slay', tag: 'alfred', after: 'york', hint: 'He comes out of the marshes sooner or later. Be ready.' },
+    { id: 'law', t: 'Agree on a border: learn Feudalism', k: 'tech', know: ['feudalism'], after: 'york', point: '.research', hint: 'Who owes what to whom. It has to be said aloud and remembered.' },
+    { id: 'lon', t: 'Settle in the ruins of London', k: 'found', at: 'London', r: 7, bonus: true, mark: 'London', hint: 'Nobody has lived inside the Roman walls for four hundred years.' },
+  ],
+  beats: [
+    { when: (m) => m.t > 3, do: (m) => m.say('ivar', 'I have looked at the soil. You can push a whole arm into it. At home I broke a plough on the first morning. We are staying.') },
+    { when: (m) => m.is('camp') && m.since('camp') > 240, do: (m) => { m.war(0, 1); m.say('ivar', 'The king in York sent a messenger, to ask when we are leaving. I have kept the messenger. That is a sort of answer.'); } },
+    { when: (m) => m.is('york'), do: (m) => { m.give({ iron: 200, wood: 200 }); m.say('asa', 'York has a wall, a market, a mint and drains. Drains! I am never going home.'); } },
+    { when: (m) => m.t > 740 || m.is('york'), do: (m) => { m.war(0, 2); m.say('alf', 'You have come for land, and you have run out of other people’s. Wessex will not be next.'); } },
+    { when: (m) => m.is('york') && m.since('york') > 260, do: (m) => { m.march(2, { inf: 5, ranged: 4, cav: 3, sword: 2 }, 'Winchester', 'Repton', 'alfred'); m.say('alf', 'I have been hiding in a swamp and I burned a woman’s cakes. It gave me time to think. I should like my country back.'); } },
+    { when: (m) => m.is('stand'), do: (m) => { m.peace(0, 2); m.say('alf', 'You cannot throw me out and I cannot throw you out. So let us draw a line and learn to be neighbours. I will send you a book.'); } },
+  ],
+  waves: [{ side: 2, from: 'Winchester', to: 'Repton', at: 780, every: 280, times: 5, up: 1.08, u: { inf: 1, ranged: 2 }, until: 'stand', warn: 'Men from Wessex are marching north.' }],
+};
+const paris: Chapter = {
+  id: 'norse-3', title: 'The Bridge at Paris', when: '885', where: 'The Seine', mins: 35, maxAge: 4, look: 'Rouen',
+  map: { f: 46, shelf: 5, parts: [{ coast: 'neustria', bio: EUROPE, draw: [['sea', 0.13, [[0.2, 49.45], [0.9, 49.35], [1.5, 49.05]]], ['flat', 0.5, [[2.3, 48.8]]], ['flat', 0.4, [[1.1, 49.8]]], ['flat', 0.5, [[1.7, 47.6]]], ['hills', 0.4, [[4, 47.4]]], ['woods', 0.4, [[2.6, 49.7]]]] }], places: { Paris: [2.35, 48.8], Rouen: [1, 49.8], Orleans: [1.8, 47.6], Chartres: [0.7, 48.2], Reims: [4, 49.3], '~Mouth': [-0.3, 49.7], '~River': [1.4, 49.1], Meadow: [1.7, 48.75] }, homes: ['Rouen', 'Paris', 'Orleans', 'Reims', 'Chartres'], ruins: 6, rares: [['silk', 'Orleans'], ['horses', 'Reims'], ['spices', 'Rouen']] },
+  sides: [you({ leader: 'Sigfred', face: ['norse', 'Rollo'], techs: ['steel', 'castles'], towns: [{ at: 'Rouen', name: 'Rouen camp', lvl: 2, pop: 18, b: town(3, 2, 'dock', 'barracks', 'house*2') }], units: [['sword', 6, 'Rouen'], ['inf', 4, 'Rouen'], ['ranged', 5, 'Rouen'], ['siege', 1, 'Rouen'], ['ship', 3, '~Mouth'], ['scout', 1, 'Rouen']], heroes: [['siege', 'Rouen', 'Rollo']], res: { food: 700, wood: 700, stone: 300, know: 300, iron: 400, admin: 130 }, limit: 3 }),
+    { civ: 'france', name: 'The Franks', adj: 'Frankish', leader: 'Count Odo', face: ['france', 'Roland'], age: 4, mode: 'war', hold: 1e9, rate: 0.75, towns: [{ at: 'Paris', name: 'Paris', lvl: 3, pop: 26, b: town(4, 3, 'tower*3', 'barracks'), wall: 2 }, { at: 'Orleans', name: 'Orléans', lvl: 2, pop: 14, b: town(3, 2) }, { at: 'Reims', name: 'Reims', lvl: 2, pop: 12, b: town(3, 2, 'stable') }], units: [['inf', 4, 'Paris'], ['ranged', 6, 'Paris'], ['inf', 3, 'Orleans'], ['ranged', 2, 'Orleans'], ['cav', 3, 'Reims'], ['inf', 2, 'Reims']], limit: 3 }],
+  met: [1], war: [[0, 1]], cast: { ...CAST, rollo: ['Rollo, who is too big for horses', 'norse', 'Rollo'], odo: ['Count Odo', 'france', 'Roland'] }, see: [['Rouen', 12], ['~River', 6]], ban: ['w_cathedral'],
+  story: ['There is a bridge at Paris. It is low, it is full of angry people, and it is exactly where the ships want to go.', 'Seven hundred sails are lying in the river. Behind the bridge there is all of Burgundy, unguarded, full of wine.', '“We only want to pass,” Sigfred told the bishop. The bishop asked where exactly he wanted to pass to. There was an awkward pause.'],
+  end: 'The Emperor finally arrived with a great army, looked at the situation, and paid. Seven hundred pounds of silver, and permission to go and rob somebody else.\n\nParis never forgave him. They made Odo king instead. And Rollo stayed. The land at the river mouth was named after his people: Normandy.',
+  goals: [
+    { id: 'orl', t: 'Take Orléans', k: 'take', at: ['Orleans'], mark: 'Orleans', hint: 'So that nobody can bring Paris help from the south.' },
+    { id: 'eng', t: 'Build 5 siege engines', k: 'have', line: 'siege', n: 5, point: '.b-siegeworks', tab: 'military', hint: 'Mangonels against the towers. Keep swords beside them.' },
+    { id: 'ring', t: 'Stand 14 squads before Paris for 5 minutes', k: 'flag', f: 'ring', n: 300, after: 'eng', mark: 'Paris', hint: 'Close to the city, all together. The count goes on where it stopped if you are pushed back. If you can storm Paris, that settles it as well.' },
+    { id: 'relief', t: 'Beat the army that comes to help', k: 'slay', tag: 'relief', after: 'ring', hint: 'The Emperor is slow, and there are a great many of him.' },
+    { id: 'storm', t: 'Take Paris itself', k: 'take', at: ['Paris'], bonus: true, mark: 'Paris', hint: 'Nobody did, in the end. You could.' },
+  ],
+  each: (m) => { const n = m.s.v.ring ?? 0; if (m.is('eng') && n < 300) { if (m.owns(0, 'Paris')) m.s.v.ring = 300; else if (m.near('Paris', 13, 0, ['inf', 'sword', 'ranged', 'cav', 'siege', 'light']) >= 14) m.flag('ring'); if (m.s.v.ring === 120) m.say('odo', 'We have eaten the horses. Yesterday we ate something else and did not ask. We are still here.'); } },
+  beats: [
+    { when: (m) => m.t > 3, do: (m) => m.say('rollo', 'Two hundred men on that bridge. I counted. They have boiling oil and a very rude bishop. I like them.') },
+    { when: (m) => m.is('orl'), do: (m) => { m.give({ food: 400, iron: 150 }); m.say('ulf', 'Orléans is ours, and I have hardly been hit by anything.'); } },
+    { when: (m) => m.is('ring'), do: (m) => { m.march(1, { cav: 5, inf: 4, ranged: 3, sword: 2 }, 'Reims', 'Meadow', 'relief'); m.say('asa', 'Banners in the east. Many. Gold ones. I think that is the actual Emperor.'); } },
+  ],
+  waves: [{ side: 1, from: 'Orleans', to: 'Rouen', at: 420, every: 270, times: 5, up: 1.08, u: { cav: 1, inf: 2, ranged: 1 }, until: 'orl', warn: 'Frankish riders are looking for your camp.' }],
+};
+const iceland: Chapter = {
+  id: 'norse-4', title: 'Fire and Ice', when: '874', where: 'Iceland', mins: 30, maxAge: 4, look: 'Reykjavik',
+  map: { f: 60, shelf: 5, parts: [{ coast: 'iceland', bio: (lo, la, m) => (la > 63.9 && la < 65.2 && lo > -20.4 && lo < -16 ? 10 : m > 0.5 ? 2 : m > 0.28 ? 9 : 8), draw: [['ridge', 0.3, [[-19.6, 64.6], [-17, 64.5]]], ['hills', 0.3, [[-18.6, 65.3], [-16, 65.2]]], ['paint', 0.6, [[-21.3, 64.2], [-20.4, 63.8]], GRASS], ['flat', 0.5, [[-21.2, 64.2], [-20.2, 63.85]]], ['flat', 0.5, [[-18.2, 65.8]]], ['paint', 0.4, [[-18.2, 65.8]], GRASS], ['flat', 0.4, [[-15, 64.6]]], ['land', 0.5, [[-22, 64.1]]]] }], places: { Reykjavik: [-21.4, 64.2], Thingvellir: [-20.6, 64.7], Akureyri: [-18.2, 65.75], Skalholt: [-19.9, 63.95], East: [-14.8, 64.7], Hekla: [-19, 64.2], '~Bay': [-22.8, 64.4], Westfjords: [-22.4, 65.7] }, homes: ['Reykjavik', 'Akureyri', 'Skalholt', 'East', 'Westfjords'], ruins: 7, trees: 0.6, rares: [['whales', 'Akureyri'], ['furs', 'East'], ['sulphur', 'Hekla']] },
+  sides: [you({ name: 'The settlers', adj: 'Settler', leader: 'Ingolf', face: ['norse', 'Rollo'], techs: ['rotation'], units: [['settler', 2, 'Reykjavik'], ['scout', 1, 'Reykjavik'], ['inf', 1, 'Reykjavik'], ['ship', 1, '~Bay']], res: { food: 480, wood: 520, stone: 120, know: 60, iron: 150, admin: 90 }, limit: 4, room: 8 }),
+    { civ: 'england', name: 'The hermits', adj: 'Hermit', leader: 'Brother Finn', face: ['england', 'Boudica'], color: '#d8d8c8', age: 3, mode: 'off', towns: [{ at: 'East', name: 'Papey', lvl: 1, pop: 5, b: 'farm*2 house temple' }] }],
+  met: [], cast: { ...CAST, ing: ['Ingolf', 'norse', 'Rollo'], finn: ['Brother Finn', 'england', 'Boudica'] }, see: [['Reykjavik', 9]], ban: ['w_cathedral', 'fort'],
+  story: ['The king of Norway wants taxes. Ingolf wants to be somewhere the king of Norway is not.', 'When the coast came in sight he threw two carved door posts overboard and swore to live wherever they washed up. It took three years to find them. His slaves thought the place looked terrible.', 'There is smoke coming out of the ground. Nothing here has ever been afraid of a person. There is no king. There is nothing at all.'],
+  end: 'Every summer they all came to the same plain, where the ground was slowly tearing itself in two, and stood on a rock and argued until they had laws. No king, no army. One man knew all the laws by heart and shouted them.\n\nIt is still going. It is the oldest parliament in the world.',
+  goals: [
+    { id: 'found', t: 'Found Reykjavik', k: 'found', at: 'Reykjavik', mark: 'Reykjavik', hint: 'It means Smoky Bay.' },
+    { id: 'look', t: 'Explore the island: 700 places', k: 'explore', n: 700, after: 'found', hint: 'Set the scout to explore. Ships see the coast.' },
+    { id: 'farm', t: 'Have 8 Farms before the first real winter', k: 'build', type: 'farm', n: 8, by: 720, after: 'found' },
+    { id: 'three', t: 'Settle 3 valleys', k: 'towns', n: 3, after: 'found', hint: 'The north and the south have grass. The middle is ice and bad temper.' },
+    { id: 'folk', t: 'Reach 70 citizens', k: 'people', n: 70, after: 'farm' },
+    { id: 'law', t: 'Learn Laws of the land: Feudalism and Guilds', k: 'tech', know: ['feudalism', 'guilds'], after: 'three', point: '.research', hint: 'No king means somebody has to write it down.' },
+    { id: 'thing', t: 'Call the Althing: 250 administration', k: 'stock', res: { admin: 250 }, pay: true, after: 'three', mark: 'Thingvellir', hint: 'Offices. Everybody comes, everybody talks.' },
+    { id: 'monk', t: 'Trade with the hermits', k: 'treaty', with: [1], pact: 'trade', bonus: true, after: 'look', hint: 'Somebody got here before you, to be alone.' },
+  ],
+  beats: [
+    { when: (m) => m.t > 3, do: (m) => m.say('ulf', 'We passed good land for three years to live on a lava field because of a door post. I just want that said.') },
+    { when: (m) => m.seen('East'), do: (m) => { m.meet(1); m.like(1, 25); m.say('finn', 'Oh no. People. We rowed for two weeks in a leather boat to get away from people. Well. Would you like some cheese?'); } },
+    { when: (m) => m.t > 780, do: (m) => { m.harm('Skalholt', 16, 0.45); m.harm('Reykjavik', 9, 0.25); m.say('asa', 'The mountain has opened. It is raining stones and the noon is black. Get the animals inside, and then get inside with them.'); } },
+    { when: (m) => m.is('three'), do: (m) => m.say('ing', 'Two men quarrelled over a stranded whale today. Nobody could say who was right. We need some rules, or one very large whale.') },
+  ],
+};
+const vinland: Chapter = {
+  id: 'norse-5', title: 'Further', when: '1000', where: 'Greenland and beyond', mins: 35, maxAge: 4, look: 'Brattahlid', deep: true,
+  map: { f: 54, shelf: 6, parts: [{ coast: 'greenland', th: 0.5, on: [40, 24], bio: (lo, la, m) => (la < 61.6 || lo < -48 ? (m > 0.5 ? 2 : 9) : 10), draw: [['flat', 0.8, [[-45.4, 61.2]]], ['land', 0.8, [[-45.6, 61]]], ['paint', 0.9, [[-45.4, 61.2]], GRASS], ['flat', 0.6, [[-51, 64.4]]]] }, { coast: 'vinland', th: 0.66, on: [-22, 6], bio: NORTH, draw: [['flat', 1, [[-56, 51.2]]], ['land', 0.8, [[-55.8, 51.4]]], ['flat', 1, [[-60, 46.4]]]] }], places: { Brattahlid: [-45.5, 61.2], Vestri: [-51, 64.4], Vinland: [-56, 51.2, 1], Hop: [-60.4, 46.4, 1], Markland: [-60.4, 53.6, 1], '~Fjord': [-46.6, 59.7], '~Landing': [-54.6, 52.2, 1], '~Ice': [-50.5, 60.8] }, homes: ['Brattahlid', 'Vestri', 'Vinland', 'Hop'], ruins: 8, trees: 1, rares: [['whales', 'Vestri'], ['spices', 'Vinland'], ['furs', 'Markland']] },
+  sides: [you({ name: 'Greenland', adj: 'Greenlander', leader: 'Leif Eriksson', face: ['norse', 'Ragnar'], age: 4, techs: ['rotation'], towns: [{ at: 'Brattahlid', name: 'Brattahlíð', lvl: 2, pop: 14, b: 'farm*3 lumber hunt house*3 quarry library barracks market' }], units: [['scout', 1, 'Brattahlid'], ['sword', 2, 'Brattahlid'], ['ranged', 1, 'Brattahlid']], res: { food: 360, wood: 240, stone: 200, know: 160, iron: 200, admin: 90 }, limit: 3 }),
+    { civ: 'inca', name: 'The people of the bay', adj: 'Beothuk', leader: 'The woman with the red cloak', face: ['inca', 'Cura Ocllo'], color: '#c4452f', age: 2, mode: 'calm', towns: [{ at: 'Hop', name: 'The long houses', lvl: 2, pop: 14, b: 'farm*2 hunt*3 house*4 barracks' }], units: [['ranged', 5, 'Hop'], ['inf', 3, 'Hop']], limit: 1 }],
+  met: [], cast: { ...CAST, leif: ['Leif Eriksson', 'norse', 'Ragnar'], red: ['The woman with the red cloak', 'inca', 'Cura Ocllo'], freya: ['Freydís', 'norse', 'Lagertha'] }, see: [['Brattahlid', 10]], ban: ['w_cathedral', 'fort', 'capital'],
+  story: ['Leif’s father named this place Greenland. “People will come if it has a good name,” he said. It is mostly ice.', 'There is no wood here. None. Every beam came from Norway. And there is a man in the harbor who was blown off course and saw a coast in the west with trees down to the water. He did not even land! He wanted to get home to his father.', 'Leif has bought the man’s ship. He did not haggle.'],
+  end: 'They stayed three winters. Then they went home, because there were too few of them, and because they had not been the first ones there.\n\nThe houses fell in and grass grew over them. Nobody else came for five hundred years. When they finally dug there, they found a cloak pin, and a spindle, and one iron nail.',
+  goals: [
+    { id: 'dock', t: 'Build a Harbor', k: 'build', type: 'dock', point: '.b-dock', tab: 'economy' },
+    { id: 'ship', t: 'Fit out 2 ships', k: 'have', line: 'ship', n: 2, after: 'dock', point: '.u-ship' },
+    { id: 'land', t: 'Find the land with the trees', k: 'reach', at: '~Landing', n: 1, line: ['ship'], r: 9, after: 'ship', hint: 'South-west, past the ice. Keep the sun on your left in the morning.', mark: '~Ice' },
+    { id: 'vin', t: 'Found a settlement there', k: 'found', at: 'Vinland', r: 9, mark: 'Vinland', after: 'land', hint: 'Settlers can cross on their own once the way is known.' },
+    { id: 'wood', t: 'Gather 2,200 wood', k: 'stock', res: { wood: 2200 }, after: 'vin', hint: 'This is what you came for. Lumber Camps under those trees.' },
+    { id: 'meet', t: 'Live beside the people of the bay', k: 'treaty', with: [1], pact: 'trade', after: 'vin', hint: 'Red cloth and milk are worth more to them than iron. Give first.' },
+    { id: 'win', t: 'Last 8 minutes in the new country', k: 'hold', at: ['Vinland'], secs: 480, after: 'vin', hint: 'Homes, fields, a palisade.' },
+    { id: 'peace', t: 'Never fight them', k: 'flag', f: 'peace', after: 'vin', bonus: true, hint: 'It nearly went right.' },
+  ],
+  each: (m) => { if (m.is('win') && !m.s.v.peace && !m.g.pair(0, 1).war) m.flag('peace'); if (m.s.shown.peace !== undefined && m.g.pair(0, 1).war && !m.s.missed.includes('peace')) m.s.missed.push('peace'); },
+  beats: [
+    { when: (m) => m.t > 3, do: (m) => m.say('leif', 'He saw a new country and did not go ashore. I have been awake all night thinking about it. How do you not go ashore?') },
+    { when: (m) => m.is('land'), do: (m) => { m.reveal('Vinland', 7); m.say('ulf', 'Trees. Trees! I am hugging one. Somebody has found grapes. Or berries. We are calling them grapes.'); } },
+    { when: (m) => m.is('vin'), do: (m) => { m.meet(1); m.like(1, 8); m.say('red', 'Nine boats of skin were counted yesterday, and one of wood, very large. We put down our bundles and waited to see what your people would do with their hands.'); } },
+    { when: (m) => m.is('vin') && m.since('vin') > 240 && !m.is('meet'), do: (m) => { m.march(1, { ranged: 3, inf: 2 }, 'Hop', 'Vinland'); m.say('freya', 'One of ours tried to stop one of theirs from taking an axe. Now there are boats. Lots of boats. Give me that sword.'); } },
+    { when: (m) => m.is('meet'), do: (m) => { m.give({ wood: 300, food: 200 }); m.say('red', 'The red cloth is good. The milk is strange and good. The animal that shouts is only strange. Come again when it is quiet.'); } },
+  ],
+};
+const rivers: Chapter = {
+  id: 'norse-6', title: 'The River Road', when: '907', where: 'From the Baltic to the Black Sea', mins: 40, maxAge: 4, look: 'Novgorod',
+  map: { f: 54, shelf: 4, parts: [{ coast: 'rus', bio: (_o, la, m) => (la > 57 ? (m > 0.4 ? 8 : 2) : la > 50 ? (m > 0.45 ? 3 : 2) : m > 0.6 ? 2 : 6), draw: [['sea', 0.3, [[30.4, 59.6], [31.2, 58.6]]], ['sea', 0.26, [[30.8, 49.6], [32.6, 48.4], [34.6, 47.6], [33, 46.4]]], ['flat', 1.2, [[31, 57.8]]], ['flat', 1.2, [[30.2, 50.8]]], ['flat', 1.2, [[31.6, 54.4]]], ['flat', 1, [[27.4, 43.6]]], ['flat', 1.4, [[38.6, 48.6]]]] }], places: { Novgorod: [31.6, 57.8], Smolensk: [31.8, 54.6], Kyiv: [29.6, 50.8], Polotsk: [27.8, 55.6], Miklagard: [28.2, 44.2], Steppe: [38, 48.4], Bulgar: [40.6, 55], '~North': [28, 59.8], '~Black': [32, 44.8] }, homes: ['Novgorod', 'Smolensk', 'Kyiv', 'Polotsk', 'Miklagard', 'Bulgar'], ruins: 8, rares: [['furs', 'Novgorod'], ['silk', 'Miklagard'], ['horses', 'Steppe'], ['spices', 'Bulgar'], ['gems', 'Polotsk']] },
+  sides: [you({ name: 'The Rus', adj: 'Rus', leader: 'Oleg', face: ['norse', 'Rollo'], techs: ['steel', 'guilds'], towns: [{ at: 'Novgorod', name: 'Novgorod', lvl: 3, pop: 24, b: town(4, 3, 'dock'), wall: 1 }], units: [['sword', 4, 'Novgorod'], ['inf', 2, 'Novgorod'], ['ranged', 2, 'Novgorod'], ['scout', 1, 'Novgorod'], ['settler', 1, 'Novgorod']], res: { food: 700, wood: 700, stone: 300, know: 300, iron: 300, admin: 140 }, limit: 5 }),
+    { civ: 'russia', name: 'Kyiv', adj: 'Kyivan', leader: 'Olha', face: ['russia', 'Olga'], color: '#4a90c0', age: 3, mode: 'calm', towns: [{ at: 'Kyiv', name: 'Kyiv', lvl: 2, pop: 18, b: town(3, 2, 'stable') }], units: [['inf', 3, 'Kyiv'], ['ranged', 3, 'Kyiv']], limit: 1 },
+    { civ: 'greece', name: 'The Emperor’s City', adj: 'Byzantine', leader: 'Leo the Wise', face: ['greece', 'Themistocles'], color: '#8a4fb0', age: 4, mode: 'calm', towns: [{ at: 'Miklagard', name: 'Miklagard', lvl: 3, pop: 34, b: town(4, 4, 'dock', 'tower*2'), wall: 3 }], units: [['inf', 6, 'Miklagard'], ['ranged', 6, 'Miklagard'], ['cav', 3, 'Miklagard']], limit: 1 },
+    { civ: 'mongols', name: 'The Pechenegs', adj: 'Pecheneg', leader: 'Khan Kurya', face: ['mongols', 'Jebe'], color: '#a8763a', age: 3, mode: 'off' }],
+  met: [], war: [[0, 3]], cast: { ...CAST, oleg: ['Oleg', 'norse', 'Rollo'], olha: ['Olha of Kyiv', 'russia', 'Olga'], leo: ['Leo the Wise', 'greece', 'Themistocles'] }, see: [['Novgorod', 12]], ban: ['w_cathedral'],
+  story: ['There is a city in the south so rich that its roofs are gold. It has a hundred names. Up here it is just called Miklagard: the Big City.', 'Between it and you there are four rivers, seven waterfalls, and a stretch where the ships must be carried through a forest on logs. And riders, who know exactly which stretch that is.', 'Åsa has rowed it once. She came home with a silk shirt and has not stopped talking about it.'],
+  end: 'Oleg nailed his shield to the gate of Miklagard. Not in anger. To say: we were here, and we have a contract.\n\nThe contract still exists. It has rules for shipwrecks, and for what a merchant may eat, and it says that the Rus may have baths as often as they like.',
+  goals: [
+    { id: 'south', t: 'Explore the river road to Kyiv', k: 'see', at: ['Smolensk', 'Kyiv'], mark: ['Smolensk', 'Kyiv'], hint: 'Straight south through the forest.' },
+    { id: 'smo', t: 'Found Smolensk at the portage', k: 'found', at: 'Smolensk', r: 8, mark: 'Smolensk', hint: 'Where the ships are carried from one river to the next.' },
+    { id: 'kyiv', t: 'Become allies with Kyiv', k: 'treaty', with: [1], pact: 'ally', after: 'south', hint: 'Olha is polite and forgets nothing.' },
+    { id: 'road', t: 'Build a road from Novgorod to Smolensk', k: 'road', n: 1, after: 'smo', point: '.c-road', hint: 'Logs, mostly.' },
+    { id: 'mik', t: 'Reach Miklagard and trade with it', k: 'treaty', with: [2], pact: 'trade', after: 'kyiv', mark: 'Miklagard', hint: 'Send a scout south past the steppe. Bring good gifts: they have seen everything.' },
+    { id: 'rou', t: 'Run 4 trade routes', k: 'routes', n: 4, after: 'mik', hint: 'A Market in each Town.' },
+    { id: 'rich', t: 'Earn 2,000 food and 300 administration', k: 'stock', res: { food: 2000, admin: 300 }, after: 'mik', hint: 'Silver, silk, and a great many receipts.' },
+    { id: 'pech', t: 'Win 20 fights against the riders', k: 'kills', n: 20, bonus: true, hint: 'They come for the portage.' },
+  ],
+  beats: [
+    { when: (m) => m.t > 3, do: (m) => m.say('asa', 'They have a fork there. A little golden one, just for eating. I thought it was for hair. Come on, I will show you.') },
+    { when: (m) => m.seen('Kyiv'), do: (m) => { m.meet(1); m.like(1, 15); m.say('olha', 'Northmen. My late husband trusted a neighbour once. I dealt with the neighbour. With doves, and fire. Would you like some honey wine?'); } },
+    { when: (m) => m.is('kyiv'), do: (m) => { m.reveal('Miklagard', 6); m.meet(2); m.say('olha', 'I will send word to the Emperor. He is wise, it says so in his name. Do not touch the fire they keep in jars.'); } },
+    { when: (m) => m.is('mik'), do: (m) => { m.give({ admin: 150, know: 300 }); m.say('leo', 'You may come in fifty at a time, without weapons, through one gate. You will be given bread, wine, fish and baths. Please do use the baths.'); } },
+  ],
+  waves: [{ side: 3, from: 'Steppe', to: 'Smolensk', at: 420, every: 210, times: 9, up: 1.1, u: { cav: 2, light: 2 }, until: 'rich', warn: 'Riders from the steppe are waiting at the portage.' }],
+};
+const three: Chapter = {
+  id: 'norse-7', title: 'Seven Feet of Ground', when: '1066', where: 'England', mins: 55, maxAge: 5, map: NORTHSEA(60), look: 'Kaupang',
+  sides: [you({ name: 'Norway', adj: 'Norwegian', leader: 'Harald Hardrada', face: ['norse', 'Rollo'], techs: ['steel', 'chivalry', 'castles', 'feudalism'], gov: 'monarchy', towns: [{ at: 'Kaupang', name: 'Bergen', lvl: 3, pop: 30, b: town(4, 4, 'palace', 'dock', 'barracks'), wall: 2 }, { at: 'Orkney', name: 'Orkney', lvl: 1, pop: 7, b: 'farm*2 house*2 dock' }], units: [['sword', 6, 'Kaupang'], ['inf', 4, 'Kaupang'], ['ranged', 4, 'Kaupang'], ['cav', 1, 'Kaupang'], ['siege', 1, 'Kaupang'], ['ship', 4, '~Fjord'], ['scout', 1, 'Kaupang']], heroes: [['shield', 'Kaupang', 'Rollo'], ['siege', 'Kaupang', 'Lagertha']], res: { food: 1200, wood: 1100, stone: 600, know: 600, iron: 800, admin: 220 }, limit: 6 }),
+    { civ: 'england', leader: 'Harold Godwinson', face: ['england', 'Wellington'], age: 4, mode: 'war', hold: 1500, rate: 0.85, towns: [{ at: 'London', name: 'London', lvl: 3, pop: 28, b: town(4, 3, 'dock'), wall: 2 }, { at: 'Winchester', name: 'Winchester', lvl: 2, pop: 16, b: town(4, 2) }, { at: 'York', name: 'York', lvl: 2, pop: 16, b: town(4, 2, 'barracks'), wall: 2 }], units: [['sword', 5, 'London'], ['inf', 6, 'London'], ['ranged', 4, 'London'], ['inf', 3, 'Winchester'], ['ranged', 2, 'Winchester'], ['inf', 4, 'York'], ['ranged', 4, 'York']], limit: 4 },
+    { civ: 'france', name: 'Normandy', adj: 'Norman', leader: 'William', face: ['france', 'Vauban'], color: '#3f6fd0', age: 4, mode: 'calm', rate: 0.9, towns: [{ at: 'Rouen', name: 'Rouen', lvl: 3, pop: 26, b: town(4, 3, 'dock', 'stable'), wall: 2 }], units: [['cav', 5, 'Rouen'], ['ranged', 5, 'Rouen'], ['inf', 5, 'Rouen']], limit: 2 },
+    { civ: 'norse', name: 'Scotland', adj: 'Scottish', leader: 'Malcolm', face: ['england', 'Boudica'], color: '#5a9a5a', age: 4, mode: 'calm', towns: [{ at: 'Edinburgh', name: 'Edinburgh', lvl: 2, pop: 14, b: town(4, 2) }], units: [['inf', 3, 'Edinburgh'], ['ranged', 2, 'Edinburgh']], limit: 1 }],
+  met: [1, 2, 3], war: [[0, 1]], like: [[3, 25], [2, -10]], cast: { ...CAST, har: ['Harald Hardrada', 'norse', 'Rollo'], god: ['Harold Godwinson', 'england', 'Wellington'], will: ['William of Normandy', 'france', 'Vauban'], tos: ['Tostig, the other brother', 'england', 'Drake'] }, see: [['Kaupang', 12], ['Orkney', 8]],
+  story: ['Harald has fought in Sicily, Jerusalem and Bulgaria. He has blinded an emperor and written poems about it. He is fifty-one and he has just been promised England by a man who does not own it.', 'There are three men who think they are king over there. One is sitting on the chair. One is building ships in Normandy. One is you.', 'Someone asked the one on the chair how much of England he would give Harald. “Seven feet of ground,” he said. “Or a bit more, since he is so tall.”'],
+  end: 'That was the last of the great northern fleets. Three hundred ships went out and, in the other telling of this story, twenty-four came back.\n\nIn yours, a tall old man sat down on a chair in London, tried it, and said it was smaller than he had expected. Åsa went to look for the silver. She found a candlestick. She put it back.',
+  goals: [
+    { id: 'york', t: 'Take York', k: 'take', at: ['York'], ally: true, mark: 'York', hint: 'Ships ahead, then the whole army in one go. Engines for the walls.' },
+    { id: 'bridge', t: 'Stand at Stamford Bridge', k: 'slay', tag: 'huscarl', after: 'york', hint: 'Harold has marched his whole army north in four days. Stay together, stay near York.' },
+    { id: 'choose', t: 'Settle things with Normandy', k: 'flag', f: 'norman', after: 'bridge', mark: 'Rouen', hint: 'Make William an ally before he sails, sink his fleet, or beat him on the beach.' },
+    { id: 'lon', t: 'Take London', k: 'take', at: ['London'], ally: true, mark: 'London', after: 'bridge' },
+    { id: 'win', t: 'Take Winchester', k: 'take', at: ['Winchester'], ally: true, mark: 'Winchester', after: 'bridge' },
+    { id: 'scot', t: 'Win Scotland as an ally', k: 'treaty', with: [3], pact: 'ally', bonus: true, hint: 'Malcolm does not like anyone from the south.' },
+    { id: 'cap', t: 'Never lose a commander', k: 'flag', f: 'cap', bonus: true, after: 'york' },
+  ],
+  each: (m) => { const g = m.g; if (m.is('bridge') && !m.s.v.norman) { const t = m.s.tags.norman; if (g.pair(0, 2).ally || (t && !m.tagged('norman').length)) { m.flag('norman'); if (g.pair(0, 2).ally) m.say('will', 'Half of England, a proper treaty, and no swimming in October. My wife will be pleased. She is making a very long carpet about it.'); } } if (g.nations[0].heroes.some((h) => h.back > 0) && m.s.shown.cap !== undefined && !m.s.missed.includes('cap')) m.s.missed.push('cap'); if (m.is('lon') && m.is('win') && !m.s.missed.includes('cap') && !m.s.v.cap) m.flag('cap'); },
+  beats: [
+    { when: (m) => m.t > 3, do: (m) => m.say('har', 'One more. Then I shall sit down and be old. Åsa, how many ships have we got? No, do not tell me. Go.') },
+    { when: (m) => m.t > 60, do: (m) => m.say('tos', 'My brother is guarding the wrong coast. He is waiting for the Norman. Go for York, and I shall hold the door. I have always wanted to hold the door on my brother.') },
+    { when: (m) => m.is('york'), do: (m) => { m.march(1, { sword: 6, inf: 5, ranged: 3 }, 'London', 'York', 'huscarl'); m.give({ iron: 300, food: 300 }); m.say('god', 'Two hundred miles in four days. My feet are bleeding and I am in a very bad mood. Come out, old man.'); } },
+    { when: (m) => m.is('bridge') && !m.g.pair(0, 2).ally, do: (m) => { m.say('will', 'So he went north. And the wind has turned to the south this very morning. I do believe God is a Norman.'); } },
+    { when: (m) => m.is('bridge') && m.since('bridge') > 200 && !m.g.pair(0, 2).ally, do: (m) => { m.war(2, 0); m.war(2, 1); m.march(2, { cav: 5, ranged: 4, inf: 4 }, 'Rouen', 'Winchester', 'norman'); m.march(2, { ship: 3 }, '~Seine', '~Thames', 'norman'); m.say('asa', 'Sails in the south. Not ours, not Harold’s. They have horses on those boats. Who brings horses on a boat?'); } },
+  ],
+  waves: [{ side: 1, from: 'London', to: 'York', at: 300, every: 260, times: 6, after: 'bridge', up: 1.12, u: { sword: 2, inf: 2, ranged: 2 }, until: 'lon', warn: 'The English are raising another army.' }],
+};
+export const NORSE: Campaign = { id: 'norse', age: 4, civ: 'norse', name: 'The Whale Road', who: 'The Norse', kind: 'Raiding, settling and trading', line: 'A bad harvest and a silver candlestick start three hundred years of going to see what is over there.', art: ['homelands', 6], chapters: [raid, army, paris, iceland, vinland, rivers, three] };

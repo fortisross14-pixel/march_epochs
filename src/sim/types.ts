@@ -59,11 +59,11 @@ export interface Nation {
   starve: number; trade: number[]; // trade: price pressure per resource
   heroes: Hero[]; vault: string[];
   /** Campaign only: how a side behaves, when it may set out, and what it is allowed. */
-  role?: 'off' | 'calm' | 'war'; hold?: number; lim?: number; room?: number; pace?: number;
+  role?: 'off' | 'calm' | 'war'; hold?: number; lim?: number; room?: number; pace?: number; /** Reach of its aircraft, times this. */ wing?: number;
   space: number; spaceP: number; flight: number; ecoT: number; bad: number;
   ai: AIState | null; stats: { kills: number; lost: number; built: number; taken: number; wars: number }; hist: number[];
 }
-export interface AIState {
+export interface AIState { /** Runs the towns only: somebody else leads the army. */ townsOnly?: boolean;
   t: number; plan: 'war' | 'science' | 'trade' | 'dipl'; target: number; warT: number; staging: number; wave: number[]; mode: 'peace' | 'gather' | 'attack' | 'defend';
   aggr: number; tradeK: number; sci: number; exp: number; loyal: number; offerT: number; threat: number; noRes: number; focus: number; launched: number; polT?: number;
 }

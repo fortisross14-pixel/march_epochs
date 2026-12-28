@@ -220,7 +220,7 @@ const metal: Chapter = {
     { when: (m) => m.is('techs'), do: (m) => m.say('asha', 'Red stone alone is soft. Black stone alone is soft. Together, in a hot enough fire… I need more charcoal. And quiet. I am not going to get quiet, am I?') },
     { when: (m) => m.is('thames'), do: (m) => { m.give({ food: 120, wood: 100, stone: 60 }); if (m.owns(2, 'Tin') || m.owns(0, 'Tin')) m.flag('tin'); m.say('wenna', 'Home. They left their furnace. It is still warm. Come and look at this, Asha.'); } },
   ],
-  waves: [{ side: 1, from: 'Ferry', to: 'Plain', at: 260, every: 210, times: 12, up: 1.13, u: { inf: 2, ranged: 1 }, until: 'thames', warn: 'The Axe Lords are marching on The Plain.' }, { side: 1, from: 'Copper', to: 'Tin', at: 600, every: 300, times: 6, u: { inf: 2, sword: 1 }, until: 'thames', warn: 'They are moving on Tin Cove as well.' }],
+  waves: [{ side: 1, from: 'Ferry', to: 'Plain', at: 260, every: 230, times: 12, up: 1.08, u: { inf: 2, ranged: 1 }, until: 'thames', warn: 'The Axe Lords are marching on The Plain.' }, { side: 1, from: 'Copper', to: 'Tin', at: 600, every: 300, times: 6, u: { inf: 2, sword: 1 }, until: 'thames', warn: 'They are moving on Tin Cove as well.' }],
   fail: [{ when: (m) => !m.owns(0, 'Plain'), t: 'The Plain has fallen, and the circle with it.' }],
 };
 export const STONE: Campaign = { id: 'stone', age: 1, civ: 'mali', name: 'The First Fire', who: 'The Embers', kind: 'Learn the game', line: 'One tribe carries its fire from the Rift Valley to the edge of the world, and learns to melt stone.', art: ['ages', 0], chapters: [rift, herd, teeth, walk, smoke, stones, metal] };

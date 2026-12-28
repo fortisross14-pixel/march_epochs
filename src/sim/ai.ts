@@ -36,6 +36,7 @@ export function aiThink(g: Game, n: Nation) {
   economy(g, n, cities, save);
   army(g, n, save);
   roles(g, n, cities);
+  if (ai.townsOnly) return;
   command(g, n, cities);
   entrench(g, n, cities, save); smokeOut(g, n); raid(g, n); drill(g, n); burn(g, n, cities);
   war(g, n, cities);

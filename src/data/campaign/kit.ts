@@ -11,5 +11,5 @@ export const AMERICA: Bio = (lo, la, m) => (lo < -103 ? (la < 37 ? (m > 0.6 ? ST
 /** Buildings of a grown town. Size 1 is a village, 4 a capital. */
 export function town(age: number, size: 1 | 2 | 3 | 4, ...more: string[]): string {
   const b: string[] = [`farm*${size + 1}`, `lumber${size > 2 ? '*2' : ''}`, `house*${size * 2}`]; if (size > 1) b.push(`quarry${size > 3 ? '*2' : ''}`, 'barracks'); if (age > 1 && size > 1) b.push('library', 'granary', 'market'); if (age > 2) b.push(`mine${size > 2 ? '*2' : ''}`); if (age > 2 && size > 2) b.push('temple', 'office', 'stable'); if (age > 2 && size > 3) b.push('university', 'siegeworks'); if (age > 3 && size > 2) b.push('foundry'); if (age > 5 && size > 1) b.push('oilwell'); if (age > 5 && size > 3) b.push('refinery');
-  return [...b, ...more].join(' ');
+  return [...more, ...b].join(' '); // the special ones first, while there is room
 }
