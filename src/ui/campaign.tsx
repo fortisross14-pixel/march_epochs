@@ -10,16 +10,19 @@ import { current, nextOf, openAll, progress, setDiff, unlocked } from '../app/pr
 import { settings, setSetting } from '../app/store';
 import { audio } from '../audio/audio';
 import type { Session } from '../app/session';
+import type { SaveMeta } from '../sim/save';
 import { Art, Bar, Btn, Face, Icon, Leader, Scene, WORLD, span, type Sheet } from './bits';
 
 /** A face from the painted portraits, for a side or someone who speaks. */
 export const Portrait = ({ who, s }: { who: [name: string, civ: string, commander?: string]; s: number }) => <span class="leader" style={{ width: `${s}px`, height: `${s}px`, '--c': CIVS[CIV_IX[who[1]]].color } as never}>{who[2] ? <Face civ={CIV_IX[who[1]]} name={who[2]} s={s} /> : <Leader civ={CIV_IX[who[1]]} s={s} badge={false} />}</span>;
 const sideName = (x: Side) => x.name ?? CIVS[CIV_IX[x.civ]].name;
 
-export function CampaignScreen({ play, back }: { play: (id: string) => void; back: () => void }) {
-  const all = CHAPTERS(), P = progress.value, sel = useSignal(current()), f = chapterOf(sel.value)!, C = f.c, ch = f.ch, open = unlocked(ch.id), box = useRef<HTMLDivElement>(null);
+export function CampaignScreen({ play, back, saves, load }: { play: (id: string) => void; back: () => void; saves: (SaveMeta & { id: string })[]; load: (slot: string) => void }) {
+  const mine = saves.filter((x) => x.mission && chapterOf(x.mission)).sort((a, b) => b.at - a.at);
+  const all = CHAPTERS(), P = progress.value, touched = useSignal(false), last = saves[0]?.mission && chapterOf(saves[0].mission) && !P.done[saves[0].mission] ? saves[0].mission : '', sel = useSignal(last || current()), f = chapterOf(sel.value)!, C = f.c, ch = f.ch, open = unlocked(ch.id), kept = mine.find((x) => x.mission === ch.id), box = useRef<HTMLDivElement>(null);
   useEffect(() => { box.current?.querySelector('.camp.on')?.scrollIntoView({ block: 'nearest' }); }, []);
-  const pick = (id: string) => { sel.value = id; audio.play('page'); };
+  useEffect(() => { if (last && !touched.value) sel.value = last; }, [last]); // the saves arrive a moment later
+  const pick = (id: string) => { touched.value = true; sel.value = id; audio.play('page'); };
   return <div class="newg camps"><section class="panel"><header><h2>Campaigns</h2><div class="sub dim">{Object.keys(P.done).length} of {all.reduce((a, c) => a + c.chapters.length, 0)} chapters finished</div><Btn class="sq close" label="Back" onClick={back}><Icon n="cancel" s={16} /></Btn></header><div class="cgrid">
     <div class="clist" ref={box}>{all.map((c) => { const k = c.chapters.filter((x) => P.done[x.id]).length, on = c.id === C.id, ok = unlocked(c.chapters[0].id); return <Btn key={c.id} class={`camp ${ok ? '' : 'shut'}`} on={on} onClick={() => pick((c.chapters.find((x) => !P.done[x.id]) ?? c.chapters[0]).id)}><Art sheet="ages" i={c.age - 1} s={58} round /><span><em>{AGES[c.age - 1].name}</em><b>{c.name}</b><i class="cpips">{c.chapters.map((x) => <i key={x.id} class={P.done[x.id] ? 'on' : ''} />)}</i></span>{!ok && <Icon n="padlock" s={18} />}{k === c.chapters.length && <Icon n="crown" s={20} c="var(--gold)" />}</Btn>; })}</div>
     <div class="cmid"><div class="chead"><Scene sheet={C.art[0] as Sheet} i={C.art[1]} /><div><h3>{C.name}</h3><p>{C.who}. {C.kind}.</p></div></div><p class="cline">{C.line}</p>
@@ -28,7 +31,8 @@ export function CampaignScreen({ play, back }: { play: (id: string) => void; bac
       {ch.sides.length > 1 && open && <div class="cfaces">{ch.sides.slice(1).map((x, i) => <span key={i}><Portrait who={['', x.face?.[0] ?? x.civ, x.face?.[1]]} s={44} /><b>{sideName(x)}</b></span>)}</div>}
       <p class="cmins"><Icon n="hourglass" s={17} /> About {ch.mins} to {Math.round((ch.mins * 1.5) / 5) * 5} minutes</p>
       <div class="seg wide">{(Object.keys(DIFF) as Difficulty[]).map((k) => <Btn key={k} on={P.diff === k} onClick={() => { setDiff(k); audio.play('click'); }}>{DIFF[k].name}</Btn>)}</div>
-      <Btn class="gold big go" disabled={!open} onClick={() => { audio.play('war', 0.5); play(ch.id); }}>{P.done[ch.id] ? 'Play again' : 'Begin the chapter'}</Btn>
+      {kept && <Btn class="gold big go" onClick={() => { audio.play('war', 0.5); load(kept.id); }}>Continue <small>{Math.max(1, Math.round(kept.t / 60))} min in, {DIFF[kept.diff as Difficulty]?.name}</small></Btn>}
+      <Btn class={`big go ${kept ? '' : 'gold'}`} disabled={!open} onClick={() => { audio.play('war', 0.5); play(ch.id); }}>{kept ? 'Start over' : P.done[ch.id] ? 'Play again' : 'Begin the chapter'}</Btn>
       <label class="openall"><input type="checkbox" checked={!!P.all} onChange={(e) => openAll(e.currentTarget.checked)} /> Open every chapter</label></div></div></section></div>;
 }
 
