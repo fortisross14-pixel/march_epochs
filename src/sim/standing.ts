@@ -14,7 +14,7 @@ export function points(g: Game, n: number): Point[] {
   const N = g.nations[n], a0 = g.s.span?.[0] ?? 1; let know = 0, towns = 0, crowns = 0; TECHS.forEach((t, i) => { if (N.techs[i] && t.age >= a0) know++; });
   for (const c of g.cities.values()) if (c.n === n) { towns += c.free ? 2 : 4 + c.lvl; if (c.cap && c !== g.home(n)) crowns++; }
   const won = g.bldsOf[n].filter((b) => b.prog >= 1 && BLD[b.type].cat === 'wonder').length;
-  return [{ id: 'age', name: 'Ages', v: (N.age - a0) * 10 }, { id: 'know', name: 'Technologies', v: know * 2 }, { id: 'towns', name: 'Towns', v: towns }, { id: 'people', name: 'People', v: Math.round((N.pop + N.army) / 4) }, { id: 'wonder', name: 'Wonders', v: won * 10 }, { id: 'crowns', name: 'Capitals taken', v: crowns * 20 }];
+  return [{ id: 'age', name: 'New ages', v: (N.age - a0) * 10 }, { id: 'know', name: 'New technologies', v: know * 2 }, { id: 'towns', name: 'Towns', v: towns }, { id: 'people', name: 'People', v: Math.round((N.pop + N.army) / 4) }, { id: 'wonder', name: 'Wonders', v: won * 10 }, { id: 'crowns', name: 'Capitals taken', v: crowns * 20 }];
 }
 export const standing = (g: Game, n: number) => (g.nations[n].alive ? points(g, n).reduce((s, p) => s + p.v, 0) : 0);
 export const ranking = (g: Game) => g.nations.slice(0, g.count).filter((n) => n.alive).map((n) => ({ n: n.id, v: standing(g, n.id) })).sort((a, b) => b.v - a.v || g.nations[b.n].gdp - g.nations[a.n].gdp);
