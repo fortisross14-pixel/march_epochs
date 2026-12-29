@@ -8,6 +8,8 @@ import { unitPic } from '../app/portrait';
 import { audio } from '../audio/audio';
 import { armyOf, craft, give, heroCost, heroOf, heroUnit, hire, itemCost, takeBack, whyNotCraft, whyNotGive, whyNotHire } from '../sim/heroes';
 import { decide, freeTo, lootOf, roadCost, roadTo, startRoad, startWall, wallCost, wallNext, whyNotRoad, whyNotWall } from '../sim/works';
+import { mastered } from '../sim/mastery';
+import type { Fate } from '../sim/works';
 import type { Building, City, Hero } from '../sim/types';
 import { Art, Bar, Btn, Cost, Face, Icon, Leader, Res, Tip, fmt, mid } from './bits';
 type P = { s: Session };
@@ -71,10 +73,11 @@ export function CityWorks({ s, city }: { s: Session; city: City }) { void s.tick
 
 // ───────────── after taking a city
 export function FateBox({ s }: P) { void s.tick.value;
-  const g = s.g, ch = g.choices[0], c = ch && g.cities.get(ch.city); if (!ch || !c) return null; const to = freeTo(g, ch), nm = to >= 0 ? mid(g.civ(to).name) : '', back = to === ch.from, go = (f: 'keep' | 'loot' | 'free') => () => { decide(g, ch, f); audio.play(f === 'loot' ? 'coin' : f === 'free' ? 'meet' : 'click'); s.bump(); };
+  const g = s.g, ch = g.choices[0], c = ch && g.cities.get(ch.city); if (!ch || !c) return null; const to = freeTo(g, ch), nm = to >= 0 ? mid(g.civ(to).name) : '', back = to === ch.from, go = (f: Fate) => () => { decide(g, ch, f); audio.play(f === 'loot' ? 'coin' : f === 'free' ? 'meet' : 'click'); s.bump(); };
   return <section class="fate"><Leader civ={g.nations[ch.from].civ} s={74} /><div><h3>{c.name} is yours</h3><p class="dim">What happens to its {c.pop} people?</p><div class="row">
     <Btn class="small gold" onClick={go('keep')} tip={() => <Tip t="Keep it" line="The city joins your nation. Expect unrest for a while." />}><Art sheet="war" i={WAR.keep} s={64} />Keep it</Btn>
     <Btn class="small red" onClick={go('loot')} tip={() => <Tip t="Loot it" line="Take everything of value. Half the people leave, and the world remembers."><Cost c={lootOf(g, ch)} /></Tip>}><Art sheet="war" i={WAR.loot} s={64} />Loot it</Btn>
+    {mastered(g, g.me, 'vassal') && <Btn class="small" onClick={go('vassal')} tip={() => <Tip t="Make it a vassal" line="Its ruler stays, nobody revolts, and it sends you squads. You cannot build there." />}><span class="fic"><Icon n="kneeling" s={44} /></span>Vassal</Btn>}{mastered(g, g.me, 'tribute') && g.nations[ch.from].alive && <Btn class="small" onClick={go('tribute')} tip={() => <Tip t="Return it for tribute" line="Peace, and a fifth of their income for six minutes." />}><span class="fic"><Icon n="coins-pile" s={44} /></span>For tribute</Btn>}
     {to >= 0 && <Btn class="small" onClick={go('free')} tip={() => <Tip t={back ? 'Hand it back' : `Free it for ${nm}`} line={back ? 'The war ends and they pay you a third of their stock.' : 'Its founders get it back and will not forget it.'}><p class="good">Everyone thinks better of you</p></Tip>}><Art sheet="war" i={WAR.free} s={64} />{back ? 'Return it for peace' : `Free it for ${nm}`}</Btn>}</div></div><Bar k={1 - (g.t - ch.t) / 90} h={3} /></section>;
 }
 void BLD;

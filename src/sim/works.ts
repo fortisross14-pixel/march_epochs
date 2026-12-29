@@ -4,6 +4,7 @@ import { LEVELS } from '../data/buildings';
 import { WALLS, WALL_R } from '../data/heroes';
 import { LINES } from '../data/units';
 import { dropField } from './field';
+import { mastered, takeTribute } from './mastery';
 import { makePeace } from './diplomacy';
 import type { Game } from './game';
 import { disc, dist } from './geo';
@@ -39,7 +40,7 @@ export function whyNotWall(g: Game, city: City): string {
   if (busy(g, city)) return busy(g, city); if (city.unrest > 0) return 'Unrest'; if (g.t - g.blds.get(city.b)!.hit < 6) return 'Not during an attack';
   return g.can(city.n, wallCost(g, city)) ? '' : 'Not enough resources';
 }
-export const busy = (g: Game, city: City): string => (g.blds.get(city.b)!.prog < 1 ? 'Still being founded' : city.up >= 0 ? 'The town is growing first' : city.job === 'wall' ? 'Builders are on the walls' : city.job === 'road' ? 'Builders are on the road' : '');
+export const busy = (g: Game, city: City): string => (city.free ? 'They rule themselves' : city.move ? 'The town is moving' : g.blds.get(city.b)!.prog < 1 ? 'Still being founded' : city.up >= 0 ? 'The town is growing first' : city.job === 'wall' ? 'Builders are on the walls' : city.job === 'road' ? 'Builders are on the road' : '');
 export function startWall(g: Game, city: City): boolean {
   if (whyNotWall(g, city)) return false; const w = wallNext(g, city)!; g.pay(city.n, wallCost(g, city)); raise(g, city, 0.03); city.job = 'wall'; city.jp = 0; city.jl = w.lvl; g.assign(g.nations[city.n]); return true;
 }
@@ -98,7 +99,7 @@ export function cutRoad(g: Game, by: number, c: number) {
 }
 
 // ───────────── what to do with a city you just took
-export type Fate = 'keep' | 'loot' | 'free';
+export type Fate = 'keep' | 'loot' | 'free' | 'vassal' | 'tribute';
 /** Who gets the city if you let it go: its founders, or the side you took it from in exchange for peace. */
 export function freeTo(g: Game, ch: { city: number; from: number }): number { const c = g.cities.get(ch.city); if (!c) return -1; const by = c.n, f = c.first; if (f !== by && f !== ch.from && g.nations[f].alive && !g.pair(f, by).war) return f; return g.nations[ch.from].alive ? ch.from : -1; }
 export function lootOf(g: Game, ch: { city: number; from: number }): Bag {
@@ -106,8 +107,10 @@ export function lootOf(g: Game, ch: { city: number; from: number }): Bag {
   for (let r = 0; r < NRES; r++) if ((r < 3 || r === 3 && me.age >= 2 || r === 4 && me.age >= 3 || r === 5 && me.age >= 6)) o[r] = Math.round((base * (r < 2 ? 1 : 0.6) + (F.alive ? F.res[r] * 0.12 : 0)) / 5) * 5; return o;
 }
 export function decide(g: Game, ch: { city: number; from: number }, f: Fate) {
-  g.choices = g.choices.filter((x) => x.city !== ch.city); const c = g.cities.get(ch.city); if (!c) return; const by = c.n, me = g.nations[by]; if (f === 'keep') return;
-  if (f === 'loot') {
+  g.choices = g.choices.filter((x) => x.city !== ch.city); const c = g.cities.get(ch.city); if (!c) return; const by = c.n, me = g.nations[by]; if (f === 'keep') return; if ((f === 'vassal' || f === 'tribute') && (!mastered(g, by, f) || (f === 'tribute' && !g.nations[ch.from].alive))) return;
+  if (f === 'vassal') { c.free = 'vassal'; c.unrest = 0; c.levy = 0; for (const b of g.bldsOf[by]) if (b.city === c.id) { b.workers = 0; b.q = []; } me.bad = Math.max(0, me.bad - 5); g.refresh(me); g.assign(me); }
+  else if (f === 'tribute') { g.capture(c, ch.from, true); c.unrest = 20; takeTribute(g, by, ch.from, true); }
+  else  if (f === 'loot') {
     const b = lootOf(g, ch); b.forEach((v, i) => { me.res[i] += v; if (g.nations[ch.from].alive) g.nations[ch.from].res[i] *= 0.88; });
     c.pop = Math.max(2, Math.floor(c.pop * 0.5)); if (c.lvl > 1) c.lvl--; c.unrest = 130; me.bad = Math.min(60, me.bad + 6); g.grudge[ch.from][by] -= 15; const cb = g.blds.get(c.b)!; g.rehp(cb); g.terrDirty = true; g.refresh(me); g.assign(me);
   } else {

@@ -1,3 +1,5 @@
+import { MASTERIES } from '../data/mastery';
+import { openAge, ruled, whyNotMaster } from '../sim/mastery';
 import { loot } from '../sim/spies';
 // First steps. One goal at a time, then short reminders when something is clearly missing.
 import { AGES } from '../data/base';
@@ -41,11 +43,12 @@ const NEXT = (s: Session): [string, string] | null => {
   if (n.age >= 5) { const c = [...g.cities.values()].find((x) => (x.first === g.me || x.was === g.me) && g.hostile(g.me, x.n)); if (c && !g.byNation[g.me].some((u) => u.line === 'guer')) return [`${c.name} is under the enemy`, 'Train Guerrillas in the Barracks and hide them in its buildings.']; }
   if (n.age >= 5 && g.bldsOf[g.me].some((b) => b.type === 'office' && b.prog >= 1) && !g.byNation[g.me].some((u) => u.line === 'spy')) for (let o = 0; o < g.count; o++) if (o !== g.me && g.nations[o].alive && g.pair(g.me, o).met && !g.pair(g.me, o).ally && loot(g, g.me, o).length >= 3) return ['Others know more than you', 'Train Spies in an Office, then right-click a foreign Library or University.'];
   { const c = g.citiesOf(g.me).find((x) => x.blk); if (c && !g.byNation[g.me].some((u) => u.line === 'ship' || u.line === 'capital')) return [`${c.name} is cut off from the sea`, 'Build warships in the Harbor and drive the enemy fleet away.']; }
+  if (openAge(g, g.me) && g.t > 150 && MASTERIES.some((m) => m.age === openAge(g, g.me) && !whyNotMaster(g, g.me, m.id))) return ['Choose a Mastery', 'Press O. One of three new actions is yours to pick.'];
   const up = g.citiesOf(g.me).find((c) => !g.whyNotLevel(c)); if (up) return [`${up.name} can grow`, `Select it and make it a ${up.lvl === 1 ? 'Town' : 'City'}.`];
   if (n.vault.length && n.heroes.length) return ['Something in the treasury', 'Press J and give it to a commander.'];
   if (g.hoards.some((h) => g.explored[g.me][h.c] && !h.guard)) return ['A treasure nobody guards', 'Look for the chest on the map and send a squad.'];
   if (n.age >= 2 && !n.dec && n.govT <= 0 && has(s, 'palace') && n.gov === 'chiefdom') return ['Choose a government', 'Open the Court with K.'];
-  if (n.cities < n.cityLimit && n.age >= 2 && n.age < 7) return ['Room for another city', `You may have ${n.cityLimit}. Train Settlers.`]; if (n.age >= 7) return ['Choose how to win', 'Open Victory to compare the four ways.'];
+  if (ruled(g, g.me) < n.cityLimit && n.age >= 2 && n.age < 7) return ['Room for another city', `You may have ${n.cityLimit}. Train Settlers.`]; if (n.age >= 7) return ['Choose how to win', 'Open Victory to compare the four ways.'];
   return n.age < 8 && !g.whyNotAge(g.me) ? [`The ${AGES[n.age].name} awaits`, 'You can afford to advance now.'] : null;
 };
 export function Advisor({ s }: { s: Session }) { void s.tick.value;

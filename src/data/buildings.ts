@@ -45,6 +45,7 @@ const B: BuildingDef[] = [
   { id: 'bunker', name: 'Bunker', cat: 'front', age: 7, cost: bag({ stone: 320, iron: 160 }), time: 20, hp: 1500, line: 'Machine guns behind concrete. Troops beside it are covered. Bullets hardly scratch it.', icon: 'bunker', need: 'flat', attack: 15, range: 4.6, perCity: 4 },
   { id: 'wall', name: 'Wall', cat: 'wall', age: 1, cost: bag({}), time: 0, hp: 420, line: 'Part of the town wall. Order walls from the town itself.', icon: 'stone-wall', need: 'flat' },
   { id: 'gate', name: 'Gate', cat: 'wall', age: 1, cost: bag({}), time: 0, hp: 330, line: 'Opens for your people and your friends. The weakest point.', icon: 'medieval-gate', need: 'flat' },
+  { id: 'camp', name: 'Legion Camp', cat: 'wall', age: 3, cost: bag({}), time: 0, hp: 620, line: 'Feeds and heals your troops, and shoots at whoever comes close.', icon: 'barracks-tent', need: 'flat', attack: 10, range: 4 },
   // Victory buildings
   { id: 'un', name: 'United Nations', cat: 'wonder', age: 7, cost: bag({ stone: 1200, know: 1500, iron: 600 }), time: 75, hp: 1500, line: 'Opens elections for President of the planet.', icon: 'peace-dove', need: 'flat', tech: 'treaty', unique: true, eff: { relations: 8 }, lvl: 3 },
   { id: 'stock', name: 'Stock Exchange', cat: 'wonder', age: 7, cost: bag({ stone: 700, know: 900, iron: 500 }), time: 60, hp: 1000, line: 'Makes the economic victory much easier.', icon: 'chart', need: 'flat', tech: 'global', perNation: 1, eff: { trade: 0.25, routes: 2 }, lvl: 3 },

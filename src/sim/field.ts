@@ -7,6 +7,7 @@ import { disc, dist } from './geo';
 import { ringOf } from './works';
 import type { Game } from './game';
 import type { City, Dig, Field, Unit } from './types';
+import { mastered, water, wetNext } from './mastery';
 import { F_GAME, F_NONE, F_OIL, F_ORE, F_ROCK, F_TREES } from './world';
 
 /** Things on wheels, tracks or air cushions. */
@@ -23,26 +24,26 @@ export function fieldCost(g: Game, n: number, k: FieldKind, cells = 1): Bag {
 export const fieldHp = (g: Game, n: number, k: FieldKind) => FIELD[k].hp * Math.pow(1.22, Math.max(0, g.nations[n].age - FIELD[k].age)) * (1 + g.mod(n, 'city_hp') * 0.5);
 const engineer = (g: Game, n: number, c: number, r: number) => g.byNation[n].some((u) => u.line === 'eng' && u.rout <= 0 && dist(g.w.geo, u.c, c) <= r);
 export function whyNotField(g: Game, n: number, k: FieldKind, c: number): string {
-  const w = g.w, d = FIELD[k]; if (g.nations[n].age < d.age) return `Needs the ${AGES[d.age - 1].name}`;
+  const w = g.w, d = FIELD[k]; if (k === 'canal' && !mastered(g, n, 'canal')) return 'Not one of your Masteries'; if (g.nations[n].age < d.age) return `Needs the ${AGES[d.age - 1].name}`;
   if (w.land[c] < 0) return 'Needs dry land'; if (w.rough[c] === 2) return 'Too steep'; if (g.bAt[c]) return 'Occupied'; if (g.road[c]) return 'Keep the road clear'; if (w.rare[c] >= 0) return 'Keep this for a Trading House'; if (w.feat[c] === F_ORE || w.feat[c] === F_OIL) return 'Keep this for a mine or well';
   if (g.field.has(c) || g.digs.some((x) => x.cells.includes(c))) return 'Already dug here';
   for (let i = 0; i < 6; i++) { const m = w.geo.nb[c * 6 + i]; if (m >= 0 && g.wall[m] === 2) return 'Keep the gate clear'; }
-  const o = g.owner[c]; if (o !== n) { if (o >= 0 && !g.hostile(n, o) && !friend(g, n, o)) return 'Not your land'; if (!engineer(g, n, c, ENG_REACH)) return 'Outside your borders. Bring Engineers'; }
+  const o = g.owner[c]; if (o !== n) { if (o >= 0 && !g.hostile(n, o) && !friend(g, n, o)) return 'Not your land'; if (k === 'canal') return 'Outside your borders'; if (!engineer(g, n, c, ENG_REACH)) return 'Outside your borders. Bring Engineers'; }
   return '';
 }
 export const fieldsOf = (g: Game, n: number) => { let k = 0; for (const f of g.field.values()) if (f.n === n) k++; for (const d of g.digs) if (d.n === n) k += d.cells.length - d.at; return k; };
 /** The part of a drawn line that can really be dug. */
-export const digCells = (g: Game, n: number, k: FieldKind, cells: number[]) => cells.filter((c, i) => cells.indexOf(c) === i && !whyNotField(g, n, k, c)).slice(0, Math.min(LINE_MAX, Math.max(0, FIELD_MAX - fieldsOf(g, n))));
+export const digCells = (g: Game, n: number, k: FieldKind, cells: number[]) => { let o = cells.filter((c, i) => cells.indexOf(c) === i && !whyNotField(g, n, k, c)); if (k === 'canal') { const wet: number[] = []; for (const c of o) if (wetNext(g, c, wet)) wet.push(c); o = wet; } return o.slice(0, Math.min(LINE_MAX, Math.max(0, FIELD_MAX - fieldsOf(g, n)))); };
 export function startDig(g: Game, n: number, k: FieldKind, line: number[]): Dig | string {
-  const cells = digCells(g, n, k, line); if (!cells.length) return (line.length && whyNotField(g, n, k, line[0])) || `Your people look after ${FIELD_MAX} at most`;
+  const cells = digCells(g, n, k, line); if (!cells.length) return (line.length && whyNotField(g, n, k, line[0])) || (k === 'canal' && fieldsOf(g, n) < FIELD_MAX ? 'Start at the water or at another canal' : '') || `Your people look after ${FIELD_MAX} at most`;
   const cost = fieldCost(g, n, k, cells.length); if (!g.can(n, cost)) return 'Not enough resources'; g.pay(n, cost);
   const d: Dig = { id: g.nextId++, n, k, cells, at: 0, p: 0, crew: 0 }; g.digs.push(d); g.assign(g.nations[n]); return d;
 }
 export function stopDig(g: Game, d: Dig) { const c = fieldCost(g, d.n, d.k, d.cells.length - d.at); c.forEach((v, i) => (g.nations[d.n].res[i] += v * 0.8)); g.digs = g.digs.filter((x) => x !== d); g.assign(g.nations[d.n]); }
 export function putField(g: Game, n: number, k: FieldKind, c: number): Field {
-  const hp = fieldHp(g, n, k), F: Field = { c, n, k, hp, mhp: hp, sp: 0 }; g.field.set(c, F); g.fk[c] = FIELD_IX[k]; if ([F_TREES, F_ROCK, F_GAME].includes(g.w.feat[c])) g.w.feat[c] = F_NONE; g.ev.push({ k: 'field', c, n, f: k, on: true, boom: false }); return F;
+  const hp = fieldHp(g, n, k), F: Field = { c, n, k, hp, mhp: hp, sp: 0 }; g.field.set(c, F); g.fk[c] = FIELD_IX[k]; if ([F_TREES, F_ROCK, F_GAME].includes(g.w.feat[c])) g.w.feat[c] = F_NONE; g.ev.push({ k: 'field', c, n, f: k, on: true, boom: false }); if (k === 'canal') water(g); return F;
 }
-export function dropField(g: Game, c: number, boom = false) { const F = g.field.get(c); if (!F) return; g.field.delete(c); g.fk[c] = 0; g.ev.push({ k: 'field', c, n: F.n, f: F.k, on: false, boom }); }
+export function dropField(g: Game, c: number, boom = false) { const F = g.field.get(c); if (!F) return; g.field.delete(c); g.fk[c] = 0; if (F.k === 'canal') water(g); g.ev.push({ k: 'field', c, n: F.n, f: F.k, on: false, boom }); }
 /** Shells, tracks and spades wear a work down. */
 export function hurtField(g: Game, c: number, dmg: number) { const F = g.field.get(c); if (!F || F.k === 'mine') return; F.hp -= dmg; if (F.hp <= 0) dropField(g, c, true); }
 
@@ -58,7 +59,7 @@ export function digTick(g: Game, pace: number[], dt: number) {
 }
 /** Extra cost of walking onto a field work, for finding a way. 0: nothing special. */
 export function fieldToll(g: Game, n: number, c: number, veh: boolean): number {
-  const F = g.field.get(c); if (!F || friend(g, n, F.n) || !g.hostile(n, F.n) || !knowsOf(g, n, F)) return 0;
+  const F = g.field.get(c); if (!F || friend(g, n, F.n) || !g.hostile(n, F.n) || !knowsOf(g, n, F) || F.k === 'canal') return 0;
   return F.k === 'trench' ? 1.2 : F.k === 'wire' ? (veh ? 0.4 : 3) : F.k === 'trap' ? (veh ? 24 : 0.4) : 9;
 }
 export const barred = (g: Game, u: Unit, c: number) => { if (g.fk[c] !== 3 || !vehicle(u)) return false; const F = g.field.get(c)!; return !friend(g, u.n, F.n) && (u.n >= g.count || g.hostile(u.n, F.n)); };

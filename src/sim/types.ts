@@ -24,6 +24,8 @@ export interface Unit {
   sky: number;                            // 1 in the plane, then down to 0 under the parachute
   jam: number;                            // frozen by hackers until
   guard: number;                          // a beast that guards a treasure: its cell + 1
+  load?: number;                          // settlers on the move: the town they carry, or -1 for a free town
+  hired?: boolean;                        // a free company: wants wages, takes no room
 }
 export interface Field { c: number; n: number; k: FieldKind; hp: number; mhp: number; sp: number; } // sp: nations that found this mine, as bits
 export interface Dig { id: number; n: number; k: FieldKind; cells: number[]; at: number; p: number; crew: number; eng?: number; lost?: number; }
@@ -44,6 +46,8 @@ export interface Building {
   ms: number;                             // guided missiles in store (workers counts the atomic ones)
 }
 export interface City {
+  free?: 'colony' | 'vassal';             // rules itself: no workers, no orders, but it sends goods
+  move?: number; levy?: number;           // the settlers on their way to its new place; seconds since the last squad
   wl: number; gap: number;                // walls: level 0-3, and pieces missing
   job: '' | 'wall' | 'road'; jp: number; jl: number; // what the whole town is building, its progress, the wall level it will be
   show: string;                           // treasure on display
@@ -60,6 +64,7 @@ export interface Nation {
   routes: Route[]; wants: Record<number, number>; /* what the player asked each partner city for */ tradeV: number; gdp: number; power: number; land: number;
   starve: number; trade: number[]; // trade: price pressure per resource
   heroes: Hero[]; vault: string[];
+  mastery: string[]; rest: Record<string, number>; owed?: number; turns: Turn[]; ageAt: number; // chosen Masteries, when each can be used again, unpaid wages
   /** Campaign only: how a side behaves, when it may set out, and what it is allowed. */
   role?: 'off' | 'calm' | 'war'; hold?: number; lim?: number; room?: number; pace?: number; /** Reach of its aircraft, times this. */ wing?: number;
   space: number; spaceP: number; flight: number; ecoT: number; bad: number;
@@ -67,12 +72,16 @@ export interface Nation {
 }
 export interface AIState { /** Runs the towns only: somebody else leads the army. */ townsOnly?: boolean;
   t: number; plan: 'war' | 'science' | 'trade' | 'dipl'; target: number; warT: number; staging: number; wave: number[]; mode: 'peace' | 'gather' | 'attack' | 'defend';
-  aggr: number; tradeK: number; sci: number; exp: number; loyal: number; offerT: number; threat: number; noRes: number; focus: number; launched: number; polT?: number;
+  aggr: number; tradeK: number; sci: number; exp: number; loyal: number; offerT: number; threat: number; noRes: number; focus: number; launched: number; polT?: number; wish?: string; lessonT?: number;
 }
 export type Treaty = 'open' | 'trade' | 'pact' | 'ally';
 export interface Pair { met: boolean; war: boolean; open: boolean; trade: boolean; pact: boolean; ally: boolean; truce: number; since: number; }
-export interface Offer { id: number; from: number; to: number; kind: OfferKind; t: number; res?: number; amt?: number; }
-export type OfferKind = 'peace' | 'open' | 'trade' | 'pact' | 'ally' | 'gift' | 'demand';
+export interface Offer { id: number; from: number; to: number; kind: OfferKind; t: number; res?: number; amt?: number; tech?: number; }
+export type OfferKind = 'peace' | 'open' | 'trade' | 'pact' | 'ally' | 'gift' | 'demand' | 'lesson';
+export interface Tribute { from: number; to: number; until: number; cut?: number; }
+/** A Turning Point in a nation's life. */
+export interface Turn { id: string; at: number; ans?: 'pay' | 'fight' | 'share'; hit?: boolean; over?: boolean; who?: number; to?: number; foes?: number[]; last?: number; }
+export interface League { against: number; members: number[]; until: number; }
 export interface UN { b: number; next: number; round: number; last: { cand: number[]; votes: number[]; by: number[] } | null; }
 export interface Win { n: number; kind: 'conquest' | 'diplomacy' | 'economy' | 'space' | 'defeat' | 'mission'; t: number; }
 
@@ -101,7 +110,9 @@ export type Ev =
   | { k: 'win'; win: Win }
   | { k: 'alert'; n: number; kind: 'attack' | 'starve' | 'winter' | 'pop' | 'idle' | 'rout' | 'crash'; c: number }
   | { k: 'walls'; n: number; city: number; lvl: number; fresh: boolean } | { k: 'road'; n: number; a: number; b: number; on: boolean } | { k: 'roads' }
-  | { k: 'fate'; n: number; from: number; city: number; f: 'keep' | 'loot' | 'free'; to: number }
+  | { k: 'fate'; n: number; from: number; city: number; f: 'keep' | 'loot' | 'free' | 'vassal' | 'tribute'; to: number }
+  | { k: 'turning'; n: number; id: string; what: 'news' | 'answer' | 'hit' | 'kill' | 'loss' | 'sent' | 'end'; ans?: 'pay' | 'fight' | 'share'; amt?: number } | { k: 'league'; what: 'form' | 'join' | 'leave' | 'end'; n: number; against: number }
+  | { k: 'mastery'; n: number; id: string } | { k: 'verb'; n: number; id: string; c: number; m: number } | { k: 'moved'; n: number; city: number; c: number } | { k: 'tribute'; from: number; to: number; on: boolean } | { k: 'lesson'; from: number; to: number; tech: number; res: number; amt: number } | { k: 'copied'; n: number; from: number; tech: number; gave: number } | { k: 'lured'; n: number; by: number; city: number; m: number } | { k: 'levy'; n: number; city: number; id: number; c: number } | { k: 'quit'; n: number; m: number }
   | { k: 'spy'; n: number; from: number; id: number; type: string; c: number; what: 'tech' | 'know' | 'sabotage' | 'unrest' | 'caught'; tech: number; amt: number } | { k: 'sniffed'; n: number; id: number; c: number } | { k: 'scorch'; n: number; city: number; c: number } | { k: 'shield'; id: number; n: number; c: number; on: boolean } | { k: 'jam'; id: number; n: number; c: number }
   | { k: 'raid'; n: number; from: number; id: number; type: string; c: number; res: number; amt: number } | { k: 'blockade'; n: number; from: number; city: number; c: number; on: boolean } | { k: 'jump'; n: number; id: number; c: number } | { k: 'landed'; n: number; id: number; c: number }
   | { k: 'hid'; id: number; n: number; c: number; on: boolean } | { k: 'hint'; id: number; n: number; by: number; c: number } | { k: 'ambush'; n: number; from: number; c: number }

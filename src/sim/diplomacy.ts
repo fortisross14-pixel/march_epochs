@@ -3,6 +3,7 @@ import { RES_DEFS } from '../data/base';
 import { BLD } from '../data/buildings';
 import { CIVS } from '../data/civs';
 import type { Game } from './game';
+import { teach } from './mastery';
 import { hash } from './rng';
 import type { Offer, OfferKind, Treaty } from './types';
 
@@ -19,6 +20,7 @@ export function reasons(g: Game, a: number, b: number): Reason[] {
   add('Temperament', (hash(g.s.seed * 131 + a * 17 + b * 5) - 0.6) * 34);
   if (B.human) add('Difficulty', g.diff().mercy);
   const top = Math.max(...g.nations.slice(0, g.count).map((x) => (x.alive ? x.gdp : 0))); if (B.gdp >= top && B.age >= 4 && !p.ally) add('Fears your lead', -10);
+  if (g.league?.against === b && g.league.members.includes(a)) add('In a league against you', -8);
   add('Reputation and envoys', g.mod(b, 'relations'));
   if (p.trade) add('We trade', 6 + t.trade * 8);
   if (p.pact) add('Shared research', 5 + t.sci * 5);
@@ -115,9 +117,10 @@ export function propose(g: Game, from: number, to: number, kind: OfferKind, res?
 export function enact(g: Game, from: number, to: number, kind: OfferKind) {
   if (kind === 'peace') makePeace(g, from, to);
   else if (kind === 'demand') { const T = g.nations[to], F = g.nations[from]; for (let r = 0; r < 6; r++) { const a = T.res[r] * 0.3; T.res[r] -= a; F.res[r] += a; } g.grudge[to][from] -= 22; F.bad = Math.min(60, F.bad + 3); }
-  else if (kind !== 'gift') setTreaty(g, from, to, kind, true);
+  else if (kind !== 'gift' && kind !== 'lesson') setTreaty(g, from, to, kind, true);
 }
 export function answer(g: Game, id: number, yes: boolean) {
   const o = g.offers.find((x) => x.id === id); if (!o) return; g.offers = g.offers.filter((x) => x !== o);
+  if (o.kind === 'lesson') { if (yes) teach(g, o.from, o.to, o.tech!); return; }
   if (yes) enact(g, o.from, o.to, o.kind); else { g.grudge[o.from][o.to] -= o.kind === 'demand' ? 8 : 2; }
 }

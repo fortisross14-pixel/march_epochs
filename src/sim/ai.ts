@@ -16,6 +16,9 @@ import { front, nextLine, startDig, fieldCost } from './field';
 import { armyOf, bestSpec, craft, give, guards, heroUnit, hire, join, whyNotCraft, whyNotGive, whyNotHire } from './heroes';
 import { ITEMS, isTreasure, itemSlots } from '../data/heroes';
 import { decide, freeTo, isWall, roadCost, roadTo, startRoad, startWall, wallCost, wallNext, whyNotRoad, whyNotWall, type Fate } from './works';
+import { aiFateMore, aiMastery } from './aimastery';
+import { aiTurn, inLeague } from './turning';
+import { ruled } from './mastery';
 import { IX, type Game } from './game';
 import { disc, dist } from './geo';
 import type { AIState, Building, City, Nation, Unit } from './types';
@@ -29,8 +32,8 @@ export function aiInit(g: Game, n: Nation) {
 const total = (b: Bag) => b.reduce((x, y) => x + y, 0);
 
 export function aiThink(g: Game, n: Nation) {
-  const ai = n.ai!, id = n.id, cities = g.citiesOf(id); if (!cities.length) return;
-  priorities(g, n);
+  const ai = n.ai!, id = n.id, all = g.citiesOf(id), cities = all.filter((c) => !c.free); if (!cities.length) return;
+  priorities(g, n); aiMastery(g, n, cities); aiTurn(g, n);
   govern(g, n, cities);
   const save = progress(g, n);       // resources being saved for the next age, or null
   economy(g, n, cities, save);
@@ -237,7 +240,7 @@ function command(g: Game, n: Nation, cities: City[]) {
 }
 /** What a rival does with a city it has just taken. */
 export function aiFate(g: Game, n: Nation, ch: { city: number; from: number }) {
-  const ai = n.ai, c = g.cities.get(ch.city); if (!ai || !c) return; let f: Fate = 'keep'; const to = freeTo(g, ch);
+  const ai = n.ai, c = g.cities.get(ch.city); if (!ai || !c) return; let f: Fate = 'keep'; const more = aiFateMore(g, n, ch.from, c.cap); if (more) { decide(g, ch, more); return; } const to = freeTo(g, ch);
   if (to >= 0 && to !== ch.from && (g.pair(to, n.id).ally || ai.loyal > 0.7) && !c.cap) f = 'free'; else if (ai.aggr > 0.6 && !c.cap && g.rng.next() < 0.45) f = 'loot'; if (f !== 'keep') decide(g, ch, f);
 }
 function army(g: Game, n: Nation, save: Bag | null) {
@@ -248,7 +251,7 @@ function army(g: Game, n: Nation, save: Bag | null) {
   const at = (l: Line) => g.bldsOf[id].filter((b) => b.prog >= 1 && BLD[b.type].trains?.includes(l) && b.q.length < 2).sort((a, b) => a.q.length - b.q.length)[0];
   const train = (l: Line, k = 1) => { if (g.trainable(id, l)) return false; const b = at(l); if (!b || !affordable(g, n, g.unitCost(id, l), l === 'settler' ? null : spend, k)) return false; if (n.pop + n.army + LINES[l].pop > n.cap + 1) return false; return !g.train(b, l); };
   if (!cnt('scout') && n.age <= 5) train('scout');
-  if (n.cities < n.cityLimit && !cnt('settler') && !threat && g.t > 90 && site(g, n) >= 0) { if (train('settler')) return; if (n.pop > 7) return; }
+  if (ruled(g, id) < n.cityLimit && !cnt('settler') && !threat && g.t > 90 && site(g, n) >= 0) { if (train('settler')) return; if (n.pop > 7) return; }
   const have = cnt('inf') + cnt('sword') + cnt('ranged') + cnt('cav') * 2 + cnt('light') + cnt('siege') * 2;
   if (have < goal) {
     const mix: [Line, number][] = [['inf', 0.27], ['sword', 0.2], ['ranged', 0.26], ['cav', 0.14], ['light', 0.1], ['siege', atWar || ai.mode !== 'peace' ? (walled(g, n) ? 0.22 : 0.14) : 0.05]];
@@ -304,6 +307,7 @@ function roles(g: Game, n: Nation, cities: City[]) {
     if (shut && (u.line === 'ship' || u.line === 'capital' || u.line === 'sub') && !u.tgt) { const D = harbours(g, shut)[0], sea = disc(g.w.geo, D?.c ?? shut.c, 4).filter((x) => g.w.land[x] < 0 && g.w.sea[x] === g.w.sea[u.c]); if (sea.length) { g.order([u.id], 'amove', g.rng.pick(sea)); continue; } } // break the blockade
     if (u.in) continue; if (u.line === 'guer') { const b = hideout(g, u, 40); if (b) g.order([u.id], 'hide', b.c, b.id); continue; }
     if (u.line === 'scout') g.order([u.id], 'explore', u.c);
+    else if (u.line === 'settler' && u.load) { const L = u.load, x = g.cities.get(L) ?? null, at = disc(g.w.geo, u.c, 14).find((c) => g.w.land[c] === g.w.land[u.c] && !g.whyNotCity(n.id, c, x, L === -1)); if (at !== undefined) g.order([u.id], 'found', at); else g.kill(u); }
     else if (u.line === 'settler') { const s = site(g, n); if (s >= 0) g.order([u.id], 'found', s); }
     else if (AIR_REACH[u.line]) { if (u.down && u.fuel >= 0.95 && u.hp > u.mhp * 0.6 && g.rng.next() < 0.25) sortie(g, n, u); }
     else if (NAVY.includes(u.line) && n.ai!.target >= 0 && g.pair(n.id, n.ai!.target).war && g.rng.next() < 0.15) { const h = g.homeCell(u), T = g.citiesOf(n.ai!.target); void h; const c = T.length ? g.rng.pick(T) : null, sea = c ? disc(g.w.geo, harbours(g, c)[0]?.c ?? c.c, 4.5).filter((x) => g.w.land[x] < 0 && (n.techs[IX.navigation] || g.w.net[x] === g.w.net[u.c])) : []; if (sea.length) g.order([u.id], 'amove', g.rng.pick(sea)); }
@@ -319,7 +323,7 @@ function sortie(g: Game, n: Nation, u: Unit) {
   }
   if (best) g.order([u.id], u.line === 'bomber' ? 'attack' : 'amove', at, u.line === 'bomber' ? best : 0);
 }
-const SOLDIERS: Line[] = ['inf', 'sword', 'ranged', 'cav', 'light', 'siege', 'general', 'supply', 'eng', 'hack'];
+const SOLDIERS: Line[] = ['beast', 'inf', 'sword', 'ranged', 'cav', 'light', 'siege', 'general', 'supply', 'eng', 'hack'];
 const soldier = (u: Unit) => SOLDIERS.includes(u.line);
 function strength(us: Unit[]) { return us.reduce((s, u) => s + LINES[u.line].pop * Math.pow(1.6, u.tier - 1) * (u.hp / u.mhp), 0); }
 
@@ -345,7 +349,7 @@ function war(g: Game, n: Nation, cities: City[]) {
         const O = g.nations[o]; if (O.human && g.t < g.diff().warStart) continue;
         const d = reachable(g, n, o); if (d < 0) continue;
         const lead = O.space >= 2 || O.flight >= 0 || O.ecoT > 40 || g.capitalsHeld(o) >= g.capitalsNeeded() - 1 ? 0.7 : 0;
-        const v = ai.aggr * 0.75 + (n.power / Math.max(1, O.power) - 1) * 0.75 - g.op[id][o] / 85 - d * 0.008 + (ai.plan === 'war' ? 0.18 : 0) + lead + (O.human ? (D === 'hard' ? 0.05 : D === 'easy' ? -0.35 : 0) : 0) + Math.min(0.4, (g.t - ai.launched) / 2200) + (g.rng.next() - 0.5) * 0.2;
+        const v = ai.aggr * 0.75 + (n.power / Math.max(1, O.power) - 1) * 0.75 - g.op[id][o] / 85 - d * 0.008 + (ai.plan === 'war' ? 0.18 : 0) + lead + (inLeague(g, id) ? (g.league!.against === o ? (D === 'easy' ? 0.15 : 0.35) : g.league!.members.includes(o) ? -2 : 0) : 0) + (O.human ? (D === 'hard' ? 0.05 : D === 'easy' ? -0.35 : 0) : 0) + Math.min(0.4, (g.t - ai.launched) / 2200) + (g.rng.next() - 0.5) * 0.2;
         if (v > bv) { bv = v; best = o; }
       }
       if (best >= 0 && strength(mine) > 3) { declareWar(g, id, best); ai.launched = g.t; ai.target = best; ai.mode = 'gather'; }

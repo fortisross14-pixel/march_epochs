@@ -4,6 +4,7 @@ import { RES_DEFS } from '../data/base';
 import { LINES, NAVY, TIER_POWER } from '../data/units';
 import { CIVS } from '../data/civs';
 import { disc, dist } from './geo';
+import { raidK } from './turning';
 import type { Game } from './game';
 import type { Building, City, Unit } from './types';
 
@@ -18,7 +19,7 @@ export const sacked = (g: Game, b: Building) => g.t < (b.idle ?? 0);
 export const lootable = (g: Game, b: Building) => b.prog >= 1 && BLD[b.type].res !== undefined && !sacked(g, b);
 /** One blow of a raid: goods change hands, and once the place is empty nobody works there for a while. */
 export function sack(g: Game, u: Unit, b: Building) {
-  const r = BLD[b.type].res!, V = g.nations[b.n], N = g.nations[u.n], k = RAIDERS.includes(CIVS[N.civ].id) ? 1.5 : 1;
+  const r = BLD[b.type].res!, V = g.nations[b.n], N = g.nations[u.n], k = (RAIDERS.includes(CIVS[N.civ].id) ? 1.5 : 1) * (u.n < g.count ? raidK(g, N) : 1);
   const amt = Math.min(V.res[r] * 0.05, ((7 + V.age * 3) * k * LINES[u.line].squad) / 3 / Math.max(0.6, RES_DEFS[r].value)); V.res[r] -= amt; N.res[r] += amt; b.took = (b.took ?? 0) + amt; b.sack = (b.sack ?? 0) + k / SACK_BLOWS;
   if (b.sack >= 1) { b.idle = g.t + SACK_REST; g.ev.push({ k: 'raid', n: u.n, from: b.n, id: b.id, type: b.type, c: b.c, res: r, amt: Math.round(b.took) }); b.sack = 0; b.took = 0; }
 }

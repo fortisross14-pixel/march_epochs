@@ -39,7 +39,7 @@ export function sniff(g: Game, u: Unit) {
 
 // ───────────── scorched earth
 export function whyNotScorch(g: Game, c: City): string {
-  if (c.ash > g.t) return 'Already burnt'; const b = g.blds.get(c.b)!; let foe = false; for (let n = 0; n < g.count && !foe; n++) if (g.hostile(c.n, n)) foe = g.byNation[n].some((u) => !LINES[u.line].civilian && dist(g.w.geo, u.c, c.c) < 11);
+  if (c.free) return 'They rule themselves'; if (c.ash > g.t) return 'Already burnt'; const b = g.blds.get(c.b)!; let foe = false; for (let n = 0; n < g.count && !foe; n++) if (g.hostile(c.n, n)) foe = g.byNation[n].some((u) => !LINES[u.line].civilian && dist(g.w.geo, u.c, c.c) < 11);
   if (!foe && b.hp > b.mhp * 0.9) return 'Only when an enemy army is close'; return g.bldsOf[c.n].some((x) => x.city === c.id && burns(x)) ? '' : 'Nothing left to burn';
 }
 const burns = (b: Building) => BLD[b.type].res !== undefined && !BLD[b.type].perNation && b.type !== 'city';

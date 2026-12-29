@@ -1,4 +1,6 @@
 // Movement, fighting, morale, supply and captures. Runs ten times a second.
+import { fromTurn } from './turning';
+import { arrive, inCamp } from './mastery';
 import { BLD } from '../data/buildings';
 import { AIR_REACH, FOOT, LINES, RIDERS, TIER_POWER, counter, type Line } from '../data/units';
 import { RES_DEFS } from '../data/base';
@@ -197,7 +199,7 @@ export function combatTick(g: Game) {
       u.fort = !air && u.n < g.count ? shelter(g, u.n, u.c) : 0; u.dug = sea ? 0 : dugIn(g, u); u.hid = !sea && lurk(g, u); if (u.line === 'eng' || u.line === 'scout') survey(g, u); if (u.line === 'spy') sniff(g, u);
       let steady = 0, wagon = false; if (u.led) { const H = g.nations[u.n].heroes.find((h) => h.id === u.led), hu = H?.u ? g.units.get(H.u) : null; if (!H) u.led = 0; u.near = !!hu && angle(g, hu, u.x, u.y, u.z) < 8; if (hu && !u.near && u.o.k === 'idle' && !u.tgt && hu.o.k !== 'idle' && g.w.land[hu.dest] === g.w.land[u.c]) g.go(u, { k: 'move', c: hu.dest, t: 0 }, hu.dest); }
       if (g.road[u.c] === 1 && foe && !LINES[u.line].civilian && u.line !== 'scout') cutRoad(g, u.n, u.c);
-      for (const f of g.byNation[u.n]) { if (f.line === 'general' && f !== u && angle(g, f, u.x, u.y, u.z) < 5) steady = 1; if (f.line === 'supply' && angle(g, f, u.x, u.y, u.z) < 5) wagon = true; }
+      for (const f of g.byNation[u.n]) { if (f.line === 'general' && f !== u && angle(g, f, u.x, u.y, u.z) < 5) steady = 1; if (f.line === 'supply' && angle(g, f, u.x, u.y, u.z) < 5) wagon = true; } if (!wagon && u.n < g.count && inCamp(g, u)) wagon = true;
       const ash = u.n < g.count && !air && u.line !== 'spy' && barren(g, u); if (ash && !foe) u.hp -= u.mhp * 0.006;
       if (foe && !air && (!wagon || ash) && u.n < g.count && u.line !== 'scout' && u.line !== 'spy') u.hp -= u.mhp * 0.0042 * (ash ? (wagon ? 1.2 : 2.8) : 1) * (1 + g.mod(o, 'attrition')) * Math.max(0.2, 1 - g.mod(u.n, 'resist'));
       const calm = g.t - u.hit > 7, home = !ash && (o === u.n || wagon) || (o >= 0 && o < g.count && u.n < g.count && g.pair(o, u.n).ally);
@@ -370,6 +372,7 @@ function spread(g: Game, u: Unit, near: Map<number, Unit[]>, k: number) {
   const e = u.hx * u.x + u.hy * u.y + u.hz * u.z; u.hx -= u.x * e; u.hy -= u.y * e; u.hz -= u.z * e;
 }
 function settle(g: Game, u: Unit) {
+  if (u.load) { arrive(g, u); return; }
   const why = g.whyNotCity(u.n, u.c);
   if (why) { u.o = { k: 'idle', c: u.c, t: 0 }; return; }
   const c = u.c; g.units.delete(u.id); g.byNation[u.n].splice(g.byNation[u.n].indexOf(u), 1);
@@ -420,6 +423,7 @@ export function beastsTick(g: Game) {
   const D = g.s.diff;
   for (const u of [...g.byNation[g.wild]]) {
     if (u.guard) { if (u.o.k === 'idle' && !u.tgt && dist(g.w.geo, u.c, u.guard - 1) > 1.8) g.go(u, { k: 'move', c: u.guard - 1, t: 0 }, u.guard - 1); else if (u.hp < u.mhp && g.t - u.hit > 15) u.hp = Math.min(u.mhp, u.hp + u.mhp * 0.03); continue; } // stays with the treasure
+    if (fromTurn(u)) continue;
     if (lead >= 5) { g.kill(u); continue; }
     if (u.o.k !== 'idle' || u.tgt) continue;
     if (g.rng.next() < 0.03) {

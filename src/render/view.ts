@@ -79,6 +79,7 @@ export class View {
   events(evs: Ev[]) {
     const g = this.g, near = (p: THREE.Vector3) => p.distanceTo(this.rig.cam.position) < 70;
     for (const e of evs) {
+      if (e.k === 'verb') { const seen = this.all || e.n === g.me || g.seen[e.c]; if (seen && near(this.cellPos(e.c))) { if (e.id === 'burn') { this.onSound?.('boom', this.cellPos(e.c), 0.5); for (const x of disc(g.w.geo, e.c, 2.2)) if (g.soil[x] & 1) { const p = this.cellPos(x, 0.3); this.fx.puff(p, { n: 5, c: '#ff9a3d', s: 0.17, v: 0.35, up: 1.3, life: 0.9, smoke: false }); this.fx.puff(p, { n: 3, c: '#4d4642', s: 0.3, v: 0.3, up: 1.1, life: 2.6 }); } } else if (e.id === 'tame' || e.id === 'pilgrim') this.fx.wave(this.cellPos(e.c, 0.1), '#ffe08a', 2.4, 0.9); else this.fx.ping(this.cellPos(e.c, 0.1), '#ffe08a', 1.4); } }
       if (e.k === 'shot') {
         const a = this.posOf(e.from), b = this.posOf(e.to); const uv = this.units.get(e.from), src = g.units.get(e.from); if (!a || !b) continue; const cv = nearest(g.w.geo, e.x, e.y, e.z, src?.c ?? this.hint); if (!g.seen[cv] || !near(a)) continue;
         const L = e.line, t = e.tier, horse = L === 'cav' || L === 'light', boat = L === 'ship' || L === 'capital' || L === 'sub' || L === 'carrier', gun = L === 'drone' || L === 'hack' || L === 'guer' || L === 'para' || (L === 'inf' || L === 'light') && t >= 6 || L === 'light' && t === 5 || L === 'sword' && t >= 7 || L === 'ranged' && t >= 5 || L === 'cav' && t >= 7 || L === 'siege' && t >= 5 || boat && t >= 5 || L === 'fighter';
@@ -179,15 +180,17 @@ export class View {
       const F = g.field.get(c)!, civ = mine(F.n), key = (p: number) => `f|${civ}|${F.k}|${p}`, d = cellDir(g, c), H = new THREE.Vector3(hash(c) - 0.5, hash(c + 1) - 0.5, hash(c + 2) - 0.5).addScaledVector(d, -0.1); if (F.k === 'mine' || F.k === 'trap') { put(key(0), c, H); continue; }
       const same = (m: number) => { const q = m >= 0 && this.worksKnown.has(m) ? g.field.get(m) : null; return !!q && q.k === F.k && q.n === F.n; }, A = at(c); let first = true;
       for (let i = 0; i < 6; i++) {
-        const m = nb[c * 6 + i]; if (m < 0) continue; const to = cellDir(g, m).sub(d); if (!same(m)) { if (F.k === 'trench') put(key(2), c, to); continue; } if (first) { first = false; put(key(0), c, to.clone().cross(d)); } if (m < c) continue;
+        const m = nb[c * 6 + i]; if (m < 0) continue; const to = cellDir(g, m).sub(d); if (!same(m)) { if (F.k === 'trench' || (F.k === 'canal' && g.w.land[m] >= 0)) put(key(2), c, to); if (F.k !== 'canal' || g.w.land[m] >= 0) continue; } if (first) { first = false; put(key(0), c, to.clone().cross(d)); } if (m < c && g.w.land[m] >= 0) continue;
         const B = at(m), D = B.clone().sub(A), C = A.clone().add(B).multiplyScalar(0.5), U2 = C.clone().normalize(), Z = new THREE.Vector3().crossVectors(D, U2).normalize(); this.works.push({ key: key(1), m: new THREE.Matrix4().makeBasis(D, U2, Z).setPosition(C), c });
       }
       if (first) put(key(0), c, H);
     }
+    if (this.ashes) for (let c = 0; c < g.soil.length; c++) if (g.soil[c] & 1 && !g.bAt[c] && !g.fk[c] && !g.road[c] && !g.w.feat[c] && (this.all || g.explored[me][c])) put(`f|${mine(me)}|ash|0`, c, new THREE.Vector3(hash(c) - 0.5, hash(c + 1) - 0.5, hash(c + 2) - 0.5).addScaledVector(cellDir(g, c), -0.1));
     for (const x of g.digs) if (x.n === me) for (const c of x.cells.slice(x.at)) put(`f|${mine(me)}|peg|0`, c, new THREE.Vector3(0, 1, 0.1));
   }
+  private ashes = false;
   private drawFields(dt: number, inView: (p: THREE.Vector3, r?: number) => boolean) {
-    const g = this.g; this.fieldsT -= dt; if (this.fieldsT <= 0) { this.fieldsT = 0.5; if (g.field.size || g.digs.length || this.works.length) this.buildFields(); } if (this.rig.far > 0.4) return;
+    const g = this.g; this.fieldsT -= dt; if (this.fieldsT <= 0) { this.fieldsT = 0.5; this.ashes = this.ashes || g.soil.some((v) => (v & 1) > 0); if (g.field.size || g.digs.length || this.works.length || this.ashes) this.buildFields(); } if (this.rig.far > 0.4) return;
     for (const w of this.works) if (inView(X.setFromMatrixPosition(w.m).clone(), 0.9)) this.batch(w.key).add(w.m, 0, 0, 0, 0.5, 0, g.seen[w.c] || this.all ? 0 : 1);
   }
   /** Chests nobody has opened yet. */
