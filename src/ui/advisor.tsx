@@ -11,8 +11,8 @@ const has = (s: Session, ...b: string[]) => s.g.bldsOf[s.g.me].some((x) => b.inc
 const GOALS: Goal[] = [
   { id: 'cam', t: 'Look around', line: 'Move with WASD or the arrows. Scroll to zoom.', done: (s) => (s.moved > 8 && s.zoomed > 0) || s.g.t > 45 },
   { id: 'hunt', t: 'Feed your people', line: 'Pick Hunting Camp below, then click near deer.', done: (s) => has(s, 'hunt', 'farm', 'dock'), tab: 'economy' },
-  { id: 'work', t: 'Put people to work', line: 'Press + under Food at the top. The rest stay free to build.', done: (s) => s.n.jobs[0] > 1 || s.n.auto },
-  { id: 'wood', t: 'Bring in wood', line: 'Place a Lumber Camp by the trees, then press + under Wood.', done: (s) => s.n.jobs[1] > 0, tab: 'economy' },
+  { id: 'work', t: 'Put people to work', line: 'Right-click a building to send someone, or press + under Food at the top.', done: (s) => s.n.jobs[0] > 1 || s.n.auto },
+  { id: 'wood', t: 'Bring in wood', line: 'Place a Lumber Camp by the trees, then right-click it to send people.', done: (s) => s.n.jobs[1] > 0, tab: 'economy' },
   { id: 'scout', t: 'Send your scout', line: 'Click the scout, then choose Explore.', done: (s) => s.g.byNation[s.g.me].some((u) => u.line === 'scout' && u.o.k === 'explore') || s.g.explored[s.g.me].reduce((a, b) => a + b, 0) > 1100 },
   { id: 'tech', t: 'Learn something', line: 'Open Research and pick a technology.', done: (s) => s.n.tech >= 0 || s.n.techs.some(Boolean) },
   { id: 'home', t: 'Make room to grow', line: 'Homes are under the City tab.', done: (s) => has(s, 'house'), tab: 'city' },
@@ -33,7 +33,7 @@ const passed = new WeakMap<object, Set<string>>();
 const NEXT = (s: Session): [string, string] | null => {
   const { g, n } = s; if (n.res[0] < 60 && n.rate[0] < 0) return ['Food is running out', n.age > 1 ? n.jobs[0] < n.slots[0] ? 'Press + under Food to send more people.' : 'Build farms, then put people on them.' : n.jobs[0] < n.slots[0] ? 'Press + under Food to send more people.' : 'Build another Hunting Camp or a Farm.'];
   if (!g.free(n) && g.sites(g.me).length) return ['Nobody is free to build', 'Press − on a job at the top to free someone.'];
-  const open = n.jobs.findIndex((j, i) => j < n.slots[i]); if (!n.auto && n.idle > 3 && open >= 0) return [`${n.idle} citizens have nothing to do`, 'Press + at the top to give them jobs.'];
+  const open = n.jobs.findIndex((j, i) => j < n.slots[i]); if (!n.auto && n.idle > 3 && open >= 0) return [`${n.idle} citizens have nothing to do`, 'Right-click a workplace to send them, or press + at the top.'];
   if (n.pop + n.army >= n.cap - 1 && n.cap < 150) return ['Your cities are full', 'Build Homes so people keep coming.'];
   if (n.age >= 3 && !has(s, 'mine') && n.rate[4] < 2) return ['No iron yet', 'Place an Iron Mine near ore.']; if (n.age >= 6 && !has(s, 'oilwell') && n.rate[5] < 2) return ['No oil yet', 'Oil Wells go on black seeps.'];
   if (n.age >= 3 && !g.byNation[g.me].some((u) => FOOT.includes(u.line) || RIDERS.includes(u.line))) return ['You have no army', 'Neighbours notice that sort of thing.'];

@@ -189,10 +189,22 @@ function Banner({ s }: P) { void s.tick.value;
   const b = s.banner.value; if (!b) return null; const g = s.g;
   if (b.kind === 'age') { const a = AGES[b.a - 1], nw = BUILDINGS.filter((d) => d.age === b.a && !d.tech && d.id !== 'city'), rs = RES_DEFS.filter((r) => r.age === b.a); return <div class="banner agebanner" key={b.t} onClick={() => (s.banner.value = null)}><Art sheet="ages" i={b.a - 1} s={210} /><div><em>{a.title}</em><h2>{a.name}</h2><p>{a.line}</p><div class="news">{rs.map((r) => <span key={r.id}><Res r={RES_DEFS.indexOf(r)} s={24} />{r.name}</span>)}{nw.slice(0, 4).map((d) => <span key={d.id}><Icon n={d.icon} s={20} />{d.name}</span>)}</div></div></div>; }
   if (b.kind === 'war') { const o = b.a === g.me ? b.b! : b.a; return <div class="banner war" key={b.t} onClick={() => (s.banner.value = null)}><Leader civ={g.nations[b.a].civ} s={104} /><div><h2>War</h2><p>{b.a === g.me ? `You declared war on ${mid(g.civ(o).name)}` : `${g.civ(o).leader} of ${mid(g.civ(o).name)} declared war on you`}</p></div><Leader civ={g.nations[b.b!].civ} s={104} /></div>; }
+  if (b.kind === 'wonder') { const d = BLD[b.w!]; return <div class="banner wond" key={b.t} onClick={() => (s.banner.value = null)}><img src={bldPic(g.nations[g.me].civ, d.id, Math.max(s.n.age, d.age))} alt="" /><div><em>A wonder is finished</em><h2>{g.bName(g.me, d.id)}</h2><p>{d.line}</p></div></div>; }
   const u = g.un?.last; if (!u) return null; return <div class="banner vote" key={b.t} onClick={() => (s.panel.value = 'victory')}><Art sheet="power" i={POWER.council} s={84} /><div><h2>The planet voted</h2><p>{u.cand.map((c, i) => `${s.name(c)} ${u.votes[i]}`).join(' · ')}</p></div></div>;
 }
-export function Hud({ s }: P) { void s.tick.value;
+/** What is missing, and one click that gets it. */
+function FixBar({ s }: P) { void s.tick.value; const f = s.fix.value; if (!f) return null;
+  return <div class="fix" key={f.t}><b>{f.text}</b>{f.label && <Btn class="small gold" onClick={() => { s.fix.value = null; f.act?.(); }}>{f.label}</Btn>}<Btn class="sq sm" label="Close" onClick={() => (s.fix.value = null)}><Icon n="cancel" s={13} /></Btn></div>;
+}
+/** The practice field: only the map, the people and the buildings. */
+function FieldCard({ s, quit }: P & { quit: () => void }) { void s.tick.value; const { g, n } = s;
+  return <section class="panel btest field"><h3>Practice field</h3><p>Pick a building, click the ground, and right-click any building to send people.</p>
+    <p class="crowd"><b>{n.idle}</b> waiting, of {n.pop}</p><div class="srow ages"><span>{AGES[n.age - 1].name}</span><span class="seg">{AGES.map((a, i) => <Btn key={a.name} label={a.name} on={n.age === i + 1} onClick={() => { g.learnAll(i + 1); audio.play('page'); s.bump(); }}>{i + 1}</Btn>)}</span></div>
+    <div class="row"><Btn onClick={() => { g.settlers(6); audio.play('ready'); s.bump(); }}>Six more people</Btn><Btn onClick={() => { g.clearField(); s.clear(); audio.play('raze', 0.5); s.bump(); }}>Clear it all</Btn></div><p class="dim">Nothing to pay, nobody to fight, nothing saved.</p><Btn class="gold" onClick={quit}>Main menu</Btn></section>;
+}
+export function Hud({ s, quit }: P & { quit: () => void }) { void s.tick.value;
+  if (s.g.s.field) return <div class="hud field"><FieldCard s={s} quit={quit} /><Deck s={s} /><FixBar s={s} /><Banner s={s} />{s.paused && <div class="paused">Paused</div>}</div>;
   void s.tick.value; const n = s.n; if (s.over.value) return null;
-  return <div class={`hud age${n.age}`}><Top s={s} /><div class="leftcol"><Research s={s} /><HeroBar s={s} />{s.g.mission ? <Goals s={s} /> : <Advisor s={s} />}</div><div class="rightcol"><Offers s={s} /><Toasts s={s} /></div><Groups s={s} /><Mini s={s} /><Deck s={s} /><FateBox s={s} /><Nav s={s} /><Banner s={s} />{s.g.mission && <><Speech s={s} /><Briefing s={s} /></>}{s.paused && !s.story.value && <div class="paused">Paused</div>}</div>;
+  return <div class={`hud age${n.age}`}><Top s={s} /><div class="leftcol"><Research s={s} /><HeroBar s={s} />{s.g.mission ? <Goals s={s} /> : <Advisor s={s} />}</div><div class="rightcol"><Offers s={s} /><Toasts s={s} /></div><Groups s={s} /><Mini s={s} /><Deck s={s} /><FateBox s={s} /><Nav s={s} /><Banner s={s} /><FixBar s={s} />{s.g.mission && <><Speech s={s} /><Briefing s={s} /></>}{s.paused && !s.story.value && <div class="paused">Paused</div>}</div>;
 }
 void TREATY_NAME;

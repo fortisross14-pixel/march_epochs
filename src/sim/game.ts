@@ -22,7 +22,7 @@ import { ballot, diploTick, meet, canAttack } from './diplomacy';
 import { disc, dist, nearest } from './geo';
 import { Pathfinder, type Travel } from './path';
 import { Rng, hash } from './rng';
-import { DIFF, type Building, type City, type Dig, type Ev, type Field, type Hoard, type Road, type Nation, type Offer, type Order, type Pair, type Settings, type UN, type Unit, type Win } from './types';
+import { DIFF, type Building, type City, type Dig, type Ev, type Field, type Hoard, type Road, type Nation, type Offer, type Order, type Pair, type Route, type Settings, type UN, type Unit, type Win } from './types';
 import { DESERT, F_GAME, F_NONE, F_OIL, F_ORE, F_ROCK, F_RUIN, F_TREES, FERTILE, ICE, makeWorld, type World } from './world';
 
 export const DT = 0.1;
@@ -36,6 +36,9 @@ function pickCivs(first: number, rest: number[], n: number): number[] {
   for (let lim = 105; out.length < n; lim -= 12) for (const c of rest) if (out.length < n && !out.includes(c) && out.every((o) => far(o, c) >= lim)) out.push(c);
   return out;
 }
+export const NOBODY = 'Nobody is free';
+/** How much more a caravan carries of what its partner has plenty of. */
+export const PLENTY = 1.3;
 export const YEAR = 240; // seconds per full turn of the seasons
 
 export class Game {
@@ -56,8 +59,8 @@ export class Game {
 
   constructor(public s: Settings) {
     this.rng = new Rng(s.seed * 31 + 7);
-    const n = s.civs?.length ?? { small: 5, medium: 8, large: 12 }[s.size];
-    s.gen ??= 2; this.w = s.mission ? missionWorld(s) : makeWorld(s.seed, s.size, n, s.map, s.gen); if (s.mission) this.mission = new Mission(this, s.mission);
+    if (s.field) s.civs = [s.civ]; const n = s.civs?.length ?? { small: 5, medium: 8, large: 12 }[s.size];
+    s.gen ??= 2; this.w = s.mission ? missionWorld(s) : makeWorld(s.seed, s.size, s.field ? 5 : n, s.map, s.gen); if (s.mission) this.mission = new Mission(this, s.mission);
     this.R = this.w.R;
     const N = this.w.n;
     this.owner = new Int8Array(N).fill(-1); this.ownCity = new Int32Array(N); this.blocked = new Uint8Array(N); this.bAt = new Int32Array(N);
@@ -80,7 +83,7 @@ export class Game {
 
   /** Place the colonies. Separate from the constructor so a save can be loaded instead. */
   begin(): this {
-    if (this.mission) { this.mission.begin(); return this; }
+    if (this.mission) { this.mission.begin(); return this; } if (this.s.field) return this.meadow();
     for (let i = 0; i < this.count; i++) {
       const c = this.w.starts[i], city = this.foundCity(i, c, true);
       city.pop = 6;
@@ -94,12 +97,26 @@ export class Game {
     this.sight();
     return this;
   }
+  /** The practice field: one big town, everybody free, everything known, nothing to pay. */
+  private meadow(): this {
+    const n = this.nations[0], c = this.w.starts[0], city = this.foundCity(0, c, true); city.pop = 24; city.lvl = 3; this.learnAll(3);
+    const ring = disc(this.w.geo, c, 4).filter((x) => this.canStand(x) && dist(this.w.geo, x, c) > 2.5); for (const [i, l] of (['inf', 'inf', 'inf', 'ranged'] as Line[]).entries()) this.spawn(0, l, ring[i * 3]);
+    this.territory(); this.refresh(n); this.assign(n); this.income(n, 0); n.auto = false; for (const x of disc(this.w.geo, c, 22)) this.explored[0][x] = 1; this.sight(); this.drain(); return this;
+  }
+  /** Practice only: more people, or empty ground again. */
+  settlers(k: number) { const n = this.nations[0], c = this.capital(0)!; c.pop = Math.min(90, c.pop + k); this.refresh(n); this.assign(n); }
+  clearField() { for (const b of [...this.bldsOf[0]]) if (b.type !== 'city') { this.ev.push({ k: 'raze', id: b.id, type: b.type, n: 0, c: b.c }); this.removeB(b); }; this.refresh(this.nations[0]); this.assign(this.nations[0]); }
+  /** Practice only: jump to an age, knowing everything in it. */
+  learnAll(age: number) {
+    const n = this.nations[0], b = this.blds.get(this.capital(0)!.b)!; n.age = age; TECHS.forEach((t, i) => { n.techs[i] = t.age <= age; }); n.tiers = { inf: 1, ranged: 1, scout: 1, general: 1, settler: 1, supply: 1 }; TECHS.forEach((t) => { if (t.age <= age) for (const l of t.tiers ?? []) n.tiers[l] = Math.max(n.tiers[l] ?? 0, t.age); });
+    for (const x of this.bldsOf[0]) x.age = age; for (const u of this.byNation[0]) { u.tier = Math.max(1, this.tierOf(0, u.line)); this.stats(u); u.hp = u.mhp; } b.age = age; this.refresh(n); this.assign(n);
+  }
   newNation(id: number, civ: number, human: boolean): Nation {
     return {
       id, civ, human, alive: true, age: 1, res: [150, 170, 70, 0, 0, 0, 15], rate: zeros(), gross: zeros(), techs: TECHS.map(() => false), tech: -1, techP: 0, techQ: [], ageP: -1,
       builders: 0, proj: {}, gov: 'chiefdom', govT: 0, dec: '', decT: 0, councilT: 0,
       tiers: { inf: 1, ranged: 1, scout: 1, general: 1, settler: 1, supply: 1 }, mods: {}, pop: 0, army: 0, cap: 12, cities: 0, cityLimit: 1, idle: 0,
-      weight: [2, 2, 1, 2, 2, 2, 2], auto: true, jobs: zeros(), slots: zeros(), routes: [], tradeV: 0, gdp: 0, power: 0, land: 0, starve: 0, trade: zeros(),
+      weight: [2, 2, 1, 2, 2, 2, 2], auto: true, jobs: zeros(), slots: zeros(), routes: [], wants: {}, tradeV: 0, gdp: 0, power: 0, land: 0, starve: 0, trade: zeros(),
       heroes: [], vault: [], space: 0, spaceP: -1, flight: -1, ecoT: 0, bad: 0, ai: null, stats: { kills: 0, lost: 0, built: 0, taken: 0, wars: 0 }, hist: [],
     };
   }
@@ -112,6 +129,7 @@ export class Game {
   /** +1 deep winter in the north, -1 in the south. Every game opens in spring where the player lives. */
   get season() { return -Math.sin((this.t / YEAR) * Math.PI * 2) * (Math.sign(this.w.geo.p[this.w.starts[this.me] * 3 + 1]) || 1); }
   winterAt(c: number): number { // 0..1 how deep winter is at a cell
+    if (this.s.field) return 0;
     const lat = this.w.geo.p[c * 3 + 1], ph = this.season * Math.sign(lat);
     return Math.max(0, ph) * Math.min(1, Math.max(0, (Math.abs(lat) - 0.12) * 2.2));
   }
@@ -188,7 +206,7 @@ export class Game {
   unitName(n: number, line: Line, tier: number, uq = this.uniqueFor(n, line, tier)): string { return uq >= 0 ? this.civ(n).units[uq].name : (TIER_NAMES[line]?.[tier] ?? LINES[line].name); }
 
   // ───────────── costs
-  costK(n: number) { return this.nations[n].human ? 1 : this.diff().aiCost; }
+  costK(n: number) { return this.s.field ? 0 : this.nations[n].human ? 1 : this.diff().aiCost; }
   unitCost(n: number, line: Line): Bag {
     const t = Math.max(1, this.tierOf(n, line)), uq = this.uniqueFor(n, line, t);
     let same = 0; for (const u of this.byNation[n]) if (u.line === line) same++;
@@ -278,6 +296,7 @@ export class Game {
     const d = BLD[type], w = this.w;
     if (w.land[c] < 0 && !(d.need === 'rare' && w.rare[c] >= 0)) return 'Needs dry land';
     if (w.rough[c] === 2) return 'Too steep';
+    if (d.cat === 'wonder' && !this.mission) { let wet = 0; for (let k = 0; k < 6; k++) { const m = w.geo.nb[c * 6 + k]; if (m >= 0 && w.land[m] < 0) wet++; } if (wet > 2) return 'Too close to the water for a wonder'; }
     if (this.owner[c] !== n) return 'Outside your borders';
     const wallB = this.wall[c] && (d.need === 'rare' || d.need === 'oil'); if (this.bAt[c] && !wallB) return this.wall[c] ? 'The wall stands here' : 'Occupied';
     if (this.fk[c]) return `${FIELD[this.field.get(c)!.k].name} in the way`; if (this.road[c]) return 'A road runs here'; if (type !== 'city' && this.cities.get(this.ownCity[c])?.job === 'road' && this.roads.some((r) => r.k < 1 && r.cells.includes(c))) return 'A road will run here';
@@ -528,14 +547,16 @@ export class Game {
     const jobs = zeros(); for (const b of B) jobs[BLD[b.type].res!] += b.workers;
     n.jobs = jobs; let free = pop - jobs.reduce((x, y) => x + y, 0); n.builders = 0;
     for (const b of this.bldsOf[n.id]) b.crew = 0; for (const d of this.digs) if (d.n === n.id) d.crew = 0;
+    // places the player pointed at come first, then everybody else in turn
+    for (const x of sites) if (x.b.ask) while (free > 0 && x.b.crew < Math.min(x.max, x.b.ask)) { x.b.crew++; n.builders++; free--; }
     for (let go = true; go && free > 0;) { go = false; for (const x of sites) if (free > 0 && x.b.crew < x.max) { x.b.crew++; n.builders++; free--; go = true; } }
     n.idle = free;
   }
-  eats(n: Nation) { return n.pop * 0.14 + n.army * 0.12 * Math.max(0.35, 1 + (n.mods.upkeep ?? 0)); }
+  eats(n: Nation) { return this.s.field ? 0 : n.pop * 0.14 + n.army * 0.12 * Math.max(0.35, 1 + (n.mods.upkeep ?? 0)); }
   /** Everything that needs builders, oldest first. Settlers raise their own new city. */
-  sites(id: number): { b: { crew: number }; max: number }[] {
-    const o: { b: { crew: number }; max: number }[] = [];
-    for (const b of this.bldsOf[id]) { if (b.type === 'city') { const c = this.cities.get(b.id); if (c && (c.up >= 0 || c.job)) o.push({ b, max: GROW_CREW }); } else if (!isWall(b.type) && (b.prog < 1 || b.up >= 0)) o.push({ b, max: crewOf(BLD[b.type]) }); }
+  sites(id: number): { b: { crew: number; ask?: number }; max: number }[] {
+    const o: { b: { crew: number; ask?: number }; max: number }[] = [];
+    for (const b of this.bldsOf[id]) { if (b.type === 'city') { const c = this.cities.get(b.id); if (c && (c.up >= 0 || c.job)) o.push({ b, max: GROW_CREW }); } else if (!isWall(b.type) && (b.prog < 1 || b.up >= 0)) o.push({ b, max: crewOf(BLD[b.type]) }); else if (b.ask) b.ask = 0; }
     for (const d of this.digs) if (d.n === id && this.owner[d.cells[d.at]] === id) o.push({ b: d, max: DIG_CREW });
     return o;
   }
@@ -553,10 +574,17 @@ export class Game {
   suggest(n: Nation, keep: number) { n.auto = false; const B = this.bldsOf[n.id].filter((b) => b.prog >= 1 && BLD[b.type].res !== undefined); this.spread(n, B, n.slots, Math.max(0, n.pop - keep)); this.assign(n); this.income(n, 0); }
   private worst(id: number, r: number) { let o: Building | null = null; for (const b of this.bldsOf[id]) if (BLD[b.type].res === r && b.prog >= 1 && b.workers > 0 && (!o || b.rich < o.rich)) o = b; return o; }
   private best(id: number, r: number) { let o: Building | null = null; for (const b of this.bldsOf[id]) if (BLD[b.type].res === r && b.prog >= 1 && b.workers < this.slotsOf(b) && (!o || b.rich > o.rich)) o = b; return o; }
+  /** The one gesture: people go to a place of yours. A site gets a builder, a workplace a worker. Says why nobody went. */
+  sendTo(b: Building): string {
+    const n = this.nations[b.n], city = b.type === 'city' ? this.cities.get(b.id) : null, site = !isWall(b.type) && ((b.prog < 1 && b.type !== 'city') || b.up >= 0 || !!(city && (city.up >= 0 || city.job)));
+    if (!site) return BLD[b.type].res === undefined ? 'Nothing to do here' : this.setWork(b, 1);
+    if (b.crew >= this.crewMax(b)) return 'No room for more builders here'; const was = b.crew; if (this.free(n) < 1) return NOBODY;
+    b.ask = was + 1; this.assign(n); return b.crew > was ? '' : NOBODY;
+  }
   /** Send free citizens to a workplace, or take them off it. Says why not. */
   setWork(b: Building, d: number): string {
     const n = this.nations[b.n]; if (BLD[b.type].res === undefined || b.prog < 1) return 'Nobody works here'; n.auto = false;
-    if (d > 0) { if (b.workers >= this.slotsOf(b)) return 'Every place here is taken'; if (this.free(n) < 1) return 'Nobody is free. Take someone off another job'; b.workers++; } else if (b.workers > 0) b.workers--;
+    if (d > 0) { if (b.workers >= this.slotsOf(b)) return 'Every place here is taken'; if (this.free(n) < 1) return NOBODY; b.workers++; } else if (b.workers > 0) b.workers--;
     this.assign(n); this.income(n, 0); return '';
   }
   setJobs(n: Nation, r: number, d: number): string {
@@ -589,21 +617,17 @@ export class Game {
     // every city's own foragers: small, but nobody is ever stuck
     for (const c of this.cities.values()) if (c.n === id && c.unrest <= 0 && c.ash <= this.t) { rate[FOOD] += 0.45 * k; rate[WOOD] += 0.4 * k; rate[2] += 0.1 * k; rate[ADMIN] += (c.cap ? 0.11 : 0.02) * (1 + m('rate_admin')) * k; }
     n.gross = rate.slice();
-    // trade fills whatever is scarcest
-    let trade = 0; for (const r of n.routes) trade += r.v; trade *= (1 + m('trade')) * k; n.tradeV = trade;
-    if (trade > 0) {
-      const open = RES_DEFS.map((r, i) => ({ i, a: r.age, s: n.res[i] / r.value })).filter((r) => r.a <= n.age && r.i !== ADMIN).sort((a, b) => a.s - b.s);
-      const two = open.slice(0, 2); for (const o of two) rate[o.i] += trade / two.length / RES_DEFS[o.i].value;
-    }
+    // every caravan brings one good, and more of it where there is plenty
+    let trade = 0; for (const r of n.routes) { const v = this.routeV(n, r) * k; trade += v; rate[r.r] += v / RES_DEFS[r.r].value; } n.tradeV = trade;
     rate[FOOD] -= this.eats(n);
     n.rate = rate;
     n.gdp = n.gross.reduce((s, v, i) => s + v * RES_DEFS[i].value, 0) * 6 + trade * 26 + this.rares(id).length * 4;
     if (dt) for (let i = 0; i < NRES; i++) { n.res[i] = Math.max(0, n.res[i] + rate[i] * dt); if (n.trade[i]) n.trade[i] *= 0.994; }
   }
   tradeRoutes(n: Nation) {
-    const mk = this.bldsOf[n.id].filter((b) => b.type === 'market' && b.prog >= 1); n.routes = [];
+    const mk = this.bldsOf[n.id].filter((b) => b.type === 'market' && b.prog >= 1), was = new Set(n.routes.map((r) => r.b)); n.routes = [];
     if (!mk.length) return;
-    const max = this.mod(n.id, 'routes'), used = new Set<number>(), cand: { a: number; b: number; v: number }[] = [];
+    const max = this.mod(n.id, 'routes'), used = new Set<number>(), cand: Route[] = [];
     const canSail = n.techs[IX.sailing];
     for (const m of mk) for (const c of this.cities.values()) {
       if (c.id === m.city) continue;
@@ -612,18 +636,32 @@ export class Game {
       if (this.w.land[c.c] !== this.w.land[m.c] && !canSail) continue;
       if (this.w.land[c.c] !== this.w.land[m.c] && !openSea(this.cities.get(m.city), c)) continue;
       const d = dist(this.w.geo, m.c, c.c);
-      cand.push({ a: m.city, b: c.id, v: (own ? (this.linkedTo(m.city, c.id) ? 0.95 : 0.5) : 1.15) * (0.1 * Math.sqrt(d)) * (0.6 + c.pop / 34) * (0.8 + n.age * 0.1) });
+      cand.push({ a: m.city, b: c.id, r: 0, p: 0, v: (own ? (this.linkedTo(m.city, c.id) ? 0.95 : 0.5) : 1.15) * (0.1 * Math.sqrt(d)) * (0.6 + c.pop / 34) * (0.8 + n.age * 0.1) });
     }
     cand.sort((a, b) => b.v - a.v);
     for (const c of cand) { if (n.routes.length >= max) break; if (used.has(c.b)) continue; used.add(c.b); n.routes.push(c); }
+    const got = zeros(), open = this.goods(n), lead = !!n.ai || n.auto || !!this.mission; // campaigns keep the rules they were made with
+    for (const r of n.routes) {
+      r.p = this.plenty(this.cities.get(r.b)!, open); const w = n.wants[r.b];
+      if (w !== undefined && open.includes(w)) r.r = w; else if (!lead) r.r = r.p;
+      else { let v = 1e9; for (const i of open) { const s = (n.res[i] / RES_DEFS[i].value + 40 + got[i]) / (i === r.p ? PLENTY : 1); if (s < v) { v = s; r.r = i; } } }
+      got[r.r] += 60 + n.age * 60; if (n.id === this.me && !n.ai && !was.has(r.b) && this.t > 2) this.ev.push({ k: 'route', n: n.id, b: r.b, r: r.r });
+    }
   }
+  /** What caravans can carry in this age. */
+  goods(n: Nation): number[] { return RES_DEFS.map((_, i) => i).filter((i) => i !== ADMIN && RES_DEFS[i].age <= n.age); }
+  /** The good a city has more of than it needs. Food only counts where there is little else. */
+  plenty(c: City, open: number[]): number { const k = zeros(); for (const b of this.bldsOf[c.n]) { const d = BLD[b.type]; if (b.city === c.id && d.res !== undefined && b.prog >= 1) k[d.res] += b.workers * d.rate! * b.rich * RES_DEFS[d.res].value * (d.res === FOOD ? 0.45 : 1); } let o = FOOD; for (const i of open) if (k[i] > k[o]) o = i; return o; }
+  routeV(n: Nation, r: Route) { return r.v * (r.r === r.p ? PLENTY : 1) * (1 + (n.mods.trade ?? 0)); }
+  /** Ask a partner for one good, or -1 to leave it to them. */
+  want(n: Nation, city: number, r: number) { if (r < 0) delete n.wants[city]; else n.wants[city] = r; this.tradeRoutes(n); this.income(n, 0); }
   linkedTo(a: number, b: number) { if (!this.roads.length) return false; return linked(this, a).has(b); }
   exchangeRate(n: number, from: number, to: number): number {
     const N = this.nations[n], base = (RES_DEFS[from].value / RES_DEFS[to].value) * (0.55 + this.mod(n, 'exchange'));
     return base * Math.max(0.25, 1 - N.trade[from] * 0.0009) / Math.max(1, 1 + -N.trade[to] * 0.0009);
   }
   exchange(n: number, from: number, to: number, amt: number): boolean {
-    const N = this.nations[n]; if (from === to || from === ADMIN || to === ADMIN || N.res[from] < amt || !this.bldsOf[n].some((b) => b.type === 'market' && b.prog >= 1)) return false;
+    const N = this.nations[n]; if (from === to || from === ADMIN || to === ADMIN || (from === KNOW && !this.mission) || N.res[from] < amt || !this.bldsOf[n].some((b) => b.type === 'market' && b.prog >= 1)) return false;
     const r = this.exchangeRate(n, from, to); N.res[from] -= amt; N.res[to] += amt * r; N.trade[from] += amt / (1 + N.age * 0.4); N.trade[to] -= (amt * r) / (1 + N.age * 0.4);
     return true;
   }
@@ -857,6 +895,7 @@ export class Game {
   /** With an exchange a few partners will do. Without one, everybody still standing has to trade with you. */
   partnersNeeded(n = this.me) { let k = 0; for (let o = 0; o < this.count; o++) if (this.nations[o].alive) k++; return this.has(n, 'stock') ? Math.max(1, Math.min(3, Math.floor((k - 1) / 2))) : Math.max(1, k - 1); }
   private victory() {
+    if (this.s.field) return;
     if (this.win) return; if (this.mission) return this.mission.tick();
     let alive = 0, last = 0; for (const n of this.nations) if (n.alive) { alive++; last = n.id; }
     if (!this.headless && !this.nations[this.me].alive) return this.finish(this.me, 'defeat');

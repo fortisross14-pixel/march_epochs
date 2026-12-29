@@ -1,8 +1,8 @@
 // One match in progress: runs the clock, turns mouse and keys into orders, and tells the interface what happened.
 import { signal } from '@preact/signals';
 import * as THREE from 'three';
-import { AGES, RARES, RES_DEFS } from '../data/base';
-import { BLD, LEVELS, SPACE_PARTS, type BCat } from '../data/buildings';
+import { ADMIN, AGES, KNOW, RARES, RES_DEFS, type Bag } from '../data/base';
+import { BLD, BUILDINGS, LEVELS, SPACE_PARTS, type BCat } from '../data/buildings';
 import { DECREE, GOV, PROJ } from '../data/policy';
 import { AIR_REACH, LINES, type Line } from '../data/units';
 import { TECHS } from '../data/techs';
@@ -10,7 +10,7 @@ import { atSea, canHit } from '../sim/combat';
 import { TREATY_NAME } from '../sim/diplomacy';
 import { disc, dist, nearest } from '../sim/geo';
 import { F_GAME, F_OIL, F_ORE, F_ROCK, F_RUIN, F_TREES } from '../sim/world';
-import { DT, type Game } from '../sim/game';
+import { DT, NOBODY, type Game } from '../sim/game';
 import { meta, toSave } from '../sim/save';
 import type { Building, Ev, Hero, Unit } from '../sim/types';
 import { CIVS } from '../data/civs';
@@ -29,13 +29,16 @@ import { Overlay } from './overlay';
 import { saveSlot, settings } from './store';
 import { finished } from './progress';
 
+export interface Fix { text: string; label?: string; act?: () => void; t: number; }
 export interface Toast { id: number; text: string; icon: string; tone: 'info' | 'good' | 'bad'; c: number; at: number; n?: number; art?: [string, number]; }
 export type Panel = '' | 'tech' | 'nations' | 'economy' | 'victory' | 'court' | 'heroes' | 'menu';
 export type Mode = { k: 'none' } | { k: 'build'; type: string } | { k: 'amove' } | { k: 'found' } | { k: 'nuke'; b: number } | { k: 'missile'; b: number } | { k: 'jump' } | { k: 'dig'; f: FieldKind | 'fill' };
 const YOU = 'You';
 const way = (k: keyof typeof WAYS): [string, number] => ['ways', WAYS[k]];
 export class Session {
-  tick = signal(0); toasts = signal<Toast[]>([]); panel = signal<Panel>(''); mode = signal<Mode>({ k: 'none' }); banner = signal<{ kind: 'age' | 'war' | 'vote'; a: number; b?: number; t: number } | null>(null);
+  tick = signal(0); toasts = signal<Toast[]>([]); panel = signal<Panel>(''); mode = signal<Mode>({ k: 'none' }); banner = signal<{ kind: 'age' | 'war' | 'vote' | 'wonder'; a: number; b?: number; w?: string; t: number } | null>(null);
+  /** "You can't", with what is missing and a way to get it. */
+  fix = signal<Fix | null>(null);
   /** Campaign: the briefing is open, someone speaks, the goal being explained. */
   story = signal(false); said = signal<{ who: string; text: string; t: number } | null>(null); private lines: { who: string; text: string }[] = []; private saidT = 0; log: { who: string; text: string }[] = []; goal = '';
   tab = signal<BCat>('economy'); armed = signal(false); focusN = signal(-1); over = signal(false);
@@ -43,7 +46,7 @@ export class Session {
   speed = 1; paused = false; alertC = -1; private acc = 0; private last = 0; private raf = 0; private uiT = 0; private ovT = 0; private tid = 1; private autoT = 0; private slow = 0; private off: (() => void)[] = [];
   mouse = { x: -1, y: -1, in: false }; box: { x0: number; y0: number; x1: number; y1: number } | null = null; private down: { x: number; y: number; b: number; t: number; shift: boolean } | null = null; private keys = new Set<string>(); private lastClick = { t: 0, line: '' }; hoverC = -1; hoverId = 0; private lastWarn = 0; private hurtAt = new Map<string, number>(); moved = 0; zoomed = 0; idleI = 0;
   constructor(public g: Game, public canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
-    this.v = new View(g, canvas); this.ov = new Overlay(this, overlay); this.v.setQuality(settings.value.quality); this.v.planet.snap(); this.v.onSound = (k, p, vol) => { const d = p.distanceTo(this.v.rig.cam.position); if (d < 60) { const s = this.v.project(p); audio.play(k, (vol ?? 1) * Math.min(1, 14 / d), s ? (s.x / innerWidth) * 2 - 1 : 0); } };
+    this.v = new View(g, canvas); this.ov = new Overlay(this, overlay); this.v.setQuality(settings.value.quality); this.v.planet.snap(); this.v.onSound = (k, p, vol, pitch) => { const d = p.distanceTo(this.v.rig.cam.position); if (d < 60) { const s = this.v.project(p); audio.play(k, (vol ?? 1) * Math.min(1, 14 / d), s ? (s.x / innerWidth) * 2 - 1 : 0, pitch); } };
     const c = g.capital(g.me)?.c ?? g.byNation[g.me][0]?.c; if (c !== undefined) this.v.rig.jump(cellDir(g, c), 34); if (g.mission && g.t < 1) this.story.value = true; this.v.rig.want = 13; this.oil(false); this.listen(); this.bump();
   }
   bump() { this.tick.value++; }
@@ -66,17 +69,39 @@ export class Session {
     if (run && g.t - this.autoT > 150) { this.autoT = g.t; if (g.t > 60) void this.save('auto'); }
     if (settings.value.autoQ && document.visibilityState === 'visible') { this.slow = this.v.fps < 26 ? this.slow + dt : Math.max(0, this.slow - dt); if (this.slow > 5 && this.v.quality > 0) { this.slow = 0; this.v.setQuality(this.v.quality - 1); this.v.fps = 45; } }
   }
-  private clean() { for (const i of this.sel) if (!this.g.units.has(i)) this.sel.delete(i); if (this.selB && this.g.blds.get(this.selB)?.n !== this.g.me) this.selB = 0; if (this.look && !this.g.units.has(this.look) && !this.g.blds.has(this.look)) this.look = 0; const now = performance.now(); if (this.toasts.value.some((x) => now - x.at > 9000)) this.toasts.value = this.toasts.value.filter((x) => now - x.at <= 9000); if (this.banner.value && now - this.banner.value.t > (this.banner.value.kind === 'age' ? 6500 : 5000)) this.banner.value = null; }
+  private clean() { for (const i of this.sel) if (!this.g.units.has(i)) this.sel.delete(i); if (this.selB && this.g.blds.get(this.selB)?.n !== this.g.me) this.selB = 0; if (this.look && !this.g.units.has(this.look) && !this.g.blds.has(this.look)) this.look = 0; const now = performance.now(); if (this.toasts.value.some((x) => now - x.at > 9000)) this.toasts.value = this.toasts.value.filter((x) => now - x.at <= 9000); if (this.fix.value && now - this.fix.value.t > 7000) this.fix.value = null; if (this.banner.value && now - this.banner.value.t > (this.banner.value.kind === 'age' ? 6500 : 5000)) this.banner.value = null; }
   focusCell() { const f = this.v.rig.focus; return nearest(this.g.w.geo, f.x, f.y, f.z, this.hoverC < 0 ? 0 : this.hoverC); }
-  async save(id = 'auto') { if (id === 'auto' && this.g.mission) id = 'camp'; /* a campaign never overwrites a single player autosave */ return saveSlot({ id, ...meta(this.g) }, toSave(this.g)); }
+  async save(id = 'auto') { if (this.g.s.field) return true; if (id === 'auto' && this.g.mission) id = 'camp'; /* a campaign never overwrites a single player autosave */ return saveSlot({ id, ...meta(this.g) }, toSave(this.g)); }
   toast(text: string, icon: string, tone: Toast['tone'] = 'info', c = -1, n?: number, art?: [string, number]) { const old = this.toasts.value; if (old.some((x) => x.text === text && performance.now() - x.at < 4000)) return; this.toasts.value = [...old, { id: this.tid++, text, icon, tone, c, at: performance.now(), n, art }].slice(-5); }
   warn(text: string) { const t = performance.now(); if (t - this.lastWarn < 250) return; this.lastWarn = t; audio.play('no'); this.ov.note(text); }
+  /** Says what is in the way and offers one click that solves it. */
+  offer(text: string, label?: string, act?: () => void) { audio.play('no'); this.fix.value = { text, label, act, t: performance.now() }; this.bump(); }
+  private done(why: string) { if (why) return this.offer(why); audio.play('aye'); this.fix.value = null; this.bump(); }
+  /** Not enough of something: buy it, send people for it, or place the building that makes it. */
+  short(cost: Bag, what: string) {
+    const g = this.g, n = this.n, me = g.me, miss = cost.map((v, i) => Math.max(0, Math.ceil(v - n.res[i]))), r = miss.reduce((a, v, i) => (v / RES_DEFS[i].value > miss[a] / RES_DEFS[a].value ? i : a), 0), R = RES_DEFS[r]; if (!miss[r]) return; const low = R.name.toLowerCase(), text = `${what} needs ${miss.map((v, i) => (v ? `${v} more ${RES_DEFS[i].name.toLowerCase()}` : '')).filter(Boolean).join(' and ')}`;
+    if (r !== ADMIN && g.bldsOf[me].some((b) => b.type === 'market' && b.prog >= 1)) {
+      const from = g.goods(n).filter((i) => i !== r && (i !== KNOW || g.mission) && !miss[i]).map((i) => ({ i, pay: Math.ceil(miss[r] / g.exchangeRate(me, i, r) / 5) * 5 })).filter((x) => n.res[x.i] - cost[x.i] >= x.pay + 40).sort((a, b) => (n.res[b.i] - cost[b.i] - b.pay) / RES_DEFS[b.i].value - (n.res[a.i] - cost[a.i] - a.pay) / RES_DEFS[a.i].value)[0];
+      if (from) return this.offer(text, `Buy ${miss[r]} ${low} for ${from.pay} ${RES_DEFS[from.i].name.toLowerCase()}`, () => this.done(g.exchange(me, from.i, r, from.pay) ? '' : 'The Market cannot do that now'));
+    }
+    if (!n.auto && n.jobs[r] < n.slots[r] && g.free(n) > 0) { const k = Math.min(3, g.free(n), n.slots[r] - n.jobs[r]); return this.offer(text, `Send ${k} to ${r === ADMIN ? 'the offices' : low}`, () => { let w = ''; for (let i = 0; i < k && !w; i++) w = g.setJobs(n, r, 1); this.done(w === NOBODY ? '' : w); }); }
+    const d = BUILDINGS.find((x) => x.res === r && g.unlocked(me, x) && g.can(me, g.buildCost(me, x.id))); if (d && n.jobs[r] >= n.slots[r]) return this.offer(text, `Place a ${g.bName(me, d.id)}`, () => { this.fix.value = null; this.tab.value = d.cat; this.setBuild(d.id); });
+    this.offer(text);
+  }
+  /** People go where you point. Shift sends five. */
+  sendTo(b: Building, many = false) {
+    const g = this.g; let k = 0, w = ''; for (; k < (many ? 5 : 1) && !w; k++) w = g.sendTo(b);
+    if (w && k < 2) { if (w === NOBODY) return this.offer(w, 'Take one off the busiest job', () => { const x = g.callUp(this.n) || g.sendTo(b); this.done(x); this.hail(b); }); return this.warn(w); }
+    this.hail(b); audio.play('aye'); this.bump();
+  }
+  private hail(b: Building) { this.v.fx.ping(this.v.cellPos(b.c), '#ffe08a', 1.1); }
   go(c: number, d?: number) { if (c >= 0) this.v.rig.flyTo(cellDir(this.g, c), d); }
   name(n: number) { return n === this.g.me ? YOU : this.g.civ(n).name; }
   private handle(evs: Ev[]) {
     const g = this.g, me = g.me, met = (n: number) => n === me || g.pair(me, n).met, nm = (n: number) => (met(n) ? g.civ(n).name : 'An unknown nation'), lo = (n: number) => nm(n).replace(/^The /, 'the ').replace(/^An /, 'an ');
     for (const e of evs) switch (e.k) {
-      case 'built': if (e.n === me) { const d = BLD[e.type]; if (e.type !== 'house' && g.t > 2) this.toast(`${g.bName(me, e.type)} finished${!this.n.auto && d.slots && d.res !== undefined ? `: ${d.slots} jobs open` : ''}`, d.icon, 'good', e.c, undefined, e.type === 'bunker' || e.type === 'shield' ? way(e.type) : undefined); } else if (BLD[e.type].cat === 'wonder' && g.t > 2) this.toast(`${nm(e.n)} completed the ${BLD[e.type].name}`, BLD[e.type].icon, 'bad', met(e.n) ? e.c : -1, e.n); break;
+      case 'built': if (e.n === me) { const d = BLD[e.type]; if (e.type !== 'house' && g.t > 2) this.toast(`${g.bName(me, e.type)} finished${!this.n.auto && d.slots && d.res !== undefined ? `: ${d.slots} jobs open` : ''}`, d.icon, 'good', e.c, undefined, e.type === 'bunker' || e.type === 'shield' ? way(e.type) : undefined); if (d.cat === 'wonder' && g.t > 2) this.marvel(e.type, e.c); } else if (BLD[e.type].cat === 'wonder' && g.t > 2) this.toast(`${nm(e.n)} completed the ${BLD[e.type].name}`, BLD[e.type].icon, 'bad', met(e.n) ? e.c : -1, e.n); break;
+      case 'route': { const c = g.cities.get(e.b); if (c && !g.s.field) this.toast(`Caravans to ${c.name} bring ${RES_DEFS[e.r].name.toLowerCase()}`, 'chart', 'good', c.c, c.n); break; }
       case 'tech': if (e.n === me) { this.toast(`${TECHS[e.tech].name} learned`, TECHS[e.tech].icon, 'good'); audio.play('tech'); } break;
       case 'age': if (e.n === me) { this.oil(true); this.banner.value = { kind: 'age', a: e.age, t: performance.now() }; audio.play('age'); void this.save('auto'); } else if (met(e.n)) this.toast(`${nm(e.n)} entered the ${AGES[e.age - 1].name}`, 'hourglass', 'info', -1, e.n); break;
       case 'met': if (e.a === me || e.b === me) { const o = e.a === me ? e.b : e.a; this.toast(`You met ${lo(o)}`, g.civ(o).emblem, 'info', g.capital(o)?.c ?? -1, o); audio.play('meet'); } break;
@@ -240,6 +265,8 @@ export class Session {
   }
   bldAt(c: number): Building | null { if (c < 0) return null; const g = this.g, id = g.bAt[c]; if (id) return g.blds.get(id) ?? null; for (const x of disc(g.w.geo, c, 1.4)) { const b = g.bAt[x] ? g.blds.get(g.bAt[x]) : null; if (b && !isWall(b.type) && (dist(g.w.geo, x, c) < 0.9 || b.type === 'city')) return b; } return null; }
   known(b: Building) { return b.n === this.g.me || !!this.g.explored[this.g.me][b.c]; }
+  /** A wonder is finished: look at it, unless something more urgent is going on. */
+  private marvel(type: string, c: number) { const g = this.g; audio.play('wonder'); this.banner.value = { kind: 'wonder', a: g.me, w: type, t: performance.now() }; if (![...g.byNation[g.me]].some((u) => g.t - u.hit < 6) && this.mode.value.k === 'none' && !this.panel.value) this.go(c, 9); }
   private wasW = 1; private marksFor = -1; private hovT = 0;
   private hover() {
     const m = this.mouse, g = this.g, M = this.mode.value; const now = performance.now(); if (now - this.hovT < 30) return; this.hovT = now;
@@ -261,7 +288,7 @@ export class Session {
   /** Rest the pointer on something and it says what it is good for. */
   private what(): string {
     const c = this.hoverC, g = this.g, w = g.w, m = this.mouse; if (c !== this.restC || Math.hypot(m.x - this.restX, m.y - this.restY) > 6) { this.restC = c; this.restX = m.x; this.restY = m.y; this.restT = performance.now(); return ''; }
-    if (performance.now() - this.restT < 550 || c < 0 || this.hoverId || this.box || this.mode.value.k !== 'none' || !g.explored[g.me][c] || g.bAt[c]) return ''; const near = disc(w.geo, c, 1), at = (f: number) => w.feat[c] === f || (!w.feat[c] && near.some((x) => w.feat[x] === f && !g.bAt[x])), later = (a: number) => (this.n.age < a ? ` from the ${AGES[a - 1].name}` : '');
+    if (performance.now() - this.restT < 550 || c < 0 || this.hoverId || this.box || this.mode.value.k !== 'none' || !g.explored[g.me][c]) return ''; if (g.bAt[c]) { const b = this.bldAt(c); if (!b || b.n !== g.me || this.sel.size || isWall(b.type) || !this.takes(b)) return ''; const site = b.prog < 1 || b.up >= 0 || b.type === 'city'; return `Right-click to send ${site ? `a builder (${b.crew} of ${g.crewMax(b)})` : `a worker (${b.workers} of ${g.slotsOf(b)})`}`; } const near = disc(w.geo, c, 1), at = (f: number) => w.feat[c] === f || (!w.feat[c] && near.some((x) => w.feat[x] === f && !g.bAt[x])), later = (a: number) => (this.n.age < a ? ` from the ${AGES[a - 1].name}` : '');
     if (g.hoards.some((h) => h.c === c)) return 'A treasure. Send a squad'; if (w.rare[c] >= 0) { const r = RARES[w.rare[c]]; return `${r.name}: place a Trading House on it${later(r.age)}`; } if (g.lairs.some((l) => l.c === c)) return 'A den of beasts'; if (w.land[c] < 0) return ''; if (w.rough[c] === 2) return 'Mountains. Nobody can cross';
     if (at(F_RUIN)) return 'Ruins. Send a squad to search them'; if (this.v.planet.oilSeen && at(F_OIL)) return 'An oil seep: place an Oil Well on it'; if (at(F_ORE)) return `Ore: place an Iron Mine close by${later(BLD.mine.age)}`; if (at(F_ROCK)) return 'Rocks: place a Quarry close by'; if (at(F_GAME)) return 'Deer: place a Hunting Camp close by'; return at(F_TREES) ? 'Woods: place a Lumber Camp close by' : '';
   }
@@ -273,8 +300,8 @@ export class Session {
   }
   click(x: number, y: number, b: number, shift: boolean, ctrl: boolean, touch: boolean) {
     const g = this.g, M = this.mode.value, c = this.cellAt(x, y); if (this.armed.value) this.armed.value = false;
-    if (b === 2) { if (M.k !== 'none') return this.setMode({ k: 'none' }); return this.command(x, y, c, ctrl); } if (c < 0) { this.clear(); return; }
-    if (M.k === 'build') { const at = this.snap(M.type, c), w = g.whyNotBuild(g.me, M.type, at); if (w) return this.warn(w); if (!g.can(g.me, g.buildCost(g.me, M.type))) return this.warn('Not enough resources'); const nb = g.build(g.me, M.type, at); if (nb && !nb.crew) this.warn(g.free(this.n) ? 'Builders will come when another site is done' : 'Placed, but nobody is free to build it'); this.marksFor = -1; if (!shift) this.setMode({ k: 'none' }); this.bump(); return; }
+    if (b === 2) { if (M.k !== 'none') return this.setMode({ k: 'none' }); return this.command(x, y, c, ctrl, shift); } if (c < 0) { this.clear(); return; }
+    if (M.k === 'build') { const at = this.snap(M.type, c), w = g.whyNotBuild(g.me, M.type, at); if (w) return this.warn(w); if (!g.can(g.me, g.buildCost(g.me, M.type))) return this.short(g.buildCost(g.me, M.type), g.bName(g.me, M.type)); const nb = g.build(g.me, M.type, at); if (nb && !nb.crew) { if (g.free(this.n)) this.warn('Builders will come when another site is done'); else this.offer('Placed, but nobody is free to build it', 'Free a worker', () => this.done(g.callUp(this.n))); } this.marksFor = -1; if (!shift) this.setMode({ k: 'none' }); this.bump(); return; }
     if (M.k === 'amove') { g.order([...this.sel], 'amove', c); this.v.fx.ping(this.v.cellPos(c), '#ff8a5a'); audio.play('order'); if (!shift) this.setMode({ k: 'none' }); return; }
     if (M.k === 'found') { const s = this.units().find((u) => u.line === 'settler'), w = g.whyNotCity(g.me, c); if (w) return this.warn(w); if (s) { g.order([s.id], 'found', c); this.v.fx.ping(this.v.cellPos(c), '#c8ff9a'); audio.play('order'); } return this.setMode({ k: 'none' }); }
     if (M.k === 'jump') { const w = jump(g, this.units().filter((u) => u.line === 'para'), c); if (w) return this.warn(w); this.v.fx.ping(this.v.cellPos(c), '#a8e6ff'); audio.play('order'); return this.setMode({ k: 'none' }); }
@@ -288,8 +315,11 @@ export class Session {
     const bl = this.bldAt(c); if (bl && this.known(bl)) { if (bl.n === g.me) return this.selectB(isWall(bl.type) ? g.cities.get(bl.city)?.b ?? bl.id : bl.id); this.clear(); this.look = bl.id; return this.bump(); }
     this.clear();
   }
-  private command(x: number, y: number, c: number, ctrl: boolean) {
+  /** A place of ours that people can be sent to. */
+  private takes(b: Building) { const c = b.type === 'city' ? this.g.cities.get(b.id) : null; return b.prog < 1 && b.type !== 'city' || b.up >= 0 || !!c && (c.up >= 0 || !!c.job) || BLD[b.type].res !== undefined; }
+  private command(x: number, y: number, c: number, ctrl: boolean, shift = false) {
     const g = this.g; if (c < 0) return;
+    if (!this.sel.size) { const to = this.bldAt(c), own = this.selB ? g.blds.get(this.selB) : null; if (to && to.n === g.me && !isWall(to.type) && this.takes(to) && !(own && own.id !== to.id && own.type !== 'city' && BLD[own.type].trains)) return this.sendTo(to, shift); }
     if (this.selB) { const b = g.blds.get(this.selB); if (b && BLD[b.type].trains) { b.rally = this.bldAt(c)?.id === b.id ? -1 : c; if (b.rally >= 0) this.v.fx.ping(this.v.cellPos(c), '#ffe9b0'); audio.play('order'); } return this.bump(); }
     const us = this.units(); if (!us.length) return; const ids = us.map((u) => u.id), t = this.unitAt(x, y), bl = this.bldAt(c); if (!g.explored[g.me][c] && !us.some((u) => u.line === 'scout')) { /* marching into the unknown is allowed */ }
     if (us.every((u) => AIR_REACH[u.line])) { const w = us[0], h = g.homeCell(w); if (h >= 0 && dist(g.w.geo, h, c) > g.reach(w) && !(bl?.type === 'airbase' && bl.n === g.me)) return this.warn('Out of reach. Move them to a closer airbase'); if (us.every((u) => u.down && u.fuel < 0.9)) this.ov.note('Refuelling. They will go as soon as they can'); }

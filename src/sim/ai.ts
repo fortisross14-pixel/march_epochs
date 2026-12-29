@@ -44,11 +44,18 @@ export function aiThink(g: Game, n: Nation) {
   endgame(g, n);
 }
 
+/** The knowledge this age still asks for: its technologies, the step to the next, and one study. */
+function toLearn(g: Game, n: Nation): number {
+  let k = g.ageCost(n.id)?.[KNOW] ?? 0; TECHS.forEach((t, i) => { if (!n.techs[i] && t.age <= n.age) k += g.techCost(n.id, i)[KNOW]; });
+  return k * 1.1 + 60 + n.age * n.age * 25;
+}
 function priorities(g: Game, n: Nation) {
   const w = [2, 2, 1, 2, 2, 2, n.res[ADMIN] < 60 + n.age * 30 ? 3 : n.res[ADMIN] < 200 + n.age * 60 ? 1 : 0];
   if (n.age <= 2) w[WOOD] = 3; for (let r = 0; r < 6; r++) if (n.res[r] > 3000 * n.age) w[r] = 0; else if (n.res[r] > 1200 * n.age) w[r] = 1;
   if (n.age >= 2) w[KNOW] = 3;
   const next = AGES[n.age]; if (next) next.cost.forEach((c, r) => { if (w[r] && c > n.res[r] * 1.6) w[r] = Math.min(3, w[r] + 1); });
+  // nobody buys knowledge: study what is still to be learned, and send the rest to the quarries
+  if (n.age >= 2 && !g.mission) { const k = n.res[KNOW] / Math.max(1, toLearn(g, n)); w[KNOW] = k > 0.75 ? 0 : k > 0.35 ? 1 : k > 0.18 ? 2 : 3; }
   n.weight = w; n.auto = true;
 }
 /** Research and ages. Returns the bag being saved up, if any. */
@@ -132,7 +139,7 @@ function economy(g: Game, n: Nation, cities: City[], save: Bag | null) {
   if ((n.cap * 0.68 - n.pop < 3 || n.cap - n.pop - n.army < 3) && !pend('house') && n.cap < 150) { if (tryBuild(g, n, 'house', null)) return; }
   // workplaces: enough slots for everybody, in good proportion
   const slots = zeros(); for (const b of B) { const d = BLD[b.type]; if (d.res !== undefined) slots[d.res] += g.slotsOf(b); }
-  const want = [n.pop * 0.4 + 2, n.pop * 0.24 + 2, n.pop * 0.13 + (n.age > 1 ? 1 : 0), n.age >= 2 ? n.pop * 0.24 + 1 : 0, n.age >= 3 ? n.pop * 0.18 + 1 : 0, n.age >= 6 ? n.pop * 0.14 + 2 : 0, n.techs[IX.writing] ? n.pop * 0.08 + 2 : 0];
+  const want = [n.pop * 0.4 + 2, n.pop * 0.24 + 2, n.pop * 0.13 + (n.age > 1 ? 1 : 0), n.age >= 2 ? n.pop * (n.weight[KNOW] < 2 ? 0.1 : 0.2) + 1 : 0, n.age >= 3 ? n.pop * 0.18 + 1 : 0, n.age >= 6 ? n.pop * 0.14 + 2 : 0, n.techs[IX.writing] ? n.pop * 0.08 + 2 : 0];
   if (n.rate[FOOD] < 0.3 + n.age * 0.1) want[FOOD] += 4;
   if (slots.reduce((a, b) => a + b, 0) < n.pop + 5) {
     const by: string[][] = [['farm', 'hunt', 'dock'], ['lumber'], ['quarry'], ['university', 'library'], ['mine'], ['oilwell'], ['office']];
@@ -145,7 +152,7 @@ function economy(g: Game, n: Nation, cities: City[], save: Bag | null) {
   if (!have.lab && n.age >= 6 && tryBuild(g, n, 'lab', save, 0.8)) return;
   if (tryBuild(g, n, 'post', save, 0.4)) return;
   for (const c of cities) { const loc = (t: string) => B.some((b) => b.type === t && b.city === c.id); for (const t of ['granary', 'market', 'temple', 'office', 'university', 'foundry', 'refinery']) if (!loc(t) && tryBuild(g, n, t, save, 0.7, c)) return; }
-  if ((have.library ?? 0) < cities.length * 2 && n.age >= 3 && tryBuild(g, n, 'library', save, 1)) return;
+  if (n.weight[KNOW] > 1 && (have.library ?? 0) < cities.length * 2 && n.age >= 3 && tryBuild(g, n, 'library', save, 1)) return;
   if (!have.stable && n.age >= 2 && tryBuild(g, n, 'stable', save)) return;
   if (!have.siegeworks && n.age >= 3 && tryBuild(g, n, 'siegeworks', save)) return;
   if ((have.barracks ?? 0) < Math.min(cities.length, 1 + Math.floor(n.age / 3)) && tryBuild(g, n, 'barracks', save)) return;
@@ -156,7 +163,7 @@ function economy(g: Game, n: Nation, cities: City[], save: Bag | null) {
   if (g.rng.next() < 0.25 * (0.5 + ai.sci) && !save) for (const d of BUILDINGS) if (d.id.startsWith('w_') && g.uniq[d.id] === undefined && d.age >= n.age - 1 && !B.some((b) => b.prog < 1 && b.type.startsWith('w_')) && tryBuild(g, n, d.id, null)) return;
   if (!have.silo && n.proj.rockets && tryBuild(g, n, 'silo', save)) return;
   // swap a big surplus for what is missing
-  if (have.market) for (let t = 0; t < 3; t++) { let lo = -1, hi = -1; const need = save ?? n.res.map((_, r) => 120 + n.age * 60 * (r === ADMIN || (r === OIL && n.age < 6) ? 0 : r === IRON && n.age < 3 ? 0 : r === KNOW && n.age < 2 ? 0 : 1)); for (let r = 0; r < NRES; r++) { if (r === ADMIN) continue; const k = need[r] > 0 ? n.res[r] / need[r] : 9; if (need[r] > 0 && (lo < 0 || k < n.res[lo] / Math.max(1, need[lo]))) lo = r; if ((hi < 0 || n.res[r] - need[r] > n.res[hi] - need[hi])) hi = r; } if (lo >= 0 && hi >= 0 && lo !== hi && n.res[lo] < need[lo] && n.res[hi] > need[hi] * 1.5 + 150) g.exchange(id, hi, lo, Math.min(200 * n.age, (n.res[hi] - need[hi]) * 0.35)); }
+  if (have.market) for (let t = 0; t < 3; t++) { let lo = -1, hi = -1; const need = save ?? n.res.map((_, r) => 120 + n.age * 60 * (r === ADMIN || (r === OIL && n.age < 6) ? 0 : r === IRON && n.age < 3 ? 0 : r === KNOW && n.age < 2 ? 0 : 1)); for (let r = 0; r < NRES; r++) { if (r === ADMIN) continue; const k = need[r] > 0 ? n.res[r] / need[r] : 9; if (need[r] > 0 && (lo < 0 || k < n.res[lo] / Math.max(1, need[lo]))) lo = r; if ((r !== KNOW || g.mission) && (hi < 0 || n.res[r] - need[r] > n.res[hi] - need[hi])) hi = r; } if (lo >= 0 && hi >= 0 && lo !== hi && n.res[lo] < need[lo] && n.res[hi] > need[hi] * 1.5 + 150) g.exchange(id, hi, lo, Math.min(200 * n.age, (n.res[hi] - need[hi]) * 0.35)); }
 }
 /** Walls first where it is dangerous, then roads when there is plenty. */
 function defend(g: Game, n: Nation, cities: City[], save: Bag | null, have: Record<string, number>): boolean {

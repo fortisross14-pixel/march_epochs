@@ -34,6 +34,7 @@ export interface QItem { line: Line; p: number; time: number; cost: Bag; }
 export interface Building {
   id: number; n: number; type: string; city: number; c: number; hp: number; mhp: number; prog: number; workers: number; rich: number;
   q: QItem[]; rally: number; cd: number; tgt: number; hit: number; age: number; loop: boolean; born: number;
+  ask?: number;                           // builders sent here by hand: served before any other site
   crew: number;                           // citizens building, improving or enlarging it right now
   lv: number; up: number;                 // level 1-3, and progress of an upgrade (-1: none)
   pj: string; pp: number;                 // study under way, and its progress
@@ -47,7 +48,8 @@ export interface City {
   job: '' | 'wall' | 'road'; jp: number; jl: number; // what the whole town is building, its progress, the wall level it will be
   show: string;                           // treasure on display
   lvl: number; up: number;  id: number; b: number; n: number; name: string; c: number; pop: number; grow: number; first: number; was?: number; blk: number; ash: number; ashBy: number; call?: number; /* citizens sent for */ cap: boolean; capBy: number; capT: number; unrest: number; }
-export interface Route { a: number; b: number; v: number; }
+/** A caravan: from, to, worth, the good it brings, and the good the partner has plenty of. */
+export interface Route { a: number; b: number; v: number; r: number; p: number; }
 export interface Nation {
   id: number; civ: number; human: boolean; alive: boolean; age: number; res: Bag; rate: number[]; gross: number[];
   techs: boolean[]; tech: number; techP: number; techQ: number[]; ageP: number;
@@ -55,7 +57,7 @@ export interface Nation {
   pop: number; army: number; cap: number; cities: number; cityLimit: number; idle: number;
   builders: number; proj: Record<string, true>; gov: string; govT: number; dec: string; decT: number; councilT: number;
   weight: number[]; auto: boolean; jobs: number[]; slots: number[];
-  routes: Route[]; tradeV: number; gdp: number; power: number; land: number;
+  routes: Route[]; wants: Record<number, number>; /* what the player asked each partner city for */ tradeV: number; gdp: number; power: number; land: number;
   starve: number; trade: number[]; // trade: price pressure per resource
   heroes: Hero[]; vault: string[];
   /** Campaign only: how a side behaves, when it may set out, and what it is allowed. */
@@ -85,6 +87,7 @@ export type Ev =
   | { k: 'age'; n: number; age: number }
   | { k: 'capture'; n: number; from: number; city: number }
   | { k: 'found'; n: number; city: number }
+  | { k: 'route'; n: number; b: number; r: number }
   | { k: 'ruin'; n: number; c: number; res: number; amt: number }
   | { k: 'met'; a: number; b: number }
   | { k: 'war'; a: number; b: number } | { k: 'peace'; a: number; b: number } | { k: 'treaty'; a: number; b: number; t: Treaty; on: boolean }
@@ -112,7 +115,9 @@ export interface Settings { seed: number; size: SizeId; civ: number; diff: Diffi
   /** How the planet is made. 1: the first, denser kind, kept for older saves. 2: forests in clumps, open ground around every start. */
   gen?: 1 | 2;
   /** A campaign chapter: brings its own planet, sides and goals. */
-  mission?: string; }
+  mission?: string;
+  /** The practice field: free people, nothing to pay, nobody else on the planet. */
+  field?: boolean; }
 /** Difficulty numbers. The human's own bonus applies to `you`; rivals use `ai`. */
 export interface DiffDef { name: string; line: string; aiRate: number; aiCost: number; aiThink: number; aiArmy: number; warStart: number; youRate: number; youHp: number; mercy: number; }
 export const DIFF: Record<Difficulty, DiffDef> = {

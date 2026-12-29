@@ -20,6 +20,9 @@ export class FX {
   begin() { for (const p of [this.solid, this.smoke, this.bolt, this.glow, this.ringP, this.discP]) p.begin(); }
   ring(p: THREE.Vector3, r: number, c: THREE.Color | string) { Q.setFromUnitVectors(Y, S.copy(p).normalize()); M.compose(p, Q, new THREE.Vector3(r, r, r)); this.ringP.put(M, C.set(c as string)); }
   disc(p: THREE.Vector3, r: number, c: THREE.Color | string) { Q.setFromUnitVectors(Y, S.copy(p).normalize()); M.compose(p, Q, new THREE.Vector3(r, r, r)); this.discP.put(M, C.set(c as string)); }
+  /** A dotted path that runs from one place to another and fades. */
+  trail(ps: THREE.Vector3[], c: string) { if (this.trails.length < 12) this.trails.push({ ps, t: 0, c: new THREE.Color(c) }); }
+  private trails: { ps: THREE.Vector3[]; t: number; c: THREE.Color }[] = [];
   ping(p: THREE.Vector3, c: string, r = 0.8) { this.rings.push({ p: p.clone(), t: 0, life: 0.55, r0: r * 1.5, r1: r * 0.25, c: new THREE.Color(c) }); }
   wave(p: THREE.Vector3, c: string, r: number, life = 0.8) { this.rings.push({ p: p.clone(), t: 0, life, r0: 0.2, r1: r, c: new THREE.Color(c) }); }
   puff(p: THREE.Vector3, o: { n?: number; c?: string; s?: number; v?: number; up?: number; life?: number; smoke?: boolean; g?: number } = {}) {
@@ -38,6 +41,7 @@ export class FX {
       if (r.r1 <= 1.6) { this.ring(r.p, q, r.c); continue; } if (hoop >= this.hoops.length) continue;
       const h = this.hoops[hoop++], R = r.p.length(); h.visible = true; h.position.copy(r.p).multiplyScalar(1 - (q * q) / (2 * R * R)); h.quaternion.setFromUnitVectors(Y, S.copy(r.p).normalize()); h.scale.setScalar(q); h.material.color.copy(r.c); h.material.opacity = 0.75 * (1 - k) ** 1.3;
     }
+    for (let i = this.trails.length - 1; i >= 0; i--) { const q = this.trails[i]; q.t += dt; if (q.t > 1.7) { this.trails.splice(i, 1); continue; } q.ps.forEach((p, j) => { const at = q.t - (j / q.ps.length) * 0.55; if (at <= 0) return; const s = at < 0.12 ? (at / 0.12) * 1.35 : at < 0.22 ? 1.35 - (at - 0.12) * 3.5 : at < 0.8 ? 1 : Math.max(0, 1 - (at - 0.8) / 0.35); if (s > 0.02) this.disc(p, 0.085 * s, q.c); }); }
     const ds = dt * Math.max(0.6, Math.min(2, sp));
     for (let i = this.shots.length - 1; i >= 0; i--) {
       const s = this.shots[i]; s.t += ds / s.dur; const k = Math.min(1, s.t), at = (q: number) => s.a.clone().lerp(s.b, q).add(S.copy(s.a).normalize().multiplyScalar(Math.sin(q * Math.PI) * s.arc)), p = at(k), n = at(Math.min(1.01, k + 0.02)).sub(at(k - 0.01)).normalize(); Q.setFromUnitVectors(Z, n);

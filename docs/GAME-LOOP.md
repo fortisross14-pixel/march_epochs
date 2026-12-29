@@ -175,6 +175,18 @@ Each step is played, balanced at the three levels and published before the next 
 
 The campaigns keep their current rules until step 5, so the 53 chapters stay winnable.
 
+**Step 1 is built.** Four computer-played matches of 40 minutes on Ruler, before and after:
+
+| | Before | After |
+|---|---|---|
+| Knowledge gathered that gets used | 41%, and 57% was sold | 98% |
+| Stone bought instead of quarried | 65% | 11% |
+| Iron bought instead of mined | 15% | 49% |
+| Minutes in an age | 6 to 10 | 6 to 9 |
+
+Iron is now the good people run short of. A partner with plenty of a good sends 30% more of it. The
+field opens from the main menu, or with `?field`.
+
 ## For the code
 
 ```ts
