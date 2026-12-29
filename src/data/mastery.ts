@@ -1,6 +1,7 @@
 // Masteries: once per age a nation chooses one of three new things to do. The other two are closed for the match.
 import { bag, type Bag } from './base';
-export type VerbId = 'pack' | 'burn' | 'tame' | 'canal' | 'tribute' | 'selltech' | 'colony' | 'camp' | 'school' | 'vassal' | 'pilgrim' | 'hire';
+export type VerbId = 'pack' | 'burn' | 'tame' | 'canal' | 'tribute' | 'selltech' | 'colony' | 'camp' | 'school' | 'vassal' | 'pilgrim' | 'hire'
+  | 'finish' | 'pirate' | 'explore' | 'trains' | 'buy' | 'callup' | 'airlift' | 'radio' | 'aid' | 'storm' | 'print' | 'orbit';
 /** How it is used: pick a place on the map, draw a line, open Nations, or press and it happens. 'fate' waits for a captured city. */
 export type VerbUse = 'cell' | 'line' | 'nations' | 'now' | 'fate';
 export interface MasteryDef { id: VerbId; age: number; name: string; act: string; line: string; how: string; cost: Bag; icon: string; use: VerbUse; rest: number; }
@@ -17,8 +18,21 @@ export const MASTERIES: MasteryDef[] = [
   { id: 'vassal', age: 4, name: 'Vassals', act: 'Take a vassal', line: 'A city you take may keep its ruler, stay calm, and send you troops.', how: 'Choose it after you capture a city.', cost: bag({ food: 260, know: 320 }), icon: 'kneeling', use: 'fate', rest: 0 },
   { id: 'pilgrim', age: 4, name: 'Pilgrims', act: 'Call pilgrims', line: 'Draw citizens out of unhappy foreign towns.', how: 'Works from a Temple. Hungry, restless and warring towns lose people to you.', cost: bag({ food: 200, know: 330 }), icon: 'prayer', use: 'now', rest: 110 },
   { id: 'hire', age: 4, name: 'Free Companies', act: 'Hire a company', line: 'Hire three squads at once. They leave when the money does.', how: 'They appear at your Barracks at once and take no room, but want wages every second.', cost: bag({ iron: 160, know: 320 }), icon: 'two-coins', use: 'now', rest: 60 },
+  { id: 'finish', age: 5, name: 'Master Builders', act: 'Finish a building', line: 'Turn administration into stone. A building site is done at once.', how: 'Click a building site or an upgrade of yours. A wonder must be half built.', cost: bag({ stone: 260, know: 620 }), icon: 'trowel', use: 'cell', rest: 45 },
+  { id: 'pirate', age: 5, name: 'Privateers', act: 'Send privateers', line: 'Ships without a flag take half of what a rival trades.', how: 'Open Nations and pick a rival with trade routes. They may find out who sent them.', cost: bag({ wood: 380, know: 600 }), icon: 'pirate-flag', use: 'nations', rest: 0 },
+  { id: 'explore', age: 5, name: 'Explorers', act: 'Send an expedition', line: 'Uncover any place on the planet, however far away.', how: 'Click anywhere dark. The more new land they find, the more food and knowledge they bring.', cost: bag({ food: 420, know: 600 }), icon: 'spyglass', use: 'cell', rest: 60 },
+  { id: 'trains', age: 6, name: 'Troop Trains', act: 'Send a train', line: 'Move squads from town to town in a moment.', how: 'Select squads near one town, then click another on the same land. Without a selection, idle squads go.', cost: bag({ iron: 620, know: 1200 }), icon: 'steam-locomotive', use: 'cell', rest: 40 },
+  { id: 'buy', age: 6, name: 'Land Deals', act: 'Buy a town', line: 'Buy a town from a nation that likes you.', how: 'Click a small foreign town. Capitals and big cities are not for sale.', cost: bag({ food: 900, know: 1250 }), icon: 'scroll-unfurled', use: 'cell', rest: 90 },
+  { id: 'callup', age: 6, name: 'Call to Arms', act: 'Call up citizens', line: 'Four citizens leave their work and are soldiers at once.', how: 'They come from your biggest town. The work they did stays undone.', cost: bag({ iron: 560, know: 1200 }), icon: 'rally-the-troops', use: 'now', rest: 110 },
+  { id: 'airlift', age: 7, name: 'Airlift', act: 'Drop supplies', line: 'Heal, feed and cheer an army anywhere on the planet.', how: 'Click close to your squads or damaged buildings. Allies are helped too.', cost: bag({ iron: 900, know: 2000 }), icon: 'parachute', use: 'cell', rest: 60 },
+  { id: 'radio', age: 7, name: 'World Radio', act: 'Talk to the enemy', line: 'Enemy squads lose heart, and one of them joins you.', how: 'Click a group of enemy soldiers. The weakest squad on foot or horse changes sides.', cost: bag({ iron: 700, know: 2200 }), icon: 'radio-tower', use: 'cell', rest: 100 },
+  { id: 'aid', age: 7, name: 'Aid Programs', act: 'Send aid', line: 'Help rebuild a nation, even an enemy, and win a friend.', how: 'Open Nations and pick who gets it. It ends a war at once and is remembered in every vote.', cost: bag({ food: 1500, know: 1900 }), icon: 'cargo-crate', use: 'nations', rest: 0 },
+  { id: 'storm', age: 8, name: 'Weather Makers', act: 'Call a storm', line: 'A storm of your own, wherever you want it.', how: 'Click a place. For half a minute it wears down enemies and their buildings there.', cost: bag({ iron: 1300, know: 3100 }), icon: 'lightning-storm', use: 'cell', rest: 110 },
+  { id: 'print', age: 8, name: 'Made Workers', act: 'Make workers', line: 'Turn iron and oil into citizens.', how: 'Four new citizens stand in your biggest town at once. You need room for them.', cost: bag({ iron: 1500, know: 3000 }), icon: 'robot-golem', use: 'now', rest: 80 },
+  { id: 'orbit', age: 8, name: 'Star Marines', act: 'Drop from orbit', line: 'Three squads land anywhere on the planet.', how: 'Click any open ground you have seen.', cost: bag({ iron: 1600, oil: 700, know: 2900 }), icon: 'meteor-impact', use: 'cell', rest: 120 },
 ];
 export const MASTERY: Record<string, MasteryDef> = Object.fromEntries(MASTERIES.map((m) => [m.id, m]));
-export const MASTERY_AGES = 4;
+export const MASTERY_AGES = 8;
 /** The limits of each action, in one place. */
 export const TAME_MAX = 3, CAMP_MAX = 3, COLONY_MAX = 2, BURN_R = 2.2, CANAL_REACH = 2.2, TRIBUTE_TIME = 360, TRIBUTE_CUT = 0.2, COMPANY = 3, VASSAL_LEVY = 80, TEACH_REST = 110, COPY_REST = 85, CAMP_R = 4;
+export const EXPLORE_R = 8, TRAIN_MAX = 8, TRAIN_R = 8, CALLUP = 4, HELP_R = 4, RADIO_R = 3.5, STORM_R = 4, STORM_TIME = 32, PRINTED = 4, DROP = 3, PIRATE_TIME = 100, PIRATE_REST = 150, PIRATE_CUT = 0.5, AID_REST = 240, AID_TRUCE = 240;

@@ -20,7 +20,25 @@ export const TURNINGS: TurningDef[] = [
     { id: 'pay', name: 'Call the doctors', line: 'Almost everybody lives.', cost: bag({ know: 230, admin: 24 }), icon: 'doctor-face' },
     { id: 'fight', name: 'Shut the gates', line: 'Nobody dies, but no trade and no newcomers for three minutes.', cost: bag({ admin: 9 }), icon: 'closed-doors' },
     { id: 'share', name: 'Stay open and help', line: 'You lose some people. Every nation you know remembers it.', cost: bag({ food: 120, admin: 12 }), icon: 'heart-wings' }] },
+  { id: 'faith', age: 5, name: 'The New Faith', line: 'Somebody nailed a paper to a church door.', now: 'Every town argues about it.', none: 'Your towns take turns in revolt.', dur: 150, icon: 'holy-symbol', tone: '#e6c7f0', answers: [
+    { id: 'pay', name: 'Let both preach', line: 'Officials keep the peace. You feel none of it.', cost: bag({ food: 420, admin: 34 }), icon: 'freedom-dove' },
+    { id: 'fight', name: 'Forbid it', line: 'The towns stay calm, but nobody dares to think. Research takes twice as long.', cost: bag({ admin: 14 }), icon: 'padlock' },
+    { id: 'share', name: 'Join it', line: 'Knowledge flows, a quarter more than before. Every nation you know dislikes it.', cost: bag({ know: 260, admin: 20 }), icon: 'candle-flame' }] },
+  { id: 'strike', age: 6, name: 'The Great Strike', line: 'The whistles blow and nobody comes to work.', now: 'Half your people have put down their tools.', none: 'Everybody works at half speed.', dur: 130, icon: 'striking-splinter', tone: '#f2a38c', answers: [
+    { id: 'pay', name: 'Raise the wages', line: 'Work goes on as before.', cost: bag({ food: 1100, admin: 40 }), icon: 'money-stack' },
+    { id: 'fight', name: 'Send the soldiers', line: 'Work goes on, but every town loses a citizen and your capital will not forget.', cost: bag({ admin: 16 }), icon: 'sword-brandish' },
+    { id: 'share', name: 'Give them a share', line: 'A little slower for now. Afterwards six new citizens come to stay.', cost: bag({ iron: 260, admin: 40 }), icon: 'three-friends' }] },
+  { id: 'crash', age: 7, name: 'The Crash', line: 'Yesterday every paper was worth a fortune.', now: 'The markets are empty.', none: 'A fifth of your stores is gone, and trade stops.', dur: 150, icon: 'falling', tone: '#9fc3e8', answers: [
+    { id: 'pay', name: 'Save the banks', line: 'You feel none of it.', cost: bag({ iron: 900, admin: 60 }), icon: 'bank' },
+    { id: 'fight', name: 'Close the borders', line: 'No trade at all, but your own people work a fifth harder.', cost: bag({ admin: 20 }), icon: 'barricade' },
+    { id: 'share', name: 'Save a neighbour too', line: 'Half your trade goes on, and they become a close friend.', cost: bag({ food: 1500, admin: 40 }), icon: 'shaking-hands' }] },
+  { id: 'machines', age: 8, name: 'The Machines Wake', line: 'They have stopped asking for orders.', now: 'They are outside your towns.', none: 'They take your towns apart, wall by wall.', dur: 170, icon: 'robot-antennas', tone: '#9be8dc', answers: [
+    { id: 'pay', name: 'Send them elsewhere', line: 'They walk toward a rival instead.', cost: bag({ know: 1500, admin: 50 }), icon: 'lever' },
+    { id: 'fight', name: 'Break them', line: 'Defeat them for spare parts and respect everywhere.', cost: bag({ admin: 20 }), icon: 'gear-hammer' },
+    { id: 'share', name: 'Give them a town', line: 'They found a free town beside you.', cost: bag({ iron: 1400, admin: 60 }), icon: 'robot-golem' }] },
 ];
+/** Strangers who walk toward a town: their events share the same rules. */
+export const WALKERS = ['people', 'machines'];
 export const TURNING: Record<string, TurningDef> = Object.fromEntries(TURNINGS.map((t) => [t.id, t]));
 /** Seconds after an age begins that the news arrives, and how long there is to answer. */
 export const NEWS = 150, WARNING = 120;

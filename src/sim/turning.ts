@@ -1,6 +1,6 @@
 // Turning Points at work: when they come, what each answer does, and the league that forms against a runaway leader.
 import { ADMIN, FOOD, IRON, KNOW, WOOD, type Bag } from '../data/base';
-import { LEAGUE_REST, LEAGUE_TIME, NEWS, TURNING, TURNINGS, WARNING, type AnswerId, type TurningDef } from '../data/turning';
+import { LEAGUE_REST, LEAGUE_TIME, NEWS, TURNING, TURNINGS, WALKERS, WARNING, type AnswerId, type TurningDef } from '../data/turning';
 import { FOOT, LINES, RIDERS, type Line } from '../data/units';
 import { declareWar, makePeace, setTreaty } from './diplomacy';
 import { disc, dist } from './geo';
@@ -18,14 +18,15 @@ export function helper(g: Game, n: number): number { let b = -1, bv = -25; for (
 const home = (g: Game, n: number) => { const c = g.capital(n); if (!c) return -1; return disc(g.w.geo, c.c, 17).filter((x) => g.w.land[x] === g.w.land[c.c] && dist(g.w.geo, x, c.c) > 8 && !g.whyNotCity(n, x, null, true)).sort((a, b) => dist(g.w.geo, a, c.c) - dist(g.w.geo, b, c.c))[0] ?? -1; };
 export function whyNotAnswer(g: Game, n: number, a: AnswerId): string {
   const N = g.nations[n], t = turnOf(N); if (!t || t.hit) return 'Too late'; if (t.ans) return t.ans === a ? 'Your answer' : 'You have decided';
-  if (a === 'fight') { if (t.id === 'winter' && !soldiers(g, n).length) return 'Needs a squad'; if (t.id === 'drought') { if (prey(g, n) < 0) return 'No neighbour to take it from'; if (soldiers(g, n).length < 3) return 'Needs three squads'; } if (t.id === 'people' && soldiers(g, n).length < 2) return 'Needs two squads'; }
-  if (a === 'share') { if (t.id === 'winter' && N.pop + N.army + 3 > N.cap) return 'No room. Build Homes'; if (t.id === 'drought' && helper(g, n) < 0) return 'Nobody would help you'; if (t.id === 'people' && home(g, n) < 0) return 'No free land near you'; }
+  if (a === 'fight') { if (t.id === 'winter' && !soldiers(g, n).length) return 'Needs a squad'; if (t.id === 'drought') { if (prey(g, n) < 0) return 'No neighbour to take it from'; if (soldiers(g, n).length < 3) return 'Needs three squads'; } if (WALKERS.includes(t.id) && soldiers(g, n).length < 2) return 'Needs two squads'; }
+  if (a === 'share') { if (t.id === 'winter' && N.pop + N.army + 3 > N.cap) return 'No room. Build Homes'; if ((t.id === 'drought' || t.id === 'crash') && helper(g, n) < 0) return 'Nobody would help you'; if (WALKERS.includes(t.id) && home(g, n) < 0) return 'No free land near you'; }
   return g.can(n, answerCost(g, n, t.id, a)) ? '' : 'Not enough resources';
 }
 export function answerTurn(g: Game, n: number, a: AnswerId): string {
   const why = whyNotAnswer(g, n, a); if (why) return why; const N = g.nations[n], t = turnOf(N)!; g.pay(n, answerCost(g, n, t.id, a)); t.ans = a; g.ev.push({ k: 'turning', n, id: t.id, what: 'answer', ans: a });
   if (a === 'share' && t.id === 'winter') { const c = g.capital(n)!; c.pop += 4; g.assign(N); } // the clan does not wait
   if (a === 'share' && t.id === 'drought') { const o = helper(g, n); t.who = o; setTreaty(g, n, o, 'open', true); setTreaty(g, n, o, 'trade', true); g.grudge[o][n] = Math.min(45, g.grudge[o][n] + 12); g.grudge[n][o] = Math.min(45, g.grudge[n][o] + 12); g.tributes.push({ from: n, to: o, until: t.at + TURNING.drought.dur + 60, cut: 0.1 }); }
+  if (a === 'share' && t.id === 'crash') { const o = helper(g, n); t.who = o; setTreaty(g, n, o, 'open', true); setTreaty(g, n, o, 'trade', true); g.grudge[o][n] = Math.min(45, Math.max(0, g.grudge[o][n]) + 28); g.nations[o].res[FOOD] += answerCost(g, n, t.id, a)[FOOD]; }
   if (a === 'fight' && t.id === 'drought') { const o = prey(g, n); t.who = o; const bad = N.bad; declareWar(g, n, o); N.bad = bad; if (N.ai) { N.ai.target = o; N.ai.mode = 'gather'; } }
   return '';
 }
@@ -36,13 +37,16 @@ function edge(g: Game, n: number, r0: number, r1: number): number { const c = g.
 function strike(g: Game, N: Nation, t: Turn) {
   const n = N.id, c = g.capital(n); t.hit = true; if (!c) return; g.ev.push({ k: 'turning', n, id: t.id, what: 'hit', ans: t.ans });
   if (t.id === 'winter' && t.ans === 'fight') { t.foes = []; for (let i = 0; i < 2; i++) { const at = edge(g, n, 5, 9); if (at < 0) continue; const u = g.spawn(g.wild, 'beast', at); u.mhp *= 1.9; u.hp = u.mhp; u.guard = at + 1; t.foes.push(u.id); } }
-  if (t.id === 'people') {
-    if (t.ans === 'pay') { const foe = Array.from({ length: g.count }, (_, o) => o).filter((o) => o !== n && g.nations[o].alive && !g.pair(n, o).ally && g.capital(o)).sort((a, b) => g.op[n][a] - g.op[n][b])[0]; if (foe !== undefined) { t.who = foe; const at = edge(g, foe, 9, 14); if (at >= 0) { t.foes = host(g, at, 4, N.age); t.to = foe; g.ev.push({ k: 'turning', n: foe, id: 'people', what: 'sent', ans: undefined }); } } }
+  if (t.id === 'faith' && t.ans === 'share') for (let o = 0; o < g.count; o++) if (o !== n && g.pair(n, o).met) g.grudge[o][n] -= 9;
+  if (t.id === 'strike' && t.ans === 'fight') { for (const x of g.citiesOf(n)) if (x.pop > 3) x.pop--; g.assign(N); }
+  if (t.id === 'crash' && !t.ans) for (let r = 0; r < N.res.length; r++) if (r !== ADMIN && r !== KNOW) N.res[r] *= 0.8;
+  if (WALKERS.includes(t.id)) {
+    if (t.ans === 'pay') { const foe = Array.from({ length: g.count }, (_, o) => o).filter((o) => o !== n && g.nations[o].alive && !g.pair(n, o).ally && g.capital(o)).sort((a, b) => g.op[n][a] - g.op[n][b])[0]; if (foe !== undefined) { t.who = foe; const at = edge(g, foe, 9, 14); if (at >= 0) { t.foes = host(g, at, 4, N.age); t.to = foe; g.ev.push({ k: 'turning', n: foe, id: t.id, what: 'sent', ans: undefined }); } } }
     else if (t.ans === 'share') { const at = home(g, n); if (at >= 0) { const x = g.foundCity(n, at, false); x.free = 'colony'; x.pop = 5; const b = g.blds.get(x.b)!; b.prog = 1; b.hp = b.mhp; g.refresh(N); g.assign(N); } }
     else { const at = edge(g, n, 9, 13); if (at >= 0) { t.foes = host(g, at, t.ans === 'fight' ? 4 : 5, N.age); t.to = n; } }
   }
 }
-function end(g: Game, N: Nation, t: Turn) { t.over = true; if (t.foes) for (const i of t.foes) { const u = g.units.get(i); if (u) g.kill(u); } g.ev.push({ k: 'turning', n: N.id, id: t.id, what: 'end', ans: t.ans }); }
+function end(g: Game, N: Nation, t: Turn) { t.over = true; if (t.id === 'strike' && t.hit) { const c = g.capital(N.id); if (c && t.ans === 'fight') c.unrest = Math.max(c.unrest, 35); if (c && t.ans === 'share') { c.pop += Math.max(0, Math.min(6, N.cap - N.pop - N.army)); g.assign(N); } } if (t.foes) for (const i of t.foes) { const u = g.units.get(i); if (u) g.kill(u); } g.ev.push({ k: 'turning', n: N.id, id: t.id, what: 'end', ans: t.ans }); }
 export function turnTick(g: Game) {
   if (g.mission || g.s.field) return; g.cold = g.nations.some((x) => x.id < g.count && !!biting(g, x, 'winter'));
   for (const N of g.nations) {
@@ -52,16 +56,22 @@ export function turnTick(g: Game) {
     const d = TURNING[t.id], gone = g.t - t.at;
     if (t.foes?.length) {
       const live = t.foes.filter((i) => g.units.has(i));
-      for (let k = t.foes.length - live.length; k > 0; k--) if (t.ans === 'fight') { const v = Math.round((t.id === 'winter' ? 130 : 75) * LOOT(g, n) * g.costK(n) / 5) * 5; N.res[FOOD] += v; if (t.id === 'people') { N.res[IRON] += v * 0.5; N.res[WOOD] += v * 0.5; for (let o = 0; o < g.count; o++) if (o !== n && g.pair(n, o).met) g.grudge[o][n] = Math.min(45, g.grudge[o][n] + 3); } g.ev.push({ k: 'turning', n, id: t.id, what: 'kill', ans: 'fight', amt: v }); }
-      t.foes = live; if (t.id === 'people') { const x = t.to !== undefined ? g.capital(t.to) : null; if (x) for (const i of live) { const u = g.units.get(i)!; if (u.o.k === 'idle' && !u.tgt) { const at = disc(g.w.geo, x.c, 5).filter((q) => g.canStand(q)); if (at.length) { const q = g.rng.pick(at); g.go(u, { k: 'amove', c: q, t: 0 }, q); } } } }
-      if (!live.length && t.id === 'people') { end(g, N, t); continue; }
+      for (let k = t.foes.length - live.length; k > 0; k--) if (t.ans === 'fight') { const v = Math.round((t.id === 'winter' ? 130 : 75) * LOOT(g, n) * g.costK(n) / 5) * 5; N.res[FOOD] += v; if (WALKERS.includes(t.id)) { N.res[IRON] += v * 0.5; N.res[WOOD] += v * 0.5; for (let o = 0; o < g.count; o++) if (o !== n && g.pair(n, o).met) g.grudge[o][n] = Math.min(45, g.grudge[o][n] + 3); } g.ev.push({ k: 'turning', n, id: t.id, what: 'kill', ans: 'fight', amt: v }); }
+      t.foes = live; if (WALKERS.includes(t.id)) { const x = t.to !== undefined ? g.capital(t.to) : null; if (x) for (const i of live) { const u = g.units.get(i)!; if (u.o.k === 'idle' && !u.tgt) { const at = disc(g.w.geo, x.c, 5).filter((q) => g.canStand(q)); if (at.length) { const q = g.rng.pick(at); g.go(u, { k: 'amove', c: q, t: 0 }, q); } } } }
+      if (!live.length && WALKERS.includes(t.id)) { end(g, N, t); continue; }
     }
+    if (t.id === 'faith' && !t.ans) { const s = Math.floor(gone); if (s % 38 === 0 && t.last !== s) { t.last = s; const L = g.citiesOf(n).filter((c) => !c.free && c.unrest <= 0), x = L.length ? g.rng.pick(L) : null; if (x) { x.unrest = x.cap ? 26 : 44; g.ev.push({ k: 'turning', n, id: t.id, what: 'revolt', amt: x.id }); } } }
     if (t.id === 'plague' && t.ans !== 'fight') { const every = t.ans === 'pay' ? 50 : t.ans === 'share' ? 24 : 11, s = Math.floor(gone); if (s > 0 && s % every === 0 && t.last !== s) { t.last = s; const x = g.citiesOf(n).filter((c) => c.pop > 3).sort((a, b) => b.pop - a.pop)[0]; if (x) { x.pop--; g.assign(N); g.ev.push({ k: 'turning', n, id: 'plague', what: 'loss', ans: t.ans, amt: x.c }); } } if (t.ans === 'share' && !t.to) { t.to = 1; for (let o = 0; o < g.count; o++) if (o !== n && g.pair(n, o).met) g.grudge[o][n] = Math.min(45, g.grudge[o][n] + 13); } }
     if (gone >= d.dur + (t.id === 'plague' && t.ans === 'fight' ? 70 : 0)) end(g, N, t);
   }
 }
 /** What is left of a farm's or hunter's yield. -1: nothing special, the season decides. */
 export function hunger(g: Game, n: Nation): number { const w = biting(g, n, 'winter'); if (w) return w.ans === 'pay' ? 1 : w.ans === 'fight' ? 0.5 : w.ans === 'share' ? 0.62 : 0.33; const d = biting(g, n, 'drought'); return d ? (d.ans === 'pay' ? 1 : d.ans === 'fight' ? 0.7 : d.ans === 'share' ? 0.72 : 0.38) : -1; }
+/** How well people work, trade and think while a later Turning Point lasts. */
+export const workK = (g: Game, n: Nation) => { const t = turnOf(n); if (!t?.hit) return 1; return t.id === 'strike' ? (t.ans === 'pay' || t.ans === 'fight' ? 1 : t.ans === 'share' ? 0.82 : 0.5) : t.id === 'crash' && t.ans === 'fight' ? 1.2 : 1; };
+export const tradeK = (g: Game, n: Nation) => { const t = biting(g, n, 'crash'); return !t || t.ans === 'pay' ? 1 : t.ans === 'share' ? 0.5 : 0; };
+export const learnK = (g: Game, n: Nation) => (biting(g, n, 'faith')?.ans === 'fight' ? 0.5 : 1);
+export const openMind = (g: Game, n: Nation) => (biting(g, n, 'faith')?.ans === 'share' ? 1.25 : 1);
 export const deepWinter = (g: Game, c: number) => { const o = g.owner[c]; return o >= 0 && o < g.count && !!biting(g, g.nations[o], 'winter'); };
 export const shut = (g: Game, n: Nation) => biting(g, n, 'plague')?.ans === 'fight';
 /** Nobody new comes while this lasts. */
@@ -90,7 +100,7 @@ export function leagueTick(g: Game) {
 export function aiTurn(g: Game, N: Nation) {
   const t = turnOf(N), n = N.id; if (!t || t.hit || t.ans || g.t < t.at - 95 + (n % 5) * 9) return; const a = N.ai!, d: TurningDef = TURNING[t.id], late = g.t > t.at - 20; if (!late && g.rng.next() > 0.12) return;
   const rich = (k: AnswerId) => { const c = answerCost(g, n, t.id, k); return c.every((v, i) => v === 0 || N.res[i] > v * (i === ADMIN ? 1 : 1.25)) ? 0.35 : late ? 0 : -0.5; }, army = soldiers(g, n).length;
-  const like: Record<AnswerId, number> = { pay: 0.55 + rich('pay') + (1 - a.aggr) * 0.2, fight: 0.4 + a.aggr * 0.7 + Math.min(0.35, army * 0.04) + (t.id === 'plague' ? 0.25 - N.routes.length * 0.12 : 0), share: 0.5 + a.loyal * 0.35 + rich('share') + (t.id === 'winter' ? 0.15 : 0) };
+  const like: Record<AnswerId, number> = { pay: 0.55 + rich('pay') + (1 - a.aggr) * 0.2, fight: 0.4 + a.aggr * 0.7 + Math.min(0.35, army * 0.04) + (t.id === 'plague' ? 0.25 - N.routes.length * 0.12 : 0), share: 0.5 + a.loyal * 0.35 + rich('share') + (t.id === 'winter' || t.id === 'strike' ? 0.15 : 0) };
   const P = d.answers.filter((x) => !whyNotAnswer(g, n, x.id)).map((x) => ({ id: x.id, v: like[x.id] + g.rng.next() * 0.6 })).sort((x, y) => y.v - x.v)[0]; if (P) answerTurn(g, n, P.id);
   if (t.id === 'plague') void KNOW;
 }

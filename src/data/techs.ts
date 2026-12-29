@@ -5,6 +5,7 @@ export type Branch = 'war' | 'civics' | 'economy' | 'science';
 export interface TechDef {
   id: string; name: string; age: number; branch: Branch; icon: string; line: string;
   eff?: Eff; tiers?: Line[]; unlock?: string[]; cost: Bag; time: number; req?: string;
+  /** What it changes besides numbers. Campaigns keep the older rules. */ rule?: string;
 }
 const W = 'war', C = 'civics', E = 'economy', S = 'science';
 // Cost of an average tech in each age: food, wood, stone, knowledge, iron, oil.
@@ -13,7 +14,7 @@ const COST: Bag[] = [
   [940, 540, 350, 1080, 520, 0], [1650, 860, 590, 2300, 1100, 200], [2400, 1000, 850, 4000, 1850, 900], [3200, 1050, 1200, 6200, 2700, 1800],
 ];
 const TIME = [0, 18, 24, 30, 36, 44, 52, 58, 62];
-type Row = [id: string, name: string, branch: Branch, icon: string, line: string, k: number, eff: Eff, extra?: { tiers?: Line[]; unlock?: string[]; req?: string }];
+type Row = [id: string, name: string, branch: Branch, icon: string, line: string, k: number, eff: Eff, extra?: { tiers?: Line[]; unlock?: string[]; req?: string; rule?: string }];
 const T: Row[][] = [
   [],
   [
@@ -89,12 +90,12 @@ const T: Row[][] = [
   [
     ['exosuits', 'Powered Armor', W, 'mecha-mask', 'New infantry and railguns.', 1.1, {}, { tiers: ['inf', 'sword', 'ranged'] }],
     ['antigrav', 'Antigravity', W, 'interceptor-ship', 'Hover armor, new fleets, new wings.', 1.2, {}, { tiers: ['cav', 'light', 'siege', 'ship', 'capital', 'fighter', 'bomber', 'carrier'] }],
-    ['fusion', 'Fusion', E, 'atom-core', 'A small sun, on a leash.', 1.1, { rate_all: 0.18 }],
-    ['orbital', 'Orbital Trade', E, 'defense-satellite', 'Markets with no horizon.', 1, { trade: 0.4, routes: 2 }],
-    ['minds', 'Thinking Machines', S, 'artificial-intelligence', 'They mostly help.', 1, { rate_know: 0.25, research_cost: -0.1 }],
-    ['genes', 'Gene Therapy', C, 'dna1', 'Longer lives, steadier hands.', 1, { hp_all: 0.1, pop_growth: 0.2, pop_cap: 15 }],
+    ['fusion', 'Fusion', E, 'atom-core', 'A small sun, on a leash.', 1.1, { rate_all: 0.1 }, { rule: 'Nothing you build or train needs oil' }],
+    ['orbital', 'Orbital Trade', E, 'defense-satellite', 'Markets with no horizon.', 1, { trade: 0.2, routes: 2 }, { rule: 'Trade with every nation you know, treaty or not, and across any sea' }],
+    ['minds', 'Thinking Machines', S, 'artificial-intelligence', 'They mostly help.', 1, { rate_know: 0.15 }, { rule: 'Every technology of the earlier ages is yours at once' }],
+    ['genes', 'Gene Therapy', C, 'dna1', 'Longer lives, steadier hands.', 1, { pop_growth: 0.2, pop_cap: 15 }, { rule: 'One fallen squad in three wakes up in your capital' }],
     ['rocketry', 'Rocketry', S, 'rocket', 'A road straight up.', 1.1, { space_cost: -0.18, air_range: 0.2 }],
-    ['ecology', 'Closed Ecology', S, 'greenhouse', 'A garden that needs no planet.', 1, { space_cost: -0.18, winter: 0.2 }],
+    ['ecology', 'Closed Ecology', S, 'greenhouse', 'A garden that needs no planet.', 1, { space_cost: -0.18, winter: 1 }],
   ],
 ];
 export const TECHS: TechDef[] = T.flatMap((rows, age) =>

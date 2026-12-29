@@ -15,7 +15,7 @@ export function TurnPills({ s }: P) { void s.tick.value;
 }
 export function TurnBox({ s }: P) { void s.tick.value;
   const { g, n } = s, t = turnOf(n); if (!t || t.hit || !s.turnOpen.value || g.choices.length) return null; const d = TURNING[t.id];
-  const who = (a: AnswerId) => { const o = t.id !== 'drought' ? -1 : a === 'fight' ? prey(g, g.me) : a === 'share' ? helper(g, g.me) : -1; return o >= 0 ? ` ${g.civ(o).name}.` : ''; };
+  const who = (a: AnswerId) => { const o = t.id === 'drought' && a === 'fight' ? prey(g, g.me) : (t.id === 'drought' || t.id === 'crash') && a === 'share' ? helper(g, g.me) : -1; return o >= 0 ? ` ${g.civ(o).name}.` : ''; };
   return <section class="turnbox" style={{ '--c': d.tone } as never}><header><span class="tpic"><Icon n={d.icon} s={44} /></span><div><h3>{d.name} comes in {clock(t.at - g.t)}</h3><p>{d.line} <span class="dim">If you do nothing: {d.none.charAt(0).toLowerCase() + d.none.slice(1)}</span></p></div><Btn class="x" label="Decide later" onClick={() => { s.turnOpen.value = false; s.bump(); }}>×</Btn></header>
     <div class="tans">{d.answers.map((a) => { const w = whyNotAnswer(g, g.me, a.id), mine = t.ans === a.id; return <Btn key={a.id} class={`tan ${mine ? 'mine' : w ? 'poor' : ''}`} onClick={() => { if (mine) return; if (w) return s.warn(w); answerTurn(g, g.me, a.id); audio.play('horn'); s.turnOpen.value = false; s.bump(); }}><Icon n={a.icon} s={36} /><b>{a.name}</b><p>{a.line}{who(a.id)}</p>{mine ? <em class="good">Decided</em> : <Cost c={answerCost(g, g.me, t.id, a.id)} have={n.res} s={17} />}{w && !mine && <em class="bad">{w}</em>}</Btn>; })}</div></section>;
 }

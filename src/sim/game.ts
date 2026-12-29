@@ -1,5 +1,5 @@
 // The rules of the world. No drawing here: this runs the same in a browser, a test, or a simulated match.
-import { ADMIN, AGES, NRES, RARES, RES, RES_DEFS, FOOD, WOOD, KNOW, zeros, type Bag, type ModKey } from '../data/base';
+import { ADMIN, AGES, NRES, OIL, RARES, RES, RES_DEFS, FOOD, WOOD, KNOW, zeros, type Bag, type ModKey } from '../data/base';
 import { AIR_ROOM, BLD, BUILDINGS, BUILD_K, CARRIER_ROOM, GROW_CREW, LEVELS, SETTLERS, crewOf, workOf, SPACE_FLIGHT, SPACE_PARTS, type BuildingDef } from '../data/buildings';
 import { COUNCIL_NEED, DECREE, DECREE_TIME, GOV, GOV_TIME, PROJ, councilCost, decreeCost, govCost, type ProjectDef } from '../data/policy';
 import { CIVS } from '../data/civs';
@@ -8,6 +8,7 @@ import { AGED, AIR_REACH, FAMILY, FOOT, LINES, LINE_AGE, MISSILE_REACH, NAVY, TI
 import { aiFate, aiInit, aiThink, findSpot } from './ai';
 import { combatTick, beastsTick } from './combat';
 const COUNCIL_REST = 300;
+import { fallen } from './late';
 import { armyOf, heroFell, heroOf, heroTick, hideTreasures, plunder } from './heroes';
 import { decide, isWall, linked, roadsTick, townWork, wallLost } from './works';
 import { SPY_MAX } from './spies';
@@ -16,7 +17,7 @@ import { blockades, openSea, sacked } from './raid';
 import { canHide, leaveB } from './hide';
 import { inherit } from './heirloom';
 import { SHORT_PACE, mark, shortTick } from './standing';
-import { barrenTime, deepWinter, hunger, leagueTick, shut, turnTick } from './turning';
+import { barrenTime, deepWinter, hunger, learnK, openMind, tradeK, workK, leagueTick, shut, turnTick } from './turning';
 import { dues, fertile, masteryTick, ruled } from './mastery';
 import { digTick, dropField, fieldToll, passFields, vehicle } from './field';
 import { DIG_CREW, FIELD } from '../data/field';
@@ -26,7 +27,7 @@ import { ballot, diploTick, meet, canAttack } from './diplomacy';
 import { disc, dist, nearest } from './geo';
 import { Pathfinder, type Travel } from './path';
 import { Rng, hash } from './rng';
-import { DIFF, type Building, type City, type Dig, type Ev, type Field, type Hoard, type Road, type Nation, type Offer, type Order, type Pair, type League, type Route, type Settings, type Tribute, type UN, type Unit, type Win } from './types';
+import { DIFF, type Building, type City, type Dig, type Ev, type Field, type Hoard, type Road, type Nation, type Offer, type Order, type Pair, type League, type Route, type Storm, type Settings, type Tribute, type UN, type Unit, type Win } from './types';
 import { DESERT, F_GAME, F_NONE, F_OIL, F_ORE, F_ROCK, F_RUIN, F_TREES, FERTILE, ICE, makeWorld, type World } from './world';
 
 export const DT = 0.1;
@@ -57,7 +58,7 @@ export class Game {
   wall: Uint8Array; road: Uint8Array; roads: Road[] = []; cutAt = new Map<number, number>(); // wall: 1 wall, 2 gate. road: 1 whole, 2 broken
   field = new Map<number, Field>(); fk: Uint8Array; digs: Dig[] = []; // field works by cell, their kind for quick looks, and lines being dug
   /** Short game: when the world is counted. 0: not known yet. */ countAt = 0;
-  league: League | null = null; leagueT = 0; cold = false; /* somewhere the long winter bites */ soil: Uint8Array; tributes: Tribute[] = []; // burnt or watered ground, and who pays whom
+  league: League | null = null; leagueT = 0; cold = false; /* somewhere the long winter bites */ soil: Uint8Array; storms: Storm[] = []; tributes: Tribute[] = []; // burnt or watered ground, and who pays whom
   hoards: Hoard[] = []; choices: { city: number; from: number; t: number }[] = []; // treasures still out there; captured cities waiting for the player's word
   groups: number[][] = Array.from({ length: 10 }, () => []); // the player's numbered groups
   mission: Mission | null = null; // the campaign chapter being played, if any
@@ -230,6 +231,7 @@ export class Game {
     const ramp = line === 'settler' ? 1 + (ruled(this, n) - 1) * 0.45 : line === 'nuke' || line === 'missile' ? 1 : 1 + Math.max(0, same - 3) * 0.025;
     const k = (1 + this.mod(n, 'unit_cost') + (uq >= 0 ? this.civ(n).units[uq].cost ?? 0 : 0)) * ramp * this.costK(n);
     const out = unitBaseCost(line, line === 'settler' || line === 'scout' ? Math.min(t, 4) : t).map((v) => Math.round((v * k) / 5) * 5);
+    if (this.dry(n)) out[OIL] = 0;
     if (this.nations[n].age < 3 && out[4]) { out[2] += out[4]; out[4] = 0; } // nobody digs iron yet: a chapter that hands out ships early takes stone
     return out;
   }
@@ -240,8 +242,10 @@ export class Game {
     const ramp = flat || d.cat === 'wonder' ? 1 : 1 + same * (type === 'house' ? 0.05 : d.res !== undefined ? 0.06 : 0.12);
     const g = d.cat === 'wonder' ? 1 : 1 + Math.max(0, nat.age - d.age) * 0.28;
     const k = Math.max(0.4, 1 + this.mod(n, 'build_cost')) * ramp * g * this.costK(n);
-    return d.cost.map((v) => Math.round((v * k) / 5) * 5);
+    return d.cost.map((v, r) => (r === OIL && this.dry(n) ? 0 : Math.round((v * k) / 5) * 5));
   }
+  /** Fusion: nothing you build or train needs oil any more. */
+  dry(n: number) { return !this.mission && this.knows(n, 'fusion'); }
   /** Diffusion: every nation you know that already has a tech makes it cheaper. */
   diffusion(n: number, tech: number): { k: number; from: number[] } {
     let k = 0; const from: number[] = [];
@@ -410,7 +414,7 @@ export class Game {
     if (u.n < this.count) this.nations[u.n].stats.lost++;
     if (by >= 0 && by < this.count) this.nations[by].stats.kills++;
     if (u.load && u.load > 0) { const x = this.cities.get(u.load); if (x) { x.move = 0; x.pop = Math.max(2, Math.floor(x.pop * 0.7)); } }
-    this.ev.push({ k: 'die', id: u.id, line: u.line, n: u.n, x: u.x, y: u.y, z: u.z }); if (u.hero) heroFell(this, u, by);
+    this.ev.push({ k: 'die', id: u.id, line: u.line, n: u.n, x: u.x, y: u.y, z: u.z }); if (u.hero) heroFell(this, u, by); else fallen(this, u);
   }
   travel(u: Unit): Travel {
     const n = this.nations[u.n], ocean = n?.techs[IX.navigation], coast = n?.techs[IX.sailing];
@@ -626,13 +630,13 @@ export class Game {
   income(n: Nation, dt: number) {
     const id = n.id, rate = zeros(), m = (k: ModKey) => n.mods[k] ?? 0, D = this.diff();
     const k = (n.human ? D.youRate : D.aiRate * (1 + (n.age - 1) * (this.s.diff === 'hard' ? 0.03 : 0))) * (n.pace ?? 1) * (this.s.span && !n.human ? SHORT_PACE[this.s.diff] : 1);
-    const hard = hunger(this, n), closed = shut(this, n);
+    const hard = hunger(this, n), closed = shut(this, n), wk = workK(this, n), tk = tradeK(this, n);
     for (const b of this.bldsOf[id]) {
       if (!b.workers || b.prog < 1) continue;
       const d = BLD[b.type], r = d.res!, city = this.cities.get(b.city);
-      let v = b.workers * d.rate! * (1 + (b.lv - 1) * 0.18) * b.rich * Math.max(0.2, 1 + m('rate_all') + m(`rate_${RES[r]}` as ModKey));
+      let v = b.workers * d.rate! * (1 + (b.lv - 1) * 0.18) * b.rich * wk * Math.max(0.2, 1 + m('rate_all') + m(`rate_${RES[r]}` as ModKey));
       if (r === FOOD && b.type !== 'dock') v *= hard >= 0 ? hard : 1 - this.winterAt(b.c) * 0.45 * Math.max(0, 1 - m('winter'));
-      if (city && city.unrest > 0) v *= 0.4;
+      if (r === KNOW) v *= openMind(this, n); if (city && city.unrest > 0) v *= 0.4;
       if (sacked(this, b) || (b.type === 'dock' && city?.blk)) continue; if (this.t - b.hit < 8) v *= 0.5;
       rate[r] += v * k;
     }
@@ -640,7 +644,7 @@ export class Game {
     for (const c of this.cities.values()) if (c.n === id && c.free) { const d = dues(this, c); for (let r = 0; r < NRES; r++) rate[r] += d[r] * k; } else if (c.n === id && c.unrest <= 0 && c.ash <= this.t) { rate[FOOD] += 0.45 * k; rate[WOOD] += 0.4 * k; rate[2] += 0.1 * k; rate[ADMIN] += (c.cap ? 0.11 : 0.02) * (1 + m('rate_admin')) * k; }
     n.gross = rate.slice();
     // every caravan brings one good, and more of it where there is plenty
-    let trade = 0; if (!closed) for (const r of n.routes) { const v = this.routeV(n, r) * k; trade += v; rate[r.r] += v / RES_DEFS[r.r].value; } n.tradeV = trade;
+    let trade = 0; if (!closed) for (const r of n.routes) { const v = this.routeV(n, r) * k * tk; trade += v; rate[r.r] += v / RES_DEFS[r.r].value; } n.tradeV = trade;
     rate[FOOD] -= this.eats(n);
     n.rate = rate;
     n.gdp = n.gross.reduce((s, v, i) => s + v * RES_DEFS[i].value, 0) * 6 + trade * 26 + this.rares(id).length * 4;
@@ -650,13 +654,13 @@ export class Game {
     const mk = this.bldsOf[n.id].filter((b) => b.type === 'market' && b.prog >= 1), was = new Set(n.routes.map((r) => r.b)); n.routes = [];
     if (!mk.length) return;
     const max = this.mod(n.id, 'routes'), used = new Set<number>(), cand: Route[] = [];
-    const canSail = n.techs[IX.sailing];
+    const canSail = n.techs[IX.sailing], orbit = !this.mission && n.techs[IX.orbital];
     for (const m of mk) for (const c of this.cities.values()) {
       if (c.id === m.city) continue;
       const own = c.n === n.id, p = own ? null : this.pair(c.n, n.id);
-      if (!own && (!p!.trade || p!.war)) continue;
+      if (!own && ((!p!.trade && !(orbit && p!.met)) || p!.war)) continue;
       if (this.w.land[c.c] !== this.w.land[m.c] && !canSail) continue;
-      if (this.w.land[c.c] !== this.w.land[m.c] && !openSea(this.cities.get(m.city), c)) continue;
+      if (!orbit && this.w.land[c.c] !== this.w.land[m.c] && !openSea(this.cities.get(m.city), c)) continue;
       const d = dist(this.w.geo, m.c, c.c);
       cand.push({ a: m.city, b: c.id, r: 0, p: 0, v: (own ? (c.free ? 1.05 : this.linkedTo(m.city, c.id) ? 0.95 : 0.5) : 1.15) * (0.1 * Math.sqrt(d)) * (0.6 + c.pop / 34) * (0.8 + n.age * 0.1) });
     }
@@ -716,7 +720,7 @@ export class Game {
     for (const b of this.bldsOf[id]) if (b.pj) { b.pp += (1 + this.mod(id, 'research_speed') * 0.5 + (b.lv - 1) * 0.25) / this.pjTime(b.pj); if (b.pp >= 1) this.gainProject(n, b); }
     // research
     if (n.tech >= 0) {
-      n.techP += (1 + this.mod(id, 'research_speed')) / TECHS[n.tech].time;
+      n.techP += (learnK(this, n) * (1 + this.mod(id, 'research_speed'))) / TECHS[n.tech].time;
       if (n.techP >= 1) this.gainTech(n, n.tech);
     }
     if (n.tech < 0 && n.techQ.length) { const q = n.techQ[0]; if (this.whyNotTech(id, q)) n.techQ.shift(); else this.research(id, q); }
@@ -733,7 +737,7 @@ export class Game {
   gainTech(n: Nation, i: number) {
     n.techs[i] = true; if (n.tech === i) { n.tech = -1; n.techP = 0; }
     n.techQ = n.techQ.filter((x) => x !== i);
-    const t = TECHS[i];
+    const t = TECHS[i]; if (t.id === 'minds' && !this.mission) TECHS.forEach((x, k) => { if (x.age < 8 && !n.techs[k]) this.gainTech(n, k); });
     for (const l of t.tiers ?? []) {
       n.tiers[l] = Math.max(n.tiers[l] ?? 0, t.age);
       if (UPGRADABLE.includes(l)) for (const u of this.byNation[n.id]) if (u.line === l && u.tier < t.age) { u.tier = t.age; u.uq = this.uniqueFor(n.id, l, t.age); }
@@ -833,6 +837,8 @@ export class Game {
   }
 
   // ───────────── construction and training, every tick
+  /** The last stone is on. */
+  complete(b: Building) { const n = this.nations[b.n]; b.prog = 1; n.stats.built++; if (BLD[b.type].border) this.terrDirty = true; this.refresh(n); this.assign(n); if (b.type === 'un') this.un = { b: b.id, next: this.t + 240, round: 0, last: null }; this.ev.push({ k: 'built', id: b.id, n: b.n, type: b.type, c: b.c }); }
   private buildings() {
     const pace = this.nations.map((n) => this.buildK(n));
     for (const c of this.cities.values()) if (c.up >= 0) {
@@ -846,7 +852,7 @@ export class Game {
       if (b.prog < 1) {
         if (this.t - b.hit < 3 || isWall(b.type) || b.type === 'camp') continue;
         const d = (DT * (b.type === 'city' ? SETTLERS : b.crew) * pace[b.n]) / workOf(BLD[b.type]); b.prog += d; b.hp = Math.min(b.mhp, b.hp + b.mhp * d * 0.85);
-        if (b.prog >= 1) { b.prog = 1; n.stats.built++; if (BLD[b.type].border) this.terrDirty = true; this.refresh(n); this.assign(n); if (b.type === 'un') this.un = { b: b.id, next: this.t + 240, round: 0, last: null }; this.ev.push({ k: 'built', id: b.id, n: b.n, type: b.type, c: b.c }); }
+        if (b.prog >= 1) this.complete(b);
         continue;
       }
       if (b.up >= 0 && this.t - b.hit > 3) { b.up += (DT * b.crew * pace[b.n]) / (workOf(BLD[b.type]) * (b.lv === 1 ? 1.1 : 1.5)); if (b.up >= 1) { b.up = -1; b.lv++; this.rehp(b); this.refresh(n); this.assign(n); this.ev.push({ k: 'upgraded', n: b.n, id: b.id, type: b.type, lv: b.lv, c: b.c }); } }

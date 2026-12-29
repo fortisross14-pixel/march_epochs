@@ -55,8 +55,8 @@ a price, so it is another option and not extra power.
 
 | Heirloom | Earned by | You get | You give up |
 |---|---|---|---|
-| The Ember | Finishing The First Fire | Your first town can pack up and move once | Your scout |
-| The Sailor's Map | Finishing The Edge of the Map | A ship, and sailing from the start | Half your starting wood |
+| The Ember | Finishing The First Fire | Your first town can pack up and move once | A third of your starting food |
+| The Sailor's Map | Finishing The Edge of the Map | A ship, and sailing from the start | A third of your starting wood |
 | The Silver Treaty | Winning by votes | One neighbour already met and trading | They start one technology ahead |
 | The Broken Crown | Losing a match after the Medieval Age | An old commander joins you at once | One rival remembers you, and dislikes you |
 
@@ -88,7 +88,7 @@ give you enough for about two of the four.
 **More power** stays as it is: ages, technologies, building levels, troop versions.
 
 **More options: Masteries.** Once per age you master one of three ideas. It costs knowledge and gives
-your people **a new action**. The other two close for that match. Seven choices make a nation that is
+your people **a new action**. The other two close for that match. Eight choices make a nation that is
 really yours.
 
 | Age | Pick one of three |
@@ -97,8 +97,10 @@ really yours.
 | Bronze | **Canals:** dig a channel, so farms grow in dry land · **Tribute:** make a beaten rival pay instead of taking the city · **Scribes:** sell a technology for goods and friendship |
 | Classical | **Colonists:** found a free town beyond your city limit; it trades with you but rules itself · **Legion camps:** soldiers build roads and forts · **Open school:** see what rivals study and copy it, while they copy you |
 | Medieval | **Vassals:** a taken city keeps its ruler and sends you troops · **Pilgrims:** draw citizens from unhappy foreign towns · **Free companies:** hire squads at once, but they leave if you can't pay |
-
-The later ages get theirs after you've played these four.
+| Renaissance | **Master Builders:** finish a building site at once, for administration · **Privateers:** rob a rival's trade without a war · **Explorers:** uncover any place on the planet |
+| Industrial | **Troop Trains:** move squads from town to town in a moment · **Land Deals:** buy a town from a nation that likes you · **Call to Arms:** four citizens become soldiers at once |
+| Modern | **Airlift:** heal an army anywhere · **World Radio:** enemy squads lose heart, one joins you · **Aid Programs:** end a war with help, and be remembered |
+| Future | **Weather Makers:** call a storm · **Made Workers:** turn iron and oil into citizens · **Star Marines:** drop three squads anywhere |
 
 **How the game should feel**
 - **Early (Stone, Bronze):** survive. Few people, every one counts.
@@ -118,6 +120,10 @@ the next age.
 | Bronze | The drought | Dig wells with stone | Seize a neighbour's river land | Trade water rights, and owe a favour |
 | Classical | A people on the move | Pay them to walk on, toward a rival | Stop them at the border | Settle them: a free town with its own habits |
 | Medieval | The plague | Doctors: costs knowledge | Shut the gates: no trade for a while | Stay open: fewer citizens, grateful friends |
+| Renaissance | The new faith | Let both preach | Forbid it: calm, but half the research | Join it: more knowledge, fewer friends |
+| Industrial | The great strike | Raise the wages | Send soldiers: lose people, and the capital revolts later | Give a share: slower now, more citizens later |
+| Modern | The crash | Save the banks | Close the borders: no trade, harder work | Save a neighbour too: half the trade, a close friend |
+| Future | The machines wake | Send them to a rival | Break them for spare parts | Give them a town |
 
 **The leader gets company.** If one nation runs far ahead, the others may form a league against it. You
 can break it with treaties, or join one against a rival. I found no such rule in the game today.
@@ -153,10 +159,10 @@ No daily rewards, no streaks, nothing that punishes staying away.
 
 | Risk | Where | Answer |
 |---|---|---|
-| Dead resource | Knowledge, from the Bronze Age on | Masteries, and no selling at the Market |
+| Dead resource | Knowledge, from the Bronze Age on | Done: Masteries, and no selling at the Market |
 | Piles up | Administration: 6 to 11 minutes of income unused in the Stone, Bronze, Renaissance and Industrial ages | Turning Points |
-| Treadmill | 27 studies that add a few percent | Merge them into fewer, bigger ones, each opening something |
-| Flat ending | Future Age: 5 of 8 technologies only add numbers | Redo that age last |
+| Treadmill | 27 small studies that add a few percent | Done: six merged into the others, which now give more |
+| Flat ending | Future Age: 5 of 8 technologies only add numbers | Done: four of them change a rule now (no oil, trade with everybody, all earlier technologies, fallen squads return) |
 | Harder only by numbers | Legend gives rivals faster growth each age | Leagues and better use of Masteries, then lower the bonus |
 | New risk | Without knowledge to sell, stone may become too tight | Retune the prices and replay matches at all three levels |
 

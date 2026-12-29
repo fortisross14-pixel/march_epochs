@@ -8,6 +8,7 @@ import { makePeace } from './diplomacy';
 import { disc, dist } from './geo';
 import { leaveB } from './hide';
 import type { Game } from './game';
+import { lateCost, lateTick, useLate, whyNotLate } from './late';
 import type { Building, City, Nation, Unit } from './types';
 import { F_NONE, F_TREES, FERTILE } from './world';
 
@@ -42,7 +43,7 @@ export function useCost(g: Game, n: number, id: string): Bag {
     case 'camp': return bagOf({ [WOOD]: 45 * up * k, [STONE]: 15 * up * k });
     case 'pilgrim': return bagOf({ [FOOD]: 55 * up * k });
     case 'hire': return bagOf({ [FOOD]: 110 * up * k, [IRON]: 70 * up * k });
-    default: return zeros();
+    default: return lateCost(g, n, id as VerbId);
   }
 }
 /** Wages of hired squads, per second, in food. */
@@ -69,7 +70,7 @@ export function restless(g: Game, n: number): City[] {
 const atWar = (g: Game, n: number) => { for (let o = 0; o < g.count; o++) if (o !== n && g.nations[o].alive && g.pair(o, n).war) return true; return false; };
 
 export function whyNotUse(g: Game, n: number, id: string, c = -1): string {
-  if (!mastered(g, n, id)) return 'Not one of your Masteries'; const r = restOf(g, n, id); if (r) return `Again in ${r} s`; const w = g.w, ex = c < 0 || g.explored[n][c] === 1; if (c >= 0 && !ex) return 'Nobody has been there';
+  if (!mastered(g, n, id)) return 'Not one of your Masteries'; const r = restOf(g, n, id); if (r) return `Again in ${r} s`; const w = g.w, ex = c < 0 || g.explored[n][c] === 1; if (c >= 0 && !ex && id !== 'explore') return 'Nobody has been there';
   const poor = () => (g.can(n, useCost(g, n, id)) ? '' : 'Not enough resources');
   switch (id as VerbId) {
     case 'pack': {
@@ -81,7 +82,7 @@ export function whyNotUse(g: Game, n: number, id: string, c = -1): string {
     case 'camp': { if (camps(g, n).length >= CAMP_MAX) return `${CAMP_MAX} camps at most`; if (c < 0) return !builders(g, n, g.capital(n)?.c ?? 0).length ? 'Needs soldiers on foot' : poor(); if (!g.canStand(c) || g.fk[c] || g.road[c] || w.rare[c] >= 0) return 'Needs open ground'; const o = g.owner[c]; if (o >= 0 && o !== n && !g.hostile(n, o) && !g.pair(n, o).ally) return 'You are at peace with them'; for (const b of g.blds.values()) if (dist(w.geo, b.c, c) < (b.type === 'city' ? 5 : 1.6)) return 'Too close to a building'; return !builders(g, n, c).some((u) => dist(w.geo, u.c, c) < 12) ? 'Needs soldiers on foot close by' : poor(); }
     case 'pilgrim': return !temple(g, n) ? 'Needs a Temple' : !restless(g, n).length ? 'No unhappy town close enough' : g.nations[n].pop + g.nations[n].army >= g.nations[n].cap ? 'No room. Build Homes' : poor();
     case 'hire': return !g.bldsOf[n].some((b) => b.type === 'barracks' && b.prog >= 1) ? 'Needs Barracks' : hired(g, n) >= COMPANY * 2 ? 'Two companies at most' : poor();
-    default: return '';
+    default: return whyNotLate(g, n, id as VerbId, c);
   }
 }
 /** Do it. Says why not. */
@@ -105,7 +106,7 @@ export function use(g: Game, n: number, id: string, c = -1, ids: number[] = []):
       const at = disc(w.geo, b.c, 3).filter((x) => g.canStand(x)); for (let i = 0; i < COMPANY; i++) { const l = g.tierOf(n, mix[i]) ? mix[i] : 'inf', u = g.spawn(n, l, at[i] ?? b.c); u.tier = Math.max(u.tier, N.age); g.stats(u); u.hp = u.mhp; u.hired = true; u.xp = 1; if (b.rally >= 0) g.go(u, { k: 'move', c: b.rally, t: 0 }, b.rally); } return did(b.c, COMPANY);
     }
   }
-  return 'Nothing to do';
+  const r = useLate(g, n, id as VerbId, c, ids); return typeof r === 'string' ? r : did(r.at, r.m);
 }
 function caravan(g: Game, n: number, from: number, load: number): Unit { const u = g.spawn(n, 'settler', disc(g.w.geo, from, 3).find((x) => g.canStand(x)) ?? from); u.load = load; u.stance = 1; return u; }
 /** The walkers reached their new home. Returns true if this unit was carrying somebody. */
@@ -143,7 +144,7 @@ export function water(g: Game) { const was = g.soil.slice(); for (let c = 0; c <
 // ───────────── between nations
 /** Would this enemy pay to be left alone? */
 export function whyNotTribute(g: Game, n: number, o: number): string {
-  if (!mastered(g, n, 'tribute')) return 'Not one of your Masteries'; if (g.tributes.some((t) => t.from === o && t.to === n)) return 'They pay you already'; if (!g.pair(n, o).war) return 'Only from an enemy'; if (g.t - g.pair(n, o).since < 60) return 'The war has barely begun';
+  if (!mastered(g, n, 'tribute')) return 'Not one of your Masteries'; if (g.tributes.some((t) => !t.pirate && t.from === o && t.to === n)) return 'They pay you already'; if (!g.pair(n, o).war) return 'Only from an enemy'; if (g.t - g.pair(n, o).since < 60) return 'The war has barely begun';
   const A = g.nations[n], B = g.nations[o], hurt = g.citiesOf(o).some((c) => { const b = g.blds.get(c.b)!; return b.hp < b.mhp * 0.35; }); return hurt || B.power < A.power * 0.6 || g.citiesOf(n).some((c) => c.was === o) ? '' : 'They are not beaten yet';
 }
 export function takeTribute(g: Game, n: number, o: number, force = false): boolean {
@@ -168,7 +169,8 @@ export function copy(g: Game, n: number, o: number, i: number): boolean {
 // ───────────── every second
 /** Free towns grow and send goods; vassals send squads; camps rise; companies want their wages. */
 export function masteryTick(g: Game) {
-  for (const t of [...g.tributes]) { const A = g.nations[t.from], B = g.nations[t.to]; if (g.t >= t.until || !A.alive || !B.alive || g.pair(t.from, t.to).war) { g.tributes.splice(g.tributes.indexOf(t), 1); if (!t.cut) g.ev.push({ k: 'tribute', from: t.from, to: t.to, on: false }); continue; } for (let r = 0; r < NRES - 1; r++) { const v = Math.min(A.res[r], A.gross[r] * (t.cut ?? TRIBUTE_CUT)); A.res[r] -= v; B.res[r] += v; } }
+  lateTick(g);
+  for (const t of [...g.tributes]) { if (t.pirate) continue; const A = g.nations[t.from], B = g.nations[t.to]; if (g.t >= t.until || !A.alive || !B.alive || g.pair(t.from, t.to).war) { g.tributes.splice(g.tributes.indexOf(t), 1); if (!t.cut) g.ev.push({ k: 'tribute', from: t.from, to: t.to, on: false }); continue; } for (let r = 0; r < NRES - 1; r++) { const v = Math.min(A.res[r], A.gross[r] * (t.cut ?? TRIBUTE_CUT)); A.res[r] -= v; B.res[r] += v; } }
   for (const c of g.cities.values()) if (c.free) {
     const N = g.nations[c.n], b = g.blds.get(c.b)!; if (g.citiesOf(c.n).every((x) => x.free)) { c.free = undefined; g.refresh(N); g.assign(N); continue; }
     if (b.prog < 1) continue; const cap = [7, 12, 20][c.lvl - 1]; if (c.pop < cap && g.t - b.hit > 12) { c.grow += 0.03; if (c.grow >= 1) { c.grow = 0; c.pop++; if (c.free === 'colony' && c.lvl === 1 && c.pop >= 7) { c.lvl = 2; g.rehp(b); g.terrDirty = true; g.ev.push({ k: 'level', n: c.n, city: c.id, lvl: 2 }); } } }

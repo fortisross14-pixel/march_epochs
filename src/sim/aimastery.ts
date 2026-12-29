@@ -1,11 +1,13 @@
 // How rivals choose their Masteries and put them to use.
 import { FOOD } from '../data/base';
 import { MASTERIES, MASTERY, type VerbId } from '../data/mastery';
-import { FOOT } from '../data/units';
+import { FOOT, LINES } from '../data/units';
 import { disc, dist } from './geo';
 import type { Game } from './game';
 import { digCells, startDig } from './field';
 import { copy, feeOf, fertile, freeTowns, lessons, master, mastered, masteryAt, openAge, restless, ruled, takeTribute, tamed, teach, use, useCost, wetNext, whyNotCopy, whyNotLeave, whyNotMaster, whyNotTeach, whyNotTribute, whyNotUse } from './mastery';
+import { aid, aidCost, boarders, cityAt, landPrice, listeners, pirates, whyNotAid, whyNotPirate } from './late';
+import { makePeace } from './diplomacy';
 import type { City, Nation } from './types';
 import { F_TREES, FERTILE } from './world';
 
@@ -17,6 +19,10 @@ export function wish(g: Game, n: Nation, age: number): string {
     canal: 0.85 + (rich < 0.8 ? 0.6 : 0.15) + (wet ? 0 : -0.8), tribute: 0.52 + a.aggr * 0.8, selltech: 0.62 + a.tradeK * 0.35 + a.sci * 0.3,
     colony: 0.75 + a.exp * 0.6, camp: 0.66 + a.aggr * 0.8, school: 0.68 + a.sci * 0.6,
     vassal: 0.6 + a.aggr * 0.8, pilgrim: 0.85 + a.loyal * 0.4, hire: 0.8 + a.aggr * 0.3 + a.tradeK * 0.35,
+    finish: 0.95 + a.sci * 0.3, pirate: 0.75 + a.aggr * 0.4 + a.tradeK * 0.2, explore: 0.8 + a.exp * 0.45,
+    trains: 0.7 + a.aggr * 0.5, buy: 0.7 + a.tradeK * 0.4 + a.loyal * 0.2, callup: 0.7 + a.aggr * 0.55,
+    airlift: 0.75 + a.aggr * 0.4, radio: 0.75 + a.aggr * 0.45, aid: 0.75 + a.loyal * 0.5,
+    storm: 0.75 + a.aggr * 0.5, print: 0.9 + a.sci * 0.3, orbit: 0.65 + a.aggr * 0.65,
   };
   let b = '', v = -1; for (const m of MASTERIES) if (m.age === age) { const s = (like[m.id as VerbId] ?? 0.9) + g.rng.next() * 0.95; if (s > v) { v = s; b = m.id; } } return b;
 }
@@ -44,7 +50,25 @@ export function aiMastery(g: Game, n: Nation, cities: City[]) {
   if (has('colony') && !foes.length && roll(0.1) && !whyNotUse(g, id, 'colony') && spare('colony', 2) && ruled(g, id) >= 1 && freeTowns(g, id, 'colony').length < 2) { const D = disc(w.geo, g.rng.pick(cities).c, 17); for (let t = 0; t < 30; t++) { const c = g.rng.pick(D); if (dist(w.geo, c, cities[0].c) > 9 && !whyNotUse(g, id, 'colony', c)) { use(g, id, 'colony', c); break; } } }
   if (has('camp') && foes.length && roll(0.3) && !whyNotUse(g, id, 'camp') && spare('camp')) { const us = g.byNation[id].filter((u) => FOOT.includes(u.line) && g.owner[u.c] !== id && u.rout <= 0 && (g.owner[u.c] < 0 ? n.ai!.mode === 'attack' : g.hostile(id, g.owner[u.c]))); if (us.length > 1) { const c = disc(w.geo, us[0].c, 3).find((x) => !whyNotUse(g, id, 'camp', x)); if (c !== undefined) use(g, id, 'camp', c, us.slice(0, 3).map((u) => u.id)); } }
   if (has('pilgrim') && roll(0.25) && !whyNotUse(g, id, 'pilgrim') && spare('pilgrim') && restless(g, id).length) use(g, id, 'pilgrim');
+  if (n.age >= 5) later(g, n, cities, foes, has, spare, roll);
   if (has('hire') && foes.length && !whyNotUse(g, id, 'hire') && spare('hire', 1.8) && n.rate[FOOD] > 0.4 && roll(g.t - ai.threat < 40 ? 0.6 : 0.1)) use(g, id, 'hire');
+}
+/** What the last four ages brought. Every choice here is one a player could make. */
+function later(g: Game, n: Nation, cities: City[], foes: number[], has: (v: VerbId) => boolean, spare: (v: string, k?: number) => boolean, roll: (p: number) => boolean) {
+  const id = n.id, ai = n.ai!, w = g.w, can = (v: VerbId) => has(v) && !whyNotUse(g, id, v) && spare(v), pal = (o: number) => g.op[o][id];
+  if (can('finish') && roll(0.35)) { const L = g.bldsOf[id].filter((b) => (b.prog < 0.7 || (b.up >= 0 && b.up < 0.6)) && !whyNotUse(g, id, 'finish', b.c)).sort((a, b) => b.mhp - a.mhp); if (L.length) use(g, id, 'finish', L[0].c); }
+  if (has('pirate') && roll(0.12)) { const L = Array.from({ length: g.count }, (_, o) => o).filter((o) => o !== id && g.nations[o].alive && !whyNotPirate(g, id, o) && (foes.includes(o) || pal(o) < 5)).sort((a, b) => g.nations[b].tradeV - g.nations[a].tradeV); if (L.length) pirates(g, id, L[0]); }
+  if (can('explore') && roll(0.12)) for (let t = 0; t < 14; t++) { const c = g.rng.int(w.land.length); if (!g.explored[id][c]) { use(g, id, 'explore', c); break; } }
+  if (can('buy') && roll(0.15)) for (const x of g.cities.values()) if (x.n !== id && x.n < g.count && !g.nations[x.n].human && g.explored[id][x.c] && !whyNotUse(g, id, 'buy', x.c) && cityAt(g, x.c, (y) => y.n !== id) === x && landPrice(g, id, x).every((v, r) => n.res[r] > v * 1.4)) { use(g, id, 'buy', x.c); break; }
+  if (can('print') && roll(0.3) && n.rate[FOOD] > 1) use(g, id, 'print');
+  if (can('callup') && foes.length && g.t - ai.threat < 40 && roll(0.4)) use(g, id, 'callup');
+  if (!foes.length) return; const men = g.byNation[id].filter((u) => LINES[u.line].domain === 'land' && !LINES[u.line].civilian && !u.in && !u.sky), hot = men.filter((u) => u.tgt || g.t - u.hit < 6);
+  if (can('trains') && g.t - ai.threat < 30 && roll(0.5)) { const x = cities.find((c) => g.t - g.blds.get(c.b)!.hit < 15); if (x && boarders(g, id, x).length > 1) use(g, id, 'trains', x.c); }
+  if (can('airlift') && roll(0.5)) { const u = hot.find((a) => hot.filter((b) => dist(w.geo, a.c, b.c) < 4 && b.hp < b.mhp * 0.6).length > 2); if (u) use(g, id, 'airlift', u.c); }
+  if (can('radio') && roll(0.5)) { const u = hot.find((a) => listeners(g, id, a.c).length > 2); if (u) use(g, id, 'radio', u.c); }
+  if (can('storm') && roll(0.35)) { const T = foes.flatMap((f) => g.citiesOf(f)).filter((c) => g.explored[id][c.c] && (men.some((u) => dist(w.geo, u.c, c.c) < 14) || g.byNation[c.n].filter((u) => dist(w.geo, u.c, c.c) < 4).length > 4)); if (T.length) use(g, id, 'storm', g.rng.pick(T).c); }
+  if (can('orbit') && ai.mode === 'attack' && roll(0.3)) { const T = foes.flatMap((f) => g.citiesOf(f)).filter((c) => g.explored[id][c.c]).sort((a, b) => a.pop - b.pop)[0]; const c = T && disc(w.geo, T.c, 6).find((x) => dist(w.geo, x, T.c) > 4 && !whyNotUse(g, id, 'orbit', x)); if (c !== undefined) use(g, id, 'orbit', c); }
+  if (has('aid') && roll(0.05) && ai.mode !== 'attack') { const o = foes.filter((f) => g.nations[f].power > n.power * 0.8 && !whyNotAid(g, id, f) && !(g.nations[f].human && ai.aggr > 0.5))[0]; if (o !== undefined && aidCost(g, id).every((v, r) => n.res[r] > v * 1.5)) aid(g, id, o, () => makePeace(g, id, o)); }
 }
 /** A ditch from the closest water toward the dry side of a town. */
 export function ditch(g: Game, n: number, c: City): number[] {
