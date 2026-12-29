@@ -17,7 +17,7 @@ import { chapterOf } from '../sim/mission';
 void fmt;
 const K = 'moe2-last'; const last = (): Partial<{ civ: string; size: SizeId; diff: Difficulty; map: MapId }> => { try { return JSON.parse(localStorage.getItem(K) ?? '{}'); } catch { return {}; } };
 export function Title({ start, load, chapter, at = '' }: { start: (s: GS) => void; load: (id: string) => void; chapter: (id: string) => void; at?: '' | 'camp' }) {
-  const v = useSignal<'' | 'camp' | 'new' | 'load' | 'set' | 'help' | 'about'>(at); useEffect(() => { void loadSlots(); warm('emblems', 'leaders', 'homelands', 'worlds', 'power', 'objects', 'war', 'ways', 'commanders'); }, []); const go = (x: typeof v.value) => () => { audio.play('page'); v.value = x; }; const auto = slots.value[0];
+  const v = useSignal<'' | 'camp' | 'new' | 'load' | 'set' | 'help' | 'about'>(at); useEffect(() => { void loadSlots(); warm('story', 'cast', 'emblems', 'leaders', 'homelands', 'worlds', 'power', 'objects', 'war', 'ways', 'commanders'); }, []); const go = (x: typeof v.value) => () => { audio.play('page'); v.value = x; }; const auto = slots.value[0];
   if (v.value === 'new') return <NewGame start={start} back={go('')} />;
   if (v.value === 'camp') return <CampaignScreen play={chapter} back={go('')} saves={slots.value} load={load} />;
   const cur = chapterOf(current())!, begun = Object.keys(progress.value.done).length > 0;

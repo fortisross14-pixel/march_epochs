@@ -16,8 +16,7 @@ first, and sheet 5 has the people who talk in almost every chapter.
 
 If one tile is wrong, send the sheet anyway and tell me which: we can repaint a single tile.
 
-The game works without them. Until they arrive, each campaign shows one shared picture, and most
-characters borrow the face of a commander.
+All six arrived and are in the game (`art-src/story-*.jpg`, `art-src/cast-*.jpg`).
 
 ### 1. The First Fire and Gift of the Nile
 Save as `story-1.png`. Stone Age and Bronze Age.

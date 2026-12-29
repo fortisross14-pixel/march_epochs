@@ -165,3 +165,8 @@ kbd { font: 800 .74em/1 var(--sans); background: #fbf0d8; color: #37302a; paddin
 @media (max-width: 1180px) { .cgrid { grid-template-columns: 216px 1fr 316px; gap: 14px; } .speech { width: calc(100vw - 640px); min-width: 330px; } }
 
 .cbrief .btn.go:not(.gold) { color: #f5ead6; min-height: 44px; font-size: 18px; } .cbrief .btn.go:not(.gold):disabled { color: #a9a294; }
+.tale .art { aspect-ratio: 16 / 9; min-height: 100%; } .cthumb { position: relative; width: 58px; height: 58px; border-radius: 50%; overflow: hidden; flex: none; } .cthumb .tale .art { width: auto !important; height: 100% !important; left: 50%; transform: translate(-50%, 0); top: 0; } .camp.shut .cthumb { filter: grayscale(.8) brightness(.7); }
+/* the chapter's painting, with only as much shade as the title needs */
+.cmid .chead.big { height: 250px; } .cmid .chead.big h3 { font-size: 40px; } .cmid .chead.big > div { align-self: end; } .chead.big > .scene { animation: fade .35s; } .chead.big > .scene::after { background: linear-gradient(transparent 38%, rgba(22,16,16,.88)); } .chead.big.shut > .scene .art { filter: grayscale(.75) brightness(.6); }
+.bpic { height: 300px; } @media (max-height: 800px) { .bpic { height: 236px; } .cmid .chead.big { height: 172px; } .cmid .chead.big h3 { font-size: 34px; } .cthumb { width: 50px; height: 50px; } }
+.cend.won .ehead { min-height: 224px; }

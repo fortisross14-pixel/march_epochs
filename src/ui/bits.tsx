@@ -9,32 +9,34 @@ import { audio } from '../audio/audio';
 import { VERSION } from '../app/version';
 import { ICONS } from './icons.gen';
 export const Icon = ({ n, s = 20, c, class: k }: { n: string; s?: number; c?: string; class?: string }) => <svg class={`ic ${k ?? ''}`} viewBox="0 0 512 512" width={s} height={s} style={{ color: c }} fill="currentColor" aria-hidden="true" dangerouslySetInnerHTML={{ __html: ICONS[n] ?? '' }} />;
-const SHEET = { ages: [4, 2], res: [5, 4], orders: [4, 4], tech: [4, 4], studies: [4, 4], emblems: [5, 4], leaders: [5, 4], homelands: [5, 4], power: [5, 4], worlds: [4, 4], objects: [5, 4], commanders: [5, 4], war: [4, 4], ways: [4, 5] } as const, FILE: Partial<Record<Sheet, string>> = { res: 'resources' };
+const SHEET = { ages: [4, 2], res: [5, 4], orders: [4, 4], tech: [4, 4], studies: [4, 4], emblems: [5, 4], leaders: [5, 4], homelands: [5, 4], power: [5, 4], worlds: [4, 4], objects: [5, 4], commanders: [5, 4], war: [4, 4], ways: [4, 5], story: [4, 4], cast: [5, 4] } as const, FILE: Partial<Record<Sheet, string>> = { res: 'resources' };
 export type Sheet = keyof typeof SHEET;
 /** Where things sit on the painted sheets. */
 export const POWER = { conquest: 0, diplomacy: 1, economy: 2, space: 3, gov: 4, decree: 14, council: 19 } as const, WORLD = { map: 0, size: 5, diff: 8, lvl: 11, win: 14, lose: 15 } as const;
 /** Fetch sheets early, so pictures do not pop in. */
-export const warm = (...f: Sheet[]) => f.flatMap((x) => (x === 'commanders' ? [1, 2, 3].map((k) => `${x}-${k}`) : [FILE[x] ?? x])).forEach((x) => { new Image().src = `./art/${x}.webp?v=${VERSION.id}`; });
+export const warm = (...f: Sheet[]) => f.flatMap((x) => (x === 'commanders' || x === 'story' || x === 'cast' ? (x === 'cast' ? [1, 2] : x === 'story' ? [1, 2, 3, 4] : [1, 2, 3]).map((k) => `${x}-${k}`) : [FILE[x] ?? x])).forEach((x) => { new Image().src = `./art/${x}.webp?v=${VERSION.id}`; });
 /** Nation names inside a sentence: The Inca becomes the Inca. */
 export const mid = (n: string) => n.replace(/^The /, 'the ');
 export const px = (v?: number | string) => (typeof v === 'number' ? `${v}px` : v);
 /** A tile from the painted sheets. */
 export function Art({ sheet, i, s, h, class: k, round }: { sheet: Sheet; i: number; s?: number | string; h?: number | string; class?: string; round?: boolean }) {
-  const [c, r] = SHEET[sheet], per = c * r, j = i % per, url = sheet === 'tech' || sheet === 'studies' || sheet === 'commanders' ? `./art/${sheet}-${Math.floor(i / per) + 1}.webp?v=${VERSION.id}` : `./art/${FILE[sheet] ?? sheet}.webp?v=${VERSION.id}`;
+  const [c, r] = SHEET[sheet], per = c * r, j = i % per, url = sheet === 'tech' || sheet === 'studies' || sheet === 'commanders' || sheet === 'story' || sheet === 'cast' ? `./art/${sheet}-${Math.floor(i / per) + 1}.webp?v=${VERSION.id}` : `./art/${FILE[sheet] ?? sheet}.webp?v=${VERSION.id}`;
   return <span class={`art ${round ? 'round' : ''} ${k ?? ''}`} style={{ width: px(s), height: px(h ?? s), backgroundImage: `url(${url})`, backgroundSize: `${c * 100}% ${r * 100}%`, backgroundPosition: `${((j % c) / (c - 1)) * 100}% ${(Math.floor(j / c) / (r - 1)) * 100}%` }} />;
 }
 export const Res = ({ r, s = 20 }: { r: number; s?: number }) => r === ADMIN ? <Art sheet="studies" i={31} s={s} round class="rs" /> : <Art sheet="res" i={r} s={s} round class="rs" />;
 export const fmt = (v: number) => { const a = Math.abs(v); return a >= 10000 ? `${(v / 1000).toFixed(a >= 100000 ? 0 : 1)}k` : String(Math.floor(v)); };
 export const Cost = ({ c, have, s = 17 }: { c: Bag; have?: Bag; s?: number }) => <span class="cost">{c.map((v, i) => (v > 0 ? <span key={i} class={have && have[i] < v ? 'short' : ''} title={RES_DEFS[i].name}><Res r={i} s={s} />{fmt(v)}</span> : null))}</span>;
 /** In a campaign a side can wear another colour and another face. */
-let looks: Record<number, { color?: string; face?: [number, string] }> = {};
+let looks: Record<number, { color?: string; face?: [number, string]; cast?: number }> = {};
 export const setLooks = (l: typeof looks) => { looks = l; };
 const tint = (civ: number) => looks[civ]?.color ?? CIVS[civ].color;
 export const Emblem = ({ civ, s = 34 }: { civ: number; s?: number }) => <span class="emblem" style={{ width: px(s), height: px(s), background: tint(civ) }}><Art sheet="emblems" i={civ} s={s} round /></span>;
 /** A leader's portrait with the nation's emblem at the corner. */
-export const Leader = ({ civ, s = 44, badge = true }: { civ: number; s?: number; badge?: boolean }) => <span class="leader" style={{ width: px(s), height: px(s), '--c': tint(civ) } as never}>{looks[civ]?.face ? <Face civ={looks[civ].face![0]} name={looks[civ].face![1]} s={s} /> : <Art sheet="leaders" i={civ} s={s} />}{badge && <Emblem civ={civ} s={Math.max(18, Math.round(s * 0.36))} />}</span>;
+export const Leader = ({ civ, s = 44, badge = true }: { civ: number; s?: number; badge?: boolean }) => <span class="leader" style={{ width: px(s), height: px(s), '--c': tint(civ) } as never}>{(looks[civ]?.cast ?? -1) >= 0 ? <Art sheet="cast" i={looks[civ].cast!} s={s} /> : looks[civ]?.face ? <Face civ={looks[civ].face![0]} name={looks[civ].face![1]} s={s} /> : <Art sheet="leaders" i={civ} s={s} />}{badge && <Emblem civ={civ} s={Math.max(18, Math.round(s * 0.36))} />}</span>;
 /** A commander's painted face. */
 export const Face = ({ civ, name, s = 62 }: { civ: number; name: string; s?: number | string }) => <Art sheet="commanders" i={faceOf(CIVS[civ].id, civ, name)} s={s} />;
+/** A chapter's own painting, filling whatever holds it. */
+export const Tale = ({ i, y = 50 }: { i: number; y?: number }) => <span class="scene tale" style={{ '--y': `${y}%` } as never}><Art sheet="story" i={i} s="100%" /></span>;
 /** A wide window onto a square painting. */
 export const Scene = ({ sheet, i, y = 50, class: k = '' }: { sheet: Sheet; i: number; y?: number; class?: string }) => <span class={`scene ${k}`} style={{ '--y': `${y}%` } as never}><Art sheet={sheet} i={i} s="100%" /></span>;
 /** A row of cards. When they do not all fit, the wheel moves it and the edge fades. */

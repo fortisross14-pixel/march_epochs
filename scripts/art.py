@@ -12,15 +12,15 @@ def wipe(t, box):
     for y in range(y0, y1):
         a, b = row(x0 - 4, y), row(x1 + 4, y)
         for x in range(x0, x1): f = (x - x0) / (x1 - x0); px[x, y] = tuple(round(a[c] + (b[c] - a[c]) * f) for c in range(3))
-def cut(src, cols, rows, size, out, inset=0.012, q=84, fix={}):
+def cut(src, cols, rows, size, out, inset=0.012, q=84, fix={}, tall=0):
     im = Image.open(f'art-src/{src}.jpg').convert('RGB'); W, H = im.size; w, h = W / cols, H / rows
-    sheet = Image.new('RGB', (cols * size, rows * size))
+    tall = tall or size; sheet = Image.new('RGB', (cols * size, rows * tall))
     for r in range(rows):
         for c in range(cols):
             k = inset * w; t = im.crop((round(c * w), round(r * h), round((c + 1) * w), round((r + 1) * h)))
             for f in fix.get(r * cols + c, []): patch(t, *f) if len(f) == 2 else wipe(t, f)
-            t = t.crop((round(k), round(k), round(w - k), round(h - k))).resize((size, size), Image.LANCZOS)
-            sheet.paste(t, (c * size, r * size))
+            t = t.crop((round(k), round(k), round(w - k), round(h - k))).resize((size, tall), Image.LANCZOS)
+            sheet.paste(t, (c * size, r * tall))
     sheet.save(f'public/art/{out}.webp', quality=q, method=6)
 cut('ages', 4, 2, 512, 'ages', 0.006)
 cut('resources', 5, 4, 160, 'resources', 0.05)
@@ -41,6 +41,9 @@ cut('ways', 4, 4, 240, 'ways', 0.012)
 # a fifth row: the tank traps on their own, without the bunker behind them
 im = Image.open('art-src/ways.jpg').convert('RGB'); k = im.width / 2048; w = Image.open('public/art/ways.webp').convert('RGB'); o = Image.new('RGB', (960, 1200)); o.paste(w, (0, 0))
 o.paste(im.crop(tuple(round(v * k) for v in (30, 1690, 330, 1990))).resize((240, 240), Image.LANCZOS), (0, 960)); o.save('public/art/ways.webp', quality=84, method=6)
+# the campaigns: wide scenes, and the people in them. The golden spike does not float
+for i in (1, 2, 3, 4): cut(f'story-{i}', 4, 4, 640, f'story-{i}', 0.006, 80, tall=360, fix={10: [(326, 166, 366, 236)]} if i == 3 else {})
+for i in (1, 2): cut(f'cast-{i}', 5, 4, 256, f'cast-{i}', 0.008)
 # the app icon: the small planet with its first fire
 import os; os.makedirs('public/icons', exist_ok=True); im = Image.open('art-src/worlds.jpg').convert('RGB'); T = im.width // 4; cx, cy = T + T * 0.5, T + T * 0.5
 def icon(name, size, span, round_):

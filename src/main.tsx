@@ -21,6 +21,7 @@ import { missionSettings } from './sim/mission';
 import { CIV_IX } from './data/civs';
 import { progress } from './app/progress';
 import { Loading, Title } from './ui/title';
+import { castOf } from './data/campaign/art';
 import { TipLayer, closeTip, setLooks } from './ui/bits';
 type Screen = { k: 'title'; at?: 'camp' } | { k: 'loading'; i: number; make: () => Promise<Game> } | { k: 'play'; g: Game } | { k: 'battle' };
 const scr = signal<Screen>({ k: 'title' }), failed = signal('');
@@ -36,7 +37,7 @@ function Backdrop() {
   return <canvas ref={ref} class="world backdrop" />;
 }
 function Play({ g }: { g: Game }) {
-  setLooks(Object.fromEntries((g.mission?.def.sides ?? []).map((x) => [CIV_IX[x.civ], { color: x.color, face: x.face && [CIV_IX[x.face[0]], x.face[1]] as [number, string] }])));
+  setLooks(Object.fromEntries((g.mission?.def.sides ?? []).map((x) => [CIV_IX[x.civ], { color: x.color, face: x.face && [CIV_IX[x.face[0]], x.face[1]] as [number, string], cast: castOf(x.leader) }])));
   const c = useRef<HTMLCanvasElement>(null), o = useRef<HTMLCanvasElement>(null), s = useRef<Session | null>(null), on = useRef(signal(false)).current;
   useEffect(() => { const x = (s.current = new Session(g, c.current!, o.current!)); (window as never as { S: Session }).S = x; x.start(); on.value = true; beforeRefresh.save = () => x.save('auto'); if (g.t < 1 && !g.mission) x.banner.value = { kind: 'age', a: 1, t: performance.now() }; const hide = () => { if (document.hidden && !x.over.value && g.t > 5) { void x.save('auto'); x.paused = true; x.bump(); } }; document.addEventListener('visibilitychange', hide); return () => { document.removeEventListener('visibilitychange', hide); x.destroy(); beforeRefresh.save = null; }; }, [g]);
   const quit = () => { closeTip(); setLooks({}); scr.value = { k: 'title', at: g.mission ? 'camp' : undefined }; }; return <><canvas ref={c} class="world" /><canvas ref={o} class="over" />{on.value && s.current && <><Hud s={s.current} /><Panels s={s.current} quit={quit} replay={(id) => void start({ ...missionSettings(id, g.s.diff) })} /><EndScreen s={s.current} quit={quit} again={() => void start({ ...g.s, seed: Math.floor(Math.random() * 1e6) })} />{g.mission && <ChapterEnd s={s.current} quit={quit} play={(id) => void start(missionSettings(id, id === g.mission!.s.id ? g.s.diff : progress.value.diff))} />}<TipLayer tick={s.current.tick} /></>}</>;
