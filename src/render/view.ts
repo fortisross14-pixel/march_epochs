@@ -129,6 +129,11 @@ export class View {
   private shift(P: THREE.Vector3, H: THREE.Vector3, v: UV, i: number, wide: number, dt: number) { const want = this.planet.aside(P, H, v.c, wide); v.off[i] += (want - v.off[i]) * Math.min(1, dt * 9 * Math.max(1, this.speed)); if (Math.abs(v.off[i]) > 0.002) this.sidestep(P, H, v.off[i]); }
   sidestep(P: THREE.Vector3, H: THREE.Vector3, k: number) { S1.crossVectors(P, H).normalize(); P.addScaledVector(S1, k / this.g.R).normalize(); }
 
+  /** A small picture of the whole planet, for the Chronicle. */
+  photo(w = 360, h = 220): string {
+    const rig = this.rig, was = [rig.dist, rig.want], sel = this.sel, cp = this.g.capital(this.g.me); this.planet.snap(); rig.dist = rig.want = this.g.R * 2.55; if (cp) rig.jump(this.cellPos(cp.c, 0).normalize()); this.sel = new Set(); this.render(0.02, 1, true);
+    const src = this.r.domElement, c = document.createElement('canvas'); c.width = w; c.height = h; const k = Math.max(w / src.width, h / src.height), sw = w / k, sh = h / k; c.getContext('2d')!.drawImage(src, (src.width - sw) / 2, (src.height - sh) / 2, sw, sh, 0, 0, w, h); rig.dist = was[0]; rig.want = was[1]; this.sel = sel; return c.toDataURL('image/jpeg', 0.82);
+  }
   render(dt: number, speed: number, paused: boolean) {
     const g = this.g, R = g.R; this.time += dt; this.speed = paused ? 0 : speed; U.uTime.value = this.time; const rig = this.rig; rig.update(dt); const f = rig.focus, far = rig.far;
     // light: always a low warm sun from one side of where you look

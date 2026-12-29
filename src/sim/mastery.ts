@@ -12,10 +12,12 @@ import type { Building, City, Nation, Unit } from './types';
 import { F_NONE, F_TREES, FERTILE } from './world';
 
 export const ASHES = 1, WATERED = 2; // bits of g.soil
-export const mastered = (g: Game, n: number, id: string) => n < g.count && g.nations[n].mastery.includes(id);
+/** The Ember lets a people move their first town once, without being Wanderers. */
+export const embered = (g: Game, n: number) => n < g.count && g.nations[n].gift === 'ember' && !g.nations[n].mastery.includes('pack');
+export const mastered = (g: Game, n: number, id: string) => n < g.count && (g.nations[n].mastery.includes(id) || (id === 'pack' && embered(g, n)));
 export const masteryAt = (N: Nation, age: number) => N.mastery.find((id) => MASTERY[id]?.age === age);
 /** The oldest age whose choice is still open. 0: nothing to choose. */
-export function openAge(g: Game, n: number): number { if (g.mission || g.s.field) return 0; const N = g.nations[n]; for (let a = 1; a <= N.age; a++) if (MASTERIES.some((m) => m.age === a) && !masteryAt(N, a)) return a; return 0; }
+export function openAge(g: Game, n: number): number { if (g.mission || g.s.field) return 0; const N = g.nations[n]; for (let a = g.s.span?.[0] ?? 1; a <= N.age; a++) if (MASTERIES.some((m) => m.age === a) && !masteryAt(N, a)) return a; return 0; }
 export function masteryCost(g: Game, n: number, id: string): Bag { return MASTERY[id].cost.map((v) => Math.round((v * g.costK(n)) / 5) * 5); }
 export function whyNotMaster(g: Game, n: number, id: string): string {
   const m = MASTERY[id], N = g.nations[n]; if (g.mission) return 'Not in campaigns'; if (N.age < m.age) return 'Not yet'; const has = masteryAt(N, m.age); if (has) return has === id ? 'Yours' : `You chose ${MASTERY[has].name}`;
@@ -33,7 +35,7 @@ const bagOf = (o: Partial<Record<number, number>>) => { const c = zeros(); for (
 export function useCost(g: Game, n: number, id: string): Bag {
   const a = g.nations[n].age, k = g.costK(n), up = 1 + (a - 1) * 0.5;
   switch (id as VerbId) {
-    case 'pack': return bagOf({ [FOOD]: 30 * up * k });
+    case 'pack': if (embered(g, n)) return bagOf({}); return bagOf({ [FOOD]: 30 * up * k });
     case 'burn': return zeros();
     case 'tame': return bagOf({ [FOOD]: 60 * up * k });
     case 'colony': return bagOf({ [FOOD]: 60 * up * k, [WOOD]: 70 * up * k });
@@ -53,7 +55,7 @@ export const freeTowns = (g: Game, n: number, kind = '') => g.citiesOf(n).filter
 export const ruled = (g: Game, n: number) => g.nations[n].cities - freeTowns(g, n).length;
 
 /** The settlement that would move to this place: the closest one that can. */
-export function mover(g: Game, n: number, c: number): City | null { return g.citiesOf(n).filter((x) => !whyNotLeave(g, x) && g.w.land[x.c] === g.w.land[c]).sort((a, b) => dist(g.w.geo, a.c, c) - dist(g.w.geo, b.c, c))[0] ?? null; }
+export function mover(g: Game, n: number, c: number): City | null { return g.citiesOf(n).filter((x) => !whyNotLeave(g, x) && (!embered(g, n) || x.id === g.nations[n].seat) && g.w.land[x.c] === g.w.land[c]).sort((a, b) => dist(g.w.geo, a.c, c) - dist(g.w.geo, b.c, c))[0] ?? null; }
 export function whyNotLeave(g: Game, x: City): string { const b = g.blds.get(x.b)!; if (x.free) return 'They rule themselves'; if (x.lvl > 2) return 'A City is too big to move'; if (x.move) return 'Already on the way'; if (b.prog < 1) return 'Still being founded'; if (g.t - b.hit < 10) return 'Not during an attack'; return x.job || x.up >= 0 ? 'Its builders are busy' : ''; }
 /** The closest beast to a click that could be won over. */
 export function wildAt(g: Game, n: number, c: number): Unit | null { let o: Unit | null = null, d = 3.2; for (const u of g.byNation[g.wild]) if (!u.guard && u.line === 'beast' && g.explored[n][u.c]) { const e = dist(g.w.geo, u.c, c); if (e < d) { d = e; o = u; } } return o; }
@@ -84,7 +86,7 @@ export function whyNotUse(g: Game, n: number, id: string, c = -1): string {
 }
 /** Do it. Says why not. */
 export function use(g: Game, n: number, id: string, c = -1, ids: number[] = []): string {
-  const why = whyNotUse(g, n, id, c); if (why) return why; if (c < 0 && MASTERY[id].use === 'cell') return 'Pick a place'; const cost = useCost(g, n, id), N = g.nations[n], w = g.w; const did = (at: number, m = 0) => { g.pay(n, cost); tired(g, n, id); g.ev.push({ k: 'verb', n, id, c: at, m }); return ''; };
+  const why = whyNotUse(g, n, id, c); if (why) return why; if (c < 0 && MASTERY[id].use === 'cell') return 'Pick a place'; const cost = useCost(g, n, id), N = g.nations[n], w = g.w; const did = (at: number, m = 0) => { g.pay(n, cost); if (id === 'pack' && embered(g, n)) N.gift = ''; else tired(g, n, id); g.ev.push({ k: 'verb', n, id, c: at, m }); return ''; };
   switch (id as VerbId) {
     case 'pack': { const x = mover(g, n, c)!, u = caravan(g, n, x.c, x.id); x.move = u.id; g.go(u, { k: 'found', c, t: 0 }, c); return did(x.c); }
     case 'burn': return did(c, burnWoods(g, n, c));
@@ -115,11 +117,11 @@ export function arrive(g: Game, u: Unit): boolean {
 }
 /** Put a settlement down somewhere else, with everybody in it. What stood in the old place is paid back. */
 export function resettle(g: Game, x: City, c: number): City {
-  const n = x.n, N = g.nations[n], { pop, lvl, name, first, cap, show, was, grow } = x;
+  const n = x.n, N = g.nations[n], seat = N.seat === x.id, { pop, lvl, name, first, cap, show, was, grow } = x;
   for (const b of [...g.bldsOf[n]]) if (b.city === x.id && b.id !== x.b && b.type !== 'camp') { if (!BLD[b.type].unique && b.type !== 'wall' && b.type !== 'gate') g.buildCost(n, b.type, true).forEach((v, i) => (N.res[i] += v * (b.prog < 1 ? 1 : 0.8))); b.q.forEach((q) => q.cost.forEach((v, i) => (N.res[i] += v))); g.ev.push({ k: 'raze', id: b.id, type: b.type, n, c: b.c }); g.removeB(b); }
   g.roads = g.roads.filter((r) => { if (r.a !== x.id && r.b !== x.id) return true; r.cells.forEach((q) => (g.road[q] = 0)); return false; }); g.redoRoads();
   const old = g.blds.get(x.b)!; old.q.forEach((q) => q.cost.forEach((v, i) => (N.res[i] += v))); g.ev.push({ k: 'raze', id: old.id, type: 'city', n, c: old.c }); g.removeB(old); g.cities.delete(x.id); N.cities--;
-  const y = g.foundCity(n, c, cap); Object.assign(y, { pop, lvl, name, first, show, was, grow }); for (const k of g.bldsOf[n]) if (k.city === x.id) k.city = y.id; const b = g.blds.get(y.b)!; b.prog = 1; b.mhp = g.hpOf(b); b.hp = b.mhp; g.territory(); g.refresh(N); g.assign(N); return y;
+  const y = g.foundCity(n, c, cap); if (seat) N.seat = y.id; Object.assign(y, { pop, lvl, name, first, show, was, grow }); for (const k of g.bldsOf[n]) if (k.city === x.id) k.city = y.id; const b = g.blds.get(y.b)!; b.prog = 1; b.mhp = g.hpOf(b); b.hp = b.mhp; g.territory(); g.refresh(N); g.assign(N); return y;
 }
 /** Trees go, whoever stood among them is hurt and seen, and the ground is richer afterwards. Returns how many cells burnt. */
 export function burnWoods(g: Game, n: number, c: number): number {

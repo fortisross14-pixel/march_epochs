@@ -5,7 +5,7 @@ import { COUNCIL_NEED, DECREE, DECREE_TIME, GOV, GOV_TIME, PROJ, councilCost, de
 import { CIVS } from '../data/civs';
 import { TECHS, TECHS_PER_AGE } from '../data/techs';
 import { AGED, AIR_REACH, FAMILY, FOOT, LINES, LINE_AGE, MISSILE_REACH, NAVY, TIER_NAMES, TIER_POWER, UPGRADABLE, unitBaseCost, type Line } from '../data/units';
-import { aiFate, aiInit, aiThink } from './ai';
+import { aiFate, aiInit, aiThink, findSpot } from './ai';
 import { combatTick, beastsTick } from './combat';
 const COUNCIL_REST = 300;
 import { armyOf, heroFell, heroOf, heroTick, hideTreasures, plunder } from './heroes';
@@ -14,6 +14,8 @@ import { SPY_MAX } from './spies';
 import { recharge, shieldAt } from './future';
 import { blockades, openSea, sacked } from './raid';
 import { canHide, leaveB } from './hide';
+import { inherit } from './heirloom';
+import { SHORT_PACE, mark, shortTick } from './standing';
 import { barrenTime, deepWinter, hunger, leagueTick, shut, turnTick } from './turning';
 import { dues, fertile, masteryTick, ruled } from './mastery';
 import { digTick, dropField, fieldToll, passFields, vehicle } from './field';
@@ -54,6 +56,7 @@ export class Game {
   borders: number[][] = []; // shared border length
   wall: Uint8Array; road: Uint8Array; roads: Road[] = []; cutAt = new Map<number, number>(); // wall: 1 wall, 2 gate. road: 1 whole, 2 broken
   field = new Map<number, Field>(); fk: Uint8Array; digs: Dig[] = []; // field works by cell, their kind for quick looks, and lines being dug
+  /** Short game: when the world is counted. 0: not known yet. */ countAt = 0;
   league: League | null = null; leagueT = 0; cold = false; /* somewhere the long winter bites */ soil: Uint8Array; tributes: Tribute[] = []; // burnt or watered ground, and who pays whom
   hoards: Hoard[] = []; choices: { city: number; from: number; t: number }[] = []; // treasures still out there; captured cities waiting for the player's word
   groups: number[][] = Array.from({ length: 10 }, () => []); // the player's numbered groups
@@ -89,17 +92,27 @@ export class Game {
     if (this.mission) { this.mission.begin(); return this; } if (this.s.field) return this.meadow();
     for (let i = 0; i < this.count; i++) {
       const c = this.w.starts[i], city = this.foundCity(i, c, true);
-      city.pop = 6;
+      city.pop = 6; this.nations[i].seat = city.id;
       const ring = disc(this.w.geo, c, 3).filter((x) => this.canStand(x) && dist(this.w.geo, x, c) > 1.5);
       this.spawn(i, 'scout', ring[0]); this.spawn(i, 'inf', ring[5]); this.spawn(i, 'inf', ring[9]);
       if (!this.nations[i].human) aiInit(this, this.nations[i]);
     }
     for (const c of this.w.lairs) this.lairs.push({ c, alive: 0, next: 20 + this.rng.next() * 40 });
-    this.territory(); hideTreasures(this);
-    for (let i = 0; i < this.count; i++) { this.refresh(this.nations[i]); this.assign(this.nations[i]); this.income(this.nations[i], 0); if (this.nations[i].human) this.nations[i].auto = false; }
+    this.territory(); if (this.s.span && this.s.span[0] > 1) for (let i = 0; i < this.count; i++) this.jump(i, this.s.span[0]); hideTreasures(this); if (this.s.heirloom || this.s.carry) inherit(this);
+    for (let i = 0; i < this.count; i++) { this.refresh(this.nations[i]); this.assign(this.nations[i]); this.income(this.nations[i], 0); if (this.nations[i].human) this.nations[i].auto = false; this.nations[i].mark = mark(this, this.nations[i]); }
     this.sight();
     return this;
   }
+  /** A Short game can open in a later age: a working town, and everything older is known. */
+  private jump(i: number, age: number) {
+    const n = this.nations[i], c = this.capital(i)!; n.age = age; c.pop = 5 + age * 4; c.lvl = age >= 4 ? 3 : 2; n.res = [180, 170, 100, 60, age > 2 ? 90 : 0, age > 5 ? 200 : 0, 14].map((v) => Math.round(v * (1 + (age - 1) * 0.8)));
+    TECHS.forEach((t, x) => { if (t.age < age) { n.techs[x] = true; for (const l of t.tiers ?? []) n.tiers[l] = Math.max(n.tiers[l] ?? 0, t.age); } }); this.refresh(n); this.territory();
+    const L = ['farm', 'lumber', 'quarry', ...Array(age).fill('house'), 'farm', 'barracks', 'library', ...(age > 2 ? ['lumber', 'mine', 'farm', 'market', 'granary', 'house'] : []), ...(age > 3 ? ['university', 'office', 'library', 'mine', 'quarry', 'house', 'house'] : [])];
+    for (const t of L) { const at = findSpot(this, i, t, c); if (at >= 0) this.place(i, t, at, c.id, true, true); }
+    const b = this.blds.get(c.b)!; b.age = age; b.mhp = this.hpOf(b); b.hp = b.mhp; for (const u of this.byNation[i]) { u.tier = Math.max(1, this.tierOf(i, u.line)); u.uq = this.uniqueFor(i, u.line, u.tier); this.stats(u); u.hp = u.mhp; } for (const x of disc(this.w.geo, c.c, 9)) this.explored[i][x] = 1; this.refresh(n);
+  }
+  /** The city a nation began with. */
+  home(n: number) { const s = this.nations[n].seat; if (s) return this.cities.get(s) ?? null; const b = this.w.starts[n]; for (const c of this.cities.values()) if (c.c === b) return c; return null; }
   /** The practice field: one big town, everybody free, everything known, nothing to pay. */
   private meadow(): this {
     const n = this.nations[0], c = this.w.starts[0], city = this.foundCity(0, c, true); city.pop = 24; city.lvl = 3; this.learnAll(3);
@@ -612,7 +625,7 @@ export class Game {
   buildK(n: Nation) { return (1 + (n.mods.build_speed ?? 0)) * (n.human || !n.ai ? 1 : Math.sqrt(this.diff().aiRate)); }
   income(n: Nation, dt: number) {
     const id = n.id, rate = zeros(), m = (k: ModKey) => n.mods[k] ?? 0, D = this.diff();
-    const k = (n.human ? D.youRate : D.aiRate * (1 + (n.age - 1) * (this.s.diff === 'hard' ? 0.03 : 0))) * (n.pace ?? 1);
+    const k = (n.human ? D.youRate : D.aiRate * (1 + (n.age - 1) * (this.s.diff === 'hard' ? 0.03 : 0))) * (n.pace ?? 1) * (this.s.span && !n.human ? SHORT_PACE[this.s.diff] : 1);
     const hard = hunger(this, n), closed = shut(this, n);
     for (const b of this.bldsOf[id]) {
       if (!b.workers || b.prog < 1) continue;
@@ -797,7 +810,7 @@ export class Game {
   whyNotDecree(n: number, id: string): string { const N = this.nations[n]; if (!this.has(n, 'palace')) return 'Needs a Palace'; if (N.dec) return `${DECREE[N.dec].name} runs for ${N.decT} s more`; return this.can(n, decreeCost(DECREE[id], N.age)) ? '' : 'Not enough administration'; }
   decree(n: number, id: string): boolean { if (this.whyNotDecree(n, id)) return false; const N = this.nations[n]; this.pay(n, decreeCost(DECREE[id], N.age)); N.dec = id; N.decT = DECREE_TIME; this.refresh(N); this.ev.push({ k: 'decree', n, id }); return true; }
   /** Before there is a United Nations, a Palace may call the whole world together. Only possible once everyone has been met. */
-  whyNotCouncil(n: number): string { const N = this.nations[n]; if (!this.has(n, 'palace')) return 'Needs a Palace'; if (this.un) return 'The United Nations votes now'; const lost = this.nations.filter((o) => o.id < this.count && o.alive && o.id !== n && !this.pair(n, o.id).met).length; if (lost) return `${lost} ${lost === 1 ? 'nation has' : 'nations have'} not met you yet`; if (N.councilT > COUNCIL_REST) return `Delegates arrive in ${N.councilT - COUNCIL_REST} s`; if (N.councilT > 0) return `Again in ${N.councilT} s`; return this.can(n, councilCost(N.age)) ? '' : 'Not enough administration'; }
+  whyNotCouncil(n: number): string { const N = this.nations[n]; if (this.s.span) return 'Not in a Short game'; if (!this.has(n, 'palace')) return 'Needs a Palace'; if (this.un) return 'The United Nations votes now'; const lost = this.nations.filter((o) => o.id < this.count && o.alive && o.id !== n && !this.pair(n, o.id).met).length; if (lost) return `${lost} ${lost === 1 ? 'nation has' : 'nations have'} not met you yet`; if (N.councilT > COUNCIL_REST) return `Delegates arrive in ${N.councilT - COUNCIL_REST} s`; if (N.councilT > 0) return `Again in ${N.councilT} s`; return this.can(n, councilCost(N.age)) ? '' : 'Not enough administration'; }
   council(n: number): boolean {
     if (this.whyNotCouncil(n)) return false; const N = this.nations[n]; this.pay(n, councilCost(N.age)); N.councilT = COUNCIL_REST + 60; const r = ballot(this, n, COUNCIL_NEED); this.ev.push({ k: 'council', n, ok: false, call: true, yes: r.votes[0], need: r.need }); return true;
   }
@@ -909,8 +922,9 @@ export class Game {
     let alive = 0, last = 0; for (const n of this.nations) if (n.alive) { alive++; last = n.id; }
     if (!this.headless && !this.nations[this.me].alive) return this.finish(this.me, 'defeat');
     if (alive === 1) return this.finish(last, 'conquest');
+    for (const n of this.nations) if (n.alive && this.capitalsHeld(n.id) >= this.capitalsNeeded()) return this.finish(n.id, 'conquest');
+    if (this.s.span) return shortTick(this);
     for (const n of this.nations) if (n.alive) {
-      if (this.capitalsHeld(n.id) >= this.capitalsNeeded()) return this.finish(n.id, 'conquest');
       const eco = this.has(n.id, 'market') && this.partners(n.id) >= this.partnersNeeded(n.id) && this.gdpShare(n.id) >= this.gdpNeeded(n.id);
       if (eco) { if (n.ecoT === 0) this.ev.push({ k: 'ecolead', n: n.id, on: true }); n.ecoT++; if (n.ecoT >= this.ecoTime(n.id)) return this.finish(n.id, 'economy'); }
       else if (n.ecoT > 0) { n.ecoT = 0; this.ev.push({ k: 'ecolead', n: n.id, on: false }); }

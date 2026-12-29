@@ -11,6 +11,9 @@ import type { OfferKind, Treaty } from '../sim/types';
 import type { Session } from '../app/session';
 import { audio } from '../audio/audio';
 import { Leader, POWER, Scene, WORLD, Art, Bar, Btn, Cost, Emblem, Icon, Res, Ring, Tip, fmt, mid } from './bits';
+import { Earned } from './chronicle';
+import { Points, Standings } from './agepage';
+import { SHORT_MAX } from '../sim/standing';
 import { SpaceB } from './hud';
 import { HeroesBody, HeroesSub } from './heroes';
 import { Deals, MasteryBody } from './mastery';
@@ -69,7 +72,8 @@ function Economy({ s }: P) { void s.tick.value;
 }
 
 // ───────────── victory
-function Victory({ s }: P) { void s.tick.value;
+function Victory({ s }: P) { void s.tick.value; if (s.g.s.span) { const g = s.g, [a, b] = g.s.span!, left = Math.max(0, Math.ceil((SHORT_MAX - g.t) / 60));
+    return <Panel s={s} title="Short game" class="shortp"><div><p>From the {AGES[a - 1].name} to the {AGES[b - 1].name}. The highest standing wins.</p><p class="dim">{g.countAt ? `The world is counted in ${Math.max(1, Math.ceil((g.countAt - g.t) / 60))} min.` : `When somebody leaves the ${AGES[b - 1].name}, the world is counted a few minutes later. At the latest in ${left} min.`} Whoever holds {g.capitalsNeeded()} capitals wins at once.</p><h4>Your standing</h4><Points s={s} n={g.me} /></div><Standings s={s} /></Panel>; }
   const { g, n } = s, me = g.me, alive = g.nations.filter((o) => o.id < g.count && o.alive), nm = (o: number) => (o === me ? 'You' : g.pair(me, o).met ? g.civ(o).name : 'Unknown'), cap = g.capitalsHeld(me), capN = g.capitalsNeeded(), share = g.gdpShare(me), gn = g.gdpNeeded(), eT = g.ecoTime(), hasS = g.bldsOf[me].some((b) => b.type === 'stock' && b.prog >= 1), pt = g.partners(me), ptN = g.partnersNeeded(), sp = g.bldsOf[me].some((b) => b.type === 'space' && b.prog >= 1);
   const un = g.un, bl = un ? ballot(g) : null, best = (f: (i: number) => number) => alive.reduce((a, b) => (f(b.id) > f(a.id) ? b : a)).id, bc = best((i) => g.capitalsHeld(i)), be = best((i) => g.nations[i].gdp), bs = best((i) => g.nations[i].space + (g.nations[i].flight >= 0 ? 5 : 0) + g.nations[i].age * 0.01);
   const Step = ({ ok, children }: { ok: boolean; children: ComponentChildren }) => <li class={ok ? 'ok' : ''}><i>{ok ? '✓' : ''}</i>{children}</li>;
@@ -102,11 +106,12 @@ export function Panels({ s, quit, replay }: { s: Session; quit: () => void; repl
 }
 
 // ───────────── the end
-export function EndScreen({ s, quit, again }: { s: Session; quit: () => void; again: () => void }) {
+export function EndScreen({ s, quit, again, land }: { s: Session; quit: () => void; again: () => void; land: () => void }) {
   const g = s.g, w = g.win, hide = useSignal(false); if (!s.over.value || !w || w.kind === 'mission' || g.mission) return null; if (hide.value) return <Btn class="gold big back" onClick={() => (hide.value = false)}>Back to results</Btn>;
-  const won = w.n === g.me && w.kind !== 'defeat', T = { conquest: ['Conquest', 'The capitals of the world answer to one flag.'], diplomacy: ['Diplomacy', 'The nations of the world chose one leader.'], economy: ['Economy', 'Every caravan on the planet leads to one market.'], space: ['Knowledge', 'A second planet has its first campfire.'], defeat: ['Defeat', 'Your last city has fallen.'] }[w.kind], N = g.nations.filter((o) => o.id < g.count), mx = Math.max(1, ...N.flatMap((o) => o.hist)), len = Math.max(2, ...N.map((o) => o.hist.length)), st = s.n.stats, mins = Math.floor(g.t / 60);
-  return <div class={`end ${won ? 'won' : 'lost'}`}><section class="panel"><div class="ehead"><Scene sheet="worlds" i={won ? WORLD.win : WORLD.lose} y={won ? 42 : 62} /><Leader civ={g.nations[w.n].civ} s={128} /><div><em>{T[0]} · {mins} minutes</em><h1>{won ? 'Victory' : w.kind === 'defeat' ? 'Your nation has fallen' : `Victory for ${mid(g.civ(w.n).name)}`}</h1><p>{T[1]}</p></div>{w.kind !== 'defeat' && <Art sheet="power" i={POWER[w.kind]} s={104} />}</div>
-    <div class="ecols"><div><h4>World economy over time</h4><svg class="hist" viewBox="0 0 600 220" preserveAspectRatio="none">{[0.25, 0.5, 0.75].map((y) => <line key={y} x1="0" x2="600" y1={220 * y} y2={220 * y} stroke="rgba(255,255,255,.08)" />)}{N.map((o) => <polyline key={o.id} fill="none" stroke={g.civ(o.id).color} stroke-width={o.id === g.me ? 5 : 2.5} stroke-linejoin="round" opacity={o.id === g.me ? 1 : 0.75} vector-effect="non-scaling-stroke" points={o.hist.map((v, i) => `${(i / (len - 1)) * 600},${214 - Math.sqrt(v / mx) * 206}`).join(' ')} />)}</svg><div class="hl">{N.map((o) => <span key={o.id}><i style={{ background: g.civ(o.id).color }} />{o.id === g.me ? 'You' : g.civ(o.id).name}</span>)}</div></div>
+  const won = w.n === g.me && w.kind !== 'defeat', T = { conquest: ['Conquest', 'The capitals of the world answer to one flag.'], diplomacy: ['Diplomacy', 'The nations of the world chose one leader.'], economy: ['Economy', 'Every caravan on the planet leads to one market.'], space: ['Knowledge', 'A second planet has its first campfire.'], defeat: ['Defeat', 'Your last city has fallen.'], short: ['Standing', 'The last age has ended, and the world is counted.'] }[w.kind], N = g.nations.filter((o) => o.id < g.count), mx = Math.max(1, ...N.flatMap((o) => o.hist)), len = Math.max(2, ...N.map((o) => o.hist.length)), st = s.n.stats, mins = Math.max(1, Math.round(g.t / 60));
+  return <div class={`end ${won ? 'won' : 'lost'}`}><section class="panel"><div class="ehead"><Scene sheet="worlds" i={won ? WORLD.win : WORLD.lose} y={won ? 42 : 62} /><Leader civ={g.nations[w.n].civ} s={128} /><div><em>{T[0]} · {mins} {mins === 1 ? 'minute' : 'minutes'}</em><h1>{won ? 'Victory' : w.kind === 'defeat' ? 'Your nation has fallen' : `Victory for ${mid(g.civ(w.n).name)}`}</h1><p>{T[1]}</p></div>{w.kind !== 'defeat' && w.kind !== 'short' && <Art sheet="power" i={POWER[w.kind]} s={104} />}</div>
+    <div class="ecols"><div>{w.kind === 'short' ? <><h4>Final standing</h4><Standings s={s} full /></> : <><h4>World economy over time</h4><svg class="hist" viewBox="0 0 600 220" preserveAspectRatio="none">{[0.25, 0.5, 0.75].map((y) => <line key={y} x1="0" x2="600" y1={220 * y} y2={220 * y} stroke="rgba(255,255,255,.08)" />)}{N.map((o) => <polyline key={o.id} fill="none" stroke={g.civ(o.id).color} stroke-width={o.id === g.me ? 5 : 2.5} stroke-linejoin="round" opacity={o.id === g.me ? 1 : 0.75} vector-effect="non-scaling-stroke" points={o.hist.map((v, i) => `${(i / (len - 1)) * 600},${214 - Math.sqrt(v / mx) * 206}`).join(' ')} />)}</svg><div class="hl">{N.map((o) => <span key={o.id}><i style={{ background: g.civ(o.id).color }} />{o.id === g.me ? 'You' : g.civ(o.id).name}</span>)}</div></>}</div>
       <div class="est">{([['Age reached', AGES[s.n.age - 1].name], ['Cities', s.n.cities], ['Technologies', s.n.techs.filter(Boolean).length], ['Buildings raised', st.built], ['Enemies defeated', st.kills], ['Units lost', st.lost], ['Cities taken', st.taken]] as [string, string | number][]).map(([a, b]) => <p class="kv" key={a}><span>{a}</span><b>{b}</b></p>)}</div></div>
+    <Earned ids={s.earned.value} world={won && w.kind === 'space' ? land : undefined} />
     <div class="row ctr"><Btn class="gold big" onClick={again}>Play again</Btn><Btn class="big" onClick={() => (hide.value = true)}>See the planet</Btn><Btn class="big" onClick={quit}>Main menu</Btn></div></section></div>;
 }

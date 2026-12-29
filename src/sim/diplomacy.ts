@@ -50,7 +50,7 @@ export function diploTick(g: Game) {
   }
   g.offers = g.offers.filter((o) => g.t - o.t < 60);
   // United Nations
-  const un = g.un; if (un && g.t >= un.next) vote(g);
+  const un = g.un; if (un && !g.s.span && g.t >= un.next) vote(g);
 }
 export function votesOf(g: Game, n: number): number { const N = g.nations[n]; return Math.round((N.pop * 0.6 + N.cities * 6 + 8) * (1 + g.mod(n, 'votes'))); }
 /** Who would vote for whom right now. Candidates: the UN's host and the most liked other nation. */

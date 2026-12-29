@@ -12,7 +12,7 @@ import { disc, dist, nearest } from '../sim/geo';
 import { F_GAME, F_OIL, F_ORE, F_ROCK, F_RUIN, F_TREES } from '../sim/world';
 import { DT, NOBODY, type Game } from '../sim/game';
 import { meta, toSave } from '../sim/save';
-import type { Building, Ev, Hero, Unit } from '../sim/types';
+import type { Building, Ev, Hero, Unit, Mark } from '../sim/types';
 import { CIVS } from '../data/civs';
 import { ARMY_MAX, ITEM, WALLS, WAR, faceOf, itemArt } from '../data/heroes';
 import { armyOf, canJoin, heroOf, heroUnit, join, leave } from '../sim/heroes';
@@ -22,6 +22,9 @@ import { canSquare, canVolley } from '../sim/future';
 import { JUMP_REACH, boarding, jump, whyNotJump } from '../sim/raid';
 import { ROOM, canHide, hideout, leaveB } from '../sim/hide';
 import { digCells, dropField, fieldCost, fieldsOf, startDig, whyNotField } from '../sim/field';
+import { owned, record } from './chronicle';
+import type { HeirloomId } from '../data/heirlooms';
+import { mark } from '../sim/standing';
 import { TURNING } from '../data/turning';
 import { BURN_R, CAMP_R, MASTERY } from '../data/mastery';
 import { mastered, openAge, use, whyNotUse, wildAt } from '../sim/mastery';
@@ -40,7 +43,8 @@ const YOU = 'You';
 const way = (k: keyof typeof WAYS): [string, number] => ['ways', WAYS[k]];
 export class Session {
   tick = signal(0); toasts = signal<Toast[]>([]); panel = signal<Panel>(''); mode = signal<Mode>({ k: 'none' }); banner = signal<{ kind: 'age' | 'war' | 'vote' | 'wonder'; a: number; b?: number; w?: string; t: number } | null>(null);
-  turnOpen = signal(false);
+  /** Heirlooms this match has just earned. */ earned = signal<HeirloomId[]>([]);
+  turnOpen = signal(false); /** The page between two ages. */ agePage = signal<{ a: number; was: Mark; saved: boolean | null } | null>(null);
   /** "You can't", with what is missing and a way to get it. */
   fix = signal<Fix | null>(null);
   /** Campaign: the briefing is open, someone speaks, the goal being explained. */
@@ -64,7 +68,7 @@ export class Session {
   destroy() { cancelAnimationFrame(this.raf); this.off.forEach((f) => f()); this.v.dispose(); }
   private frame(t: number) {
     const dt = Math.min(0.1, (t - this.last) / 1000); this.last = t; const g = this.g;
-    this.camera(); const run = !this.paused && !this.over.value && !this.story.value && this.panel.value !== 'menu' && !(this.g.mission && this.panel.value === 'victory');
+    this.camera(); const run = !this.paused && !this.over.value && !this.story.value && !this.agePage.value && this.panel.value !== 'menu' && !(this.g.mission && this.panel.value === 'victory');
     if (run) { this.acc += dt * this.speed; let k = 0; const t0 = performance.now(); while (this.acc >= DT && k < 10 && performance.now() - t0 < 14) { g.step(); this.acc -= DT; k++; } if (this.acc > 1) this.acc = 0; }
     const ev = g.drain(); if (ev.length) { this.v.events(ev); this.handle(ev); }
     this.hover(); this.v.sel = this.sel; this.v.selB = this.selB || (this.look && g.blds.has(this.look) ? this.look : 0); this.v.hover = this.hoverId; this.v.render(dt, this.speed, !run);
@@ -107,7 +111,7 @@ export class Session {
       case 'built': if (e.n === me) { const d = BLD[e.type]; if (e.type !== 'house' && g.t > 2) this.toast(`${g.bName(me, e.type)} finished${!this.n.auto && d.slots && d.res !== undefined ? `: ${d.slots} jobs open` : ''}`, d.icon, 'good', e.c, undefined, e.type === 'bunker' || e.type === 'shield' ? way(e.type) : undefined); if (d.cat === 'wonder' && g.t > 2) this.marvel(e.type, e.c); } else if (BLD[e.type].cat === 'wonder' && g.t > 2) this.toast(`${nm(e.n)} completed the ${BLD[e.type].name}`, BLD[e.type].icon, 'bad', met(e.n) ? e.c : -1, e.n); break;
       case 'route': { const c = g.cities.get(e.b); if (c && !g.s.field) this.toast(`Caravans to ${c.name} bring ${RES_DEFS[e.r].name.toLowerCase()}`, 'chart', 'good', c.c, c.n); break; }
       case 'tech': if (e.n === me) { this.toast(`${TECHS[e.tech].name} learned`, TECHS[e.tech].icon, 'good'); audio.play('tech'); } break;
-      case 'age': if (e.n === me) { this.oil(true); this.banner.value = { kind: 'age', a: e.age, t: performance.now() }; audio.play('age'); void this.save('auto'); } else if (met(e.n)) this.toast(`${nm(e.n)} entered the ${AGES[e.age - 1].name}`, 'hourglass', 'info', -1, e.n); break;
+      case 'age': if (e.n === me) { this.oil(true); if (g.mission || g.win) { this.banner.value = { kind: 'age', a: e.age, t: performance.now() }; audio.play('age'); void this.save('auto'); } else { const was = this.n.mark ?? mark(g, this.n); this.n.mark = mark(g, this.n); this.banner.value = null; this.agePage.value = { a: e.age, was, saved: null }; void this.save('auto').then((ok) => { if (this.agePage.value) this.agePage.value = { ...this.agePage.value, saved: ok }; }); } } else if (met(e.n)) this.toast(`${nm(e.n)} entered the ${AGES[e.age - 1].name}`, 'hourglass', 'info', -1, e.n); break;
       case 'met': if (e.a === me || e.b === me) { const o = e.a === me ? e.b : e.a; this.toast(`You met ${lo(o)}`, g.civ(o).emblem, 'info', g.capital(o)?.c ?? -1, o); audio.play('meet'); } break;
       case 'war': if (e.a === me || e.b === me) { this.banner.value = { kind: 'war', a: e.a, b: e.b, t: performance.now() }; audio.play('war'); } else if (met(e.a) && met(e.b)) this.toast(`${nm(e.a)} declared war on ${lo(e.b)}`, 'crossed-swords', 'info', -1, e.a); break;
       case 'peace': if (e.a === me || e.b === me) { this.toast(`Peace with ${lo(e.a === me ? e.b : e.a)}`, 'peace-dove', 'good'); audio.play('meet'); } break;
@@ -150,6 +154,7 @@ export class Session {
       case 'turning': if (e.n === me) { const d = TURNING[e.id], cp = g.capital(me)?.c ?? -1;
         if (e.what === 'news') { this.turnOpen.value = true; audio.play('horn'); } else if (e.what === 'hit') { this.turnOpen.value = false; this.toast(`${d.name}. ${e.ans === 'pay' ? 'You were ready' : d.now}`, d.icon, e.ans === 'pay' ? 'good' : 'bad', cp); audio.play(e.ans === 'pay' ? 'meet' : 'alert'); }
         else if (e.what === 'kill') { this.toast(e.id === 'winter' ? `A giant fell. ${e.amt} food for everybody` : `One band beaten. They leave ${e.amt} food behind`, d.icon, 'good', cp); audio.play('ready'); } else if (e.what === 'loss') this.ov.float(e.amt!, '−1 citizen', '#ff9a86'); else if (e.what === 'sent') { this.toast('Thousands of strangers are walking toward your towns', 'walking-boot', 'bad', cp); this.alertC = cp; audio.play('alert'); } else if (e.what === 'end') { this.toast(`${d.name} is over`, d.icon, 'good', cp); audio.play('meet'); } } break;
+      case 'count': this.toast(`${e.n === me ? 'You left' : e.n >= 0 && met(e.n) ? `${nm(e.n)} left` : e.n >= 0 ? 'Somebody left' : 'Time is running out in'} the last age. The world is counted in ${Math.max(1, Math.round((e.at - g.t) / 60))} minutes`, 'hourglass', 'info'); audio.play('alert', 0.7); break;
       case 'league': { const A = e.against === me ? 'you' : lo(e.against); if (e.what === 'form') { this.toast(`Some nations formed a league against ${A}`, 'round-table', e.against === me ? 'bad' : 'info'); audio.play(e.against === me ? 'war' : 'offer', 0.7); } else if (e.what === 'leave' && e.against === me) this.toast(`${nm(e.n)} left the league against you`, 'round-table', 'good', -1, e.n); else if (e.what === 'join' && e.n === me) this.toast(`You joined the league against ${A}`, 'round-table', 'good'); else if (e.what === 'end' && (e.against === me || g.league === null)) this.toast(`The league against ${A} is over`, 'round-table', e.against === me ? 'good' : 'info'); break; }
       case 'mastery': { const d = MASTERY[e.id]; if (e.n === me) { this.toast(`${d.name}: you can now ${d.act.charAt(0).toLowerCase()}${d.act.slice(1)}`, d.icon, 'good'); audio.play('win', 0.6); } else if (met(e.n)) this.toast(`${nm(e.n)} chose ${d.name}`, d.icon, 'info', -1, e.n); break; }
       case 'verb': if (e.n === me) { if (e.id === 'pilgrim') { this.toast(`${e.m} ${e.m === 1 ? 'pilgrim' : 'pilgrims'} came to stay`, 'prayer', 'good', e.c); audio.play('ready'); } else if (e.id === 'hire') { this.toast('The company is here. Mind the wages', 'two-coins', 'good', e.c); audio.play('horn'); } else if (e.id === 'tame') { this.ov.float(e.c, 'Tamed', '#c8ff9a'); audio.play('ready'); } } else if (e.id === 'burn' && g.owner[e.c] === me) { this.toast(`${nm(e.n)} set your woods on fire`, 'burning-tree', 'bad', e.c, e.n); this.alertC = e.c; audio.play('alert'); } break;
@@ -164,7 +169,7 @@ export class Session {
       case 'trained': if (e.n === me) audio.play('ready', 0.5); break;
       case 'say': if (e.who === '!') { this.toast(e.text, 'hazard-sign', 'bad'); audio.play('horn'); this.log.push(e); } else { this.lines.push(e); this.log.push(e); } if (this.log.length > 40) this.log.shift(); break;
       case 'goal': { const G = g.mission!.def.goals.find((x) => x.id === e.id)!; if (e.what === 'done') { this.toast(G.t, 'check-mark', 'good'); audio.play('tech'); if (!g.win) void this.save('auto'); } else if (e.what === 'missed') this.toast(`Too late: ${G.t}`, 'hourglass', 'bad'); else for (const k of G.mark ? (Array.isArray(G.mark) ? G.mark : [G.mark]) : []) this.ov.pulse(g.mission!.at(k)); break; }
-      case 'win': if (g.mission && e.win.kind === 'mission') finished(g.mission.s.id, g.s.diff, g.t); this.said.value = null; this.over.value = true; this.v.all = true; this.v.planet.reveal(); audio.play(e.win.n === me && e.win.kind !== 'defeat' ? 'win' : 'lost'); this.panel.value = ''; break;
+      case 'win': { const had = owned(); if (g.mission && e.win.kind === 'mission') finished(g.mission.s.id, g.s.diff, g.t); this.said.value = null; this.over.value = true; this.v.all = true; this.v.planet.reveal(); if (!g.mission || (e.win.kind === 'mission' && g.mission.index === g.mission.camp.chapters.length - 1)) { let pic: string | undefined; try { pic = this.v.photo(); } catch { /* no picture then */ } this.earned.value = record(g, had, pic); } audio.play(e.win.n === me && e.win.kind !== 'defeat' ? 'win' : 'lost'); this.panel.value = ''; break; }
     }
   }
   private jamT = 0;
@@ -220,7 +225,7 @@ export class Session {
   }
   key(e: KeyboardEvent) {
     const tag = (e.target as HTMLElement)?.tagName; if (tag === 'INPUT' || tag === 'TEXTAREA' || this.over.value) return; const k = e.code; if (e.metaKey || (e.ctrlKey && !/^Digit/.test(k))) return;
-    if (['Space', 'Tab', 'ArrowUp', 'ArrowDown'].includes(k)) e.preventDefault(); if (k === 'Escape') { if (!e.repeat) this.escape(); return; }
+    if (['Space', 'Tab', 'ArrowUp', 'ArrowDown'].includes(k)) e.preventDefault(); if (this.agePage.value) { if (['Escape', 'Enter', 'Space'].includes(k) && !e.repeat) { this.agePage.value = null; audio.play('page'); this.bump(); } return; } if (k === 'Escape') { if (!e.repeat) this.escape(); return; }
     if (this.panel.value === 'menu') return; if (this.armed.value && /^Key/.test(k) && !e.repeat) { const l = k.slice(3), d = Object.values(BLD).find((b) => b.key === l); if (l !== 'B' || d) { this.armed.value = false; if (d) { if (!this.g.unlocked(this.g.me, d)) this.warn('Not available yet'); else { this.tab.value = d.cat; this.setBuild(d.id); } } return; } }
     this.keys.add(k); if (e.repeat) return;
     const D = /^Digit(\d)$/.exec(k); if (D) { const i = +D[1]; e.preventDefault(); if (e.shiftKey || e.ctrlKey || e.altKey) this.setGroup(i); else this.pickGroup(i); return; }

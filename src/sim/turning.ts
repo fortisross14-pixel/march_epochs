@@ -61,7 +61,7 @@ export function turnTick(g: Game) {
   }
 }
 /** What is left of a farm's or hunter's yield. -1: nothing special, the season decides. */
-export function hunger(g: Game, n: Nation): number { const w = biting(g, n, 'winter'); if (w) return w.ans === 'pay' ? 1 : w.ans === 'fight' ? 0.5 : w.ans === 'share' ? 0.62 : 0.33; const d = biting(g, n, 'drought'); return d ? (d.ans === 'pay' ? 1 : d.ans === 'fight' ? 0.55 : d.ans === 'share' ? 0.72 : 0.38) : -1; }
+export function hunger(g: Game, n: Nation): number { const w = biting(g, n, 'winter'); if (w) return w.ans === 'pay' ? 1 : w.ans === 'fight' ? 0.5 : w.ans === 'share' ? 0.62 : 0.33; const d = biting(g, n, 'drought'); return d ? (d.ans === 'pay' ? 1 : d.ans === 'fight' ? 0.7 : d.ans === 'share' ? 0.72 : 0.38) : -1; }
 export const deepWinter = (g: Game, c: number) => { const o = g.owner[c]; return o >= 0 && o < g.count && !!biting(g, g.nations[o], 'winter'); };
 export const shut = (g: Game, n: Nation) => biting(g, n, 'plague')?.ans === 'fight';
 /** Nobody new comes while this lasts. */

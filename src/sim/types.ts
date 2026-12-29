@@ -1,3 +1,4 @@
+import type { HeirloomId } from '../data/heirlooms';
 import type { Bag, ModKey } from '../data/base';
 import type { ArmyEff } from '../data/heroes';
 import type { Line } from '../data/units';
@@ -64,7 +65,7 @@ export interface Nation {
   routes: Route[]; wants: Record<number, number>; /* what the player asked each partner city for */ tradeV: number; gdp: number; power: number; land: number;
   starve: number; trade: number[]; // trade: price pressure per resource
   heroes: Hero[]; vault: string[];
-  mastery: string[]; rest: Record<string, number>; owed?: number; turns: Turn[]; ageAt: number; // chosen Masteries, when each can be used again, unpaid wages
+  mastery: string[]; rest: Record<string, number>; owed?: number; turns: Turn[]; ageAt: number; mark?: Mark; gift?: string; /* an Heirloom not used up yet */ seat?: number; /* the city it began with */ // chosen Masteries, when each can be used again, unpaid wages
   /** Campaign only: how a side behaves, when it may set out, and what it is allowed. */
   role?: 'off' | 'calm' | 'war'; hold?: number; lim?: number; room?: number; pace?: number; /** Reach of its aircraft, times this. */ wing?: number;
   space: number; spaceP: number; flight: number; ecoT: number; bad: number;
@@ -83,7 +84,9 @@ export interface Tribute { from: number; to: number; until: number; cut?: number
 export interface Turn { id: string; at: number; ans?: 'pay' | 'fight' | 'share'; hit?: boolean; over?: boolean; who?: number; to?: number; foes?: number[]; last?: number; }
 export interface League { against: number; members: number[]; until: number; }
 export interface UN { b: number; next: number; round: number; last: { cand: number[]; votes: number[]; by: number[] } | null; }
-export interface Win { n: number; kind: 'conquest' | 'diplomacy' | 'economy' | 'space' | 'defeat' | 'mission'; t: number; }
+export interface Win { n: number; kind: 'conquest' | 'diplomacy' | 'economy' | 'space' | 'defeat' | 'mission' | 'short'; t: number; }
+/** Counted when an age begins, so the Age page can say what changed. */
+export interface Mark { t: number; pop: number; cities: number; tech: number; kills: number; lost: number; built: number; taken: number; wars: number; }
 
 export type Ev =
   | { k: 'shot'; from: number; to: number; line: Line | 'tower'; tier: number; hit: boolean; x: number; y: number; z: number; tx: number; ty: number; tz: number }
@@ -111,7 +114,7 @@ export type Ev =
   | { k: 'alert'; n: number; kind: 'attack' | 'starve' | 'winter' | 'pop' | 'idle' | 'rout' | 'crash'; c: number }
   | { k: 'walls'; n: number; city: number; lvl: number; fresh: boolean } | { k: 'road'; n: number; a: number; b: number; on: boolean } | { k: 'roads' }
   | { k: 'fate'; n: number; from: number; city: number; f: 'keep' | 'loot' | 'free' | 'vassal' | 'tribute'; to: number }
-  | { k: 'turning'; n: number; id: string; what: 'news' | 'answer' | 'hit' | 'kill' | 'loss' | 'sent' | 'end'; ans?: 'pay' | 'fight' | 'share'; amt?: number } | { k: 'league'; what: 'form' | 'join' | 'leave' | 'end'; n: number; against: number }
+  | { k: 'turning'; n: number; id: string; what: 'news' | 'answer' | 'hit' | 'kill' | 'loss' | 'sent' | 'end'; ans?: 'pay' | 'fight' | 'share'; amt?: number } | { k: 'count'; n: number; at: number } | { k: 'league'; what: 'form' | 'join' | 'leave' | 'end'; n: number; against: number }
   | { k: 'mastery'; n: number; id: string } | { k: 'verb'; n: number; id: string; c: number; m: number } | { k: 'moved'; n: number; city: number; c: number } | { k: 'tribute'; from: number; to: number; on: boolean } | { k: 'lesson'; from: number; to: number; tech: number; res: number; amt: number } | { k: 'copied'; n: number; from: number; tech: number; gave: number } | { k: 'lured'; n: number; by: number; city: number; m: number } | { k: 'levy'; n: number; city: number; id: number; c: number } | { k: 'quit'; n: number; m: number }
   | { k: 'spy'; n: number; from: number; id: number; type: string; c: number; what: 'tech' | 'know' | 'sabotage' | 'unrest' | 'caught'; tech: number; amt: number } | { k: 'sniffed'; n: number; id: number; c: number } | { k: 'scorch'; n: number; city: number; c: number } | { k: 'shield'; id: number; n: number; c: number; on: boolean } | { k: 'jam'; id: number; n: number; c: number }
   | { k: 'raid'; n: number; from: number; id: number; type: string; c: number; res: number; amt: number } | { k: 'blockade'; n: number; from: number; city: number; c: number; on: boolean } | { k: 'jump'; n: number; id: number; c: number } | { k: 'landed'; n: number; id: number; c: number }
@@ -128,7 +131,13 @@ export interface Settings { seed: number; size: SizeId; civ: number; diff: Diffi
   /** A campaign chapter: brings its own planet, sides and goals. */
   mission?: string;
   /** The practice field: free people, nothing to pay, nobody else on the planet. */
-  field?: boolean; }
+  field?: boolean;
+  /** Short game: the first and the last of its three ages. */
+  span?: [number, number];
+  /** Another way to open: see data/heirlooms. */
+  heirloom?: HeirloomId;
+  /** A Mastery brought along from another planet. */
+  carry?: string; }
 /** Difficulty numbers. The human's own bonus applies to `you`; rivals use `ai`. */
 export interface DiffDef { name: string; line: string; aiRate: number; aiCost: number; aiThink: number; aiArmy: number; warStart: number; youRate: number; youHp: number; mercy: number; }
 export const DIFF: Record<Difficulty, DiffDef> = {

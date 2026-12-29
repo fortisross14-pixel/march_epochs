@@ -14,7 +14,7 @@ export function wish(g: Game, n: Nation, age: number): string {
   const a = n.ai!, c = g.capital(n.id)!, D = disc(g.w.geo, c.c, 9), land = D.filter((x) => g.w.land[x] >= 0), trees = land.filter((x) => g.w.feat[x] === F_TREES).length / Math.max(1, land.length), rich = land.reduce((s, x) => s + FERTILE[g.w.biome[x]], 0) / Math.max(1, land.length), wet = land.length < D.length, beasts = g.lairs.some((l) => l.next < 1e8 && dist(g.w.geo, l.c, c.c) < 26);
   const like: Record<VerbId, number> = {
     pack: 0.68 + a.exp * 0.5, burn: 0.88 + a.aggr * 0.35 + (trees > 0.2 ? 0.35 : 0), tame: 0.55 + a.aggr * 0.6 + (beasts ? 0.25 : -0.7),
-    canal: 0.85 + (rich < 0.8 ? 0.6 : 0.15) + (wet ? 0 : -0.8), tribute: 0.6 + a.aggr * 0.85, selltech: 0.62 + a.tradeK * 0.35 + a.sci * 0.3,
+    canal: 0.85 + (rich < 0.8 ? 0.6 : 0.15) + (wet ? 0 : -0.8), tribute: 0.52 + a.aggr * 0.8, selltech: 0.62 + a.tradeK * 0.35 + a.sci * 0.3,
     colony: 0.75 + a.exp * 0.6, camp: 0.66 + a.aggr * 0.8, school: 0.68 + a.sci * 0.6,
     vassal: 0.6 + a.aggr * 0.8, pilgrim: 0.85 + a.loyal * 0.4, hire: 0.8 + a.aggr * 0.3 + a.tradeK * 0.35,
   };

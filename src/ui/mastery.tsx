@@ -6,16 +6,16 @@ import { MASTERIES, MASTERY, MASTERY_AGES, TRIBUTE_CUT, TRIBUTE_TIME, type Maste
 import { TECHS } from '../data/techs';
 import type { Session } from '../app/session';
 import { audio } from '../audio/audio';
-import { copy, copyCost, feeOf, lessons, master, masteryAt, masteryCost, mastered, openAge, restOf, takeTribute, teach, useCost, whyNotCopy, whyNotMaster, whyNotTeach, whyNotTribute, whyNotUse } from '../sim/mastery';
+import { embered, copy, copyCost, feeOf, lessons, master, masteryAt, masteryCost, mastered, openAge, restOf, takeTribute, teach, useCost, whyNotCopy, whyNotMaster, whyNotTeach, whyNotTribute, whyNotUse } from '../sim/mastery';
 import { Art, Btn, Cost, Icon, Res, Ring, Tip, mid } from './bits';
 type P = { s: Session };
 
 /** One chip per Mastery. Press it, then point at the map. */
 export function MasteryBar({ s }: P) { void s.tick.value;
-  const { g, n } = s, age = openAge(g, g.me); if (!n.mastery.length && !age) return null; const M = s.mode.value;
+  const { g, n } = s, age = openAge(g, g.me); const em = embered(g, g.me), own = em ? ['pack', ...n.mastery] : n.mastery; if (!own.length && !age) return null; const M = s.mode.value;
   const ready = age > 0 && MASTERIES.some((m) => m.age === age && !whyNotMaster(g, g.me, m.id));
-  return <div class="mbar">{n.mastery.map((id) => { const d = MASTERY[id], w = d.use === 'fate' ? '' : whyNotUse(g, g.me, id), r = restOf(g, g.me, id), on = (M.k === 'verb' && M.id === id) || (M.k === 'dig' && M.f === 'canal' && id === 'canal');
-    return <Btn key={id} class={`mchip ${w ? 'off' : ''}`} label={d.act} on={on} onClick={() => s.verb(id)} tip={() => <Tip t={d.act} line={d.how}>{w ? <p class="bad">{w}</p> : <Cost c={useCost(g, g.me, id)} have={n.res} />}</Tip>}><span class="mring">{r > 0 && <Ring k={1 - r / d.rest} s={50} w={3} />}<Icon n={d.icon} s={28} /></span></Btn>; })}
+  return <div class="mbar">{own.map((id) => { const d = MASTERY[id], w = d.use === 'fate' ? '' : whyNotUse(g, g.me, id), r = restOf(g, g.me, id), on = (M.k === 'verb' && M.id === id) || (M.k === 'dig' && M.f === 'canal' && id === 'canal');
+    return <Btn key={id} class={`mchip ${w ? 'off' : ''}`} label={d.act} on={on} onClick={() => s.verb(id)} tip={() => <Tip t={em && id === 'pack' ? 'The Ember' : d.act} line={em && id === 'pack' ? 'Your first town can move to another place, once. It costs nothing.' : d.how}>{w ? <p class="bad">{w}</p> : <Cost c={useCost(g, g.me, id)} have={n.res} />}</Tip>}><span class="mring">{r > 0 && <Ring k={1 - r / d.rest} s={50} w={3} />}<Icon n={d.icon} s={28} /></span></Btn>; })}
     {age > 0 && <Btn class={`mchip add ${ready ? 'go' : ''}`} label="Choose a Mastery" onClick={() => { s.panel.value = 'mastery'; audio.play('page'); }} tip={() => <Tip t="Choose a Mastery" line={`One new action for the ${AGES[age - 1].name}. The other two close for this match.`} k="O" />}><span class="mring"><Icon n="laurel-crown" s={26} /></span></Btn>}</div>;
 }
 function Choice({ s, d }: P & { d: MasteryDef }) {

@@ -1,4 +1,5 @@
 // The campaigns on screen: choosing a chapter, the briefing, the goals beside the map, people talking, and how it ended.
+import { Earned } from './chronicle';
 import { useSignal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
 import { AGES } from '../data/base';
@@ -81,6 +82,7 @@ export function ChapterEnd({ s, quit, play }: { s: Session; quit: () => void; pl
   return <div class={`end cend ${won ? 'won' : 'lost'}`}><section class="panel"><div class="ehead">{won ? <Tale i={endOf(m.camp.id, m.index)} y={36} /> : <Scene sheet="worlds" i={WORLD.lose} y={62} />}<div><em>{m.camp.name}, chapter {m.index + 1}</em><h1>{won ? m.def.title : 'It ends here, this time'}</h1><p>{won ? `Finished in ${Math.max(1, Math.round(g.t / 60))} minute${g.t < 90 ? "" : "s"} on ${DIFF[g.s.diff].name}` : m.s.why}</p></div></div>
     <div class="ecols">{won ? <div class="cstory"><p>{m.def.end}</p>{over && <p class="gold">{N ? `The campaign is complete. ${N.c.name} is now open: ${N.c.line}` : 'That was the last campaign. Every age has had its story, and all of them were yours.'}</p>}</div> : <div class="cstory"><p>What helped others here:</p><ul class="todo">{m.goals.filter((G) => !m.is(G.id) && G.hint).slice(0, 3).map((G) => <li key={G.id}>{G.hint}</li>)}{g.s.diff !== 'easy' && <li>You can also try it one level easier. The story is the same.</li>}</ul></div>}
       <div class="est">{m.def.goals.filter((G) => G.bonus && m.s.shown[G.id] !== undefined).map((G) => <p class={`kv ${m.is(G.id) ? 'good' : 'dim'}`} key={G.id}><span>{G.t}</span><b>{m.is(G.id) ? 'Done' : 'Not this time'}</b></p>)}{([['Citizens', s.n.pop], ['Buildings raised', st.built], ['Enemies defeated', st.kills], ['Units lost', st.lost]] as [string, number][]).map(([a, b]) => <p class="kv" key={a}><span>{a}</span><b>{b}</b></p>)}</div></div>
+    <Earned ids={s.earned.value} />
     <div class="row ctr">{won && N ? <Btn class="gold big" onClick={() => play(next!)}>{over ? `Begin ${N.c.name}` : `Next: ${N.ch.title}`}</Btn> : !won ? <Btn class="gold big" onClick={() => play(m.s.id)}>Try again</Btn> : null}{won && <Btn class="big" onClick={() => play(m.s.id)}>Play it again</Btn>}<Btn class="big" onClick={() => (hide.value = true)}>See the planet</Btn><Btn class="big" onClick={quit}>Main menu</Btn></div></section></div>;
 }
 void setSetting;

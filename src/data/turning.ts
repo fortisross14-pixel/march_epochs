@@ -5,7 +5,7 @@ export interface AnswerDef { id: AnswerId; name: string; line: string; cost: Bag
 export interface TurningDef { id: string; age: number; name: string; line: string; now: string; none: string; dur: number; icon: string; tone: string; answers: [AnswerDef, AnswerDef, AnswerDef]; }
 export const TURNINGS: TurningDef[] = [
   { id: 'winter', age: 1, name: 'The Long Winter', line: 'The old people say this winter will not end.', now: 'Little grows and little can be hunted.', none: 'Two thirds of your food income is lost, and nobody new comes.', dur: 90, icon: 'snowflake-2', tone: '#a9dcf2', answers: [
-    { id: 'pay', name: 'Eat the stores', line: 'You feel none of it.', cost: bag({ food: 120, admin: 9 }), icon: 'wheat' },
+    { id: 'pay', name: 'Eat the stores', line: 'You feel none of it.', cost: bag({ food: 85, admin: 6 }), icon: 'wheat' },
     { id: 'fight', name: 'Hunt the great beasts', line: 'Two giants come close. Each one feeds you well, if you can bring it down.', cost: bag({ admin: 3 }), icon: 'mammoth' },
     { id: 'share', name: 'Take in a hungry clan', line: 'Four more people for good, and they help you through. More mouths too.', cost: bag({ food: 30, admin: 6 }), icon: 'camping-tent' }] },
   { id: 'drought', age: 2, name: 'The Drought', line: 'The river is lower every week.', now: 'The fields are drying out.', none: 'Farms and hunters bring in little more than a third.', dur: 120, icon: 'heat-haze', tone: '#f0c070', answers: [
