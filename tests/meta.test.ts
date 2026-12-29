@@ -31,3 +31,5 @@ describe('chronicle', () => {
     const m = C.merge({ v: 1, pages: [], heirlooms: ['ember'] }, C.chronicle.value); expect(m.pages).toHaveLength(3); expect(m.heirlooms).toContain('ember');
   });
 });
+
+it('strangers who lose heart run, and the game goes on', () => { const g = make(), c = g.capital(g.me)!.c, u = g.spawn(g.wild, 'inf', disc(g.w.geo, c, 9).find((x) => dist(g.w.geo, x, c) > 6 && g.canStand(x))!); u.mor = 0; run(g, 2); expect(g.t).toBeGreaterThan(1.9); });

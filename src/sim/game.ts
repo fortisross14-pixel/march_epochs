@@ -165,7 +165,7 @@ export class Game {
   redoRoads() { this.road.fill(0); for (const r of this.roads) { const to = Math.floor(r.k * r.cells.length + 1e-6); for (let i = 0; i < to; i++) this.road[r.cells[i]] = this.cutAt.has(r.cells[i]) ? 2 : 1; } this.ev.push({ k: 'roads' }); }
   canStand(c: number) { return this.w.land[c] >= 0 && this.w.rough[c] < 2 && !this.blocked[c]; }
   capital(n: number): City | null { let best: City | null = null; for (const c of this.cities.values()) if (c.n === n && (!best || (c.cap && !best.cap) || (c.cap === best.cap && c.id < best.id))) best = c; return best; }
-  nearestCity(n: number, c: number, ally = false): City | null { let b: City | null = null, d = 1e9; for (const k of this.cities.values()) if (k.n === n || (ally && k.n !== n && this.pair(k.n, n).ally)) { const e = dist(this.w.geo, k.c, c); if (e < d) { d = e; b = k; } } return b; }
+  nearestCity(n: number, c: number, ally = false): City | null { let b: City | null = null, d = 1e9; for (const k of this.cities.values()) if (k.n === n || (ally && n < this.count && k.n !== n && this.pair(k.n, n).ally)) { const e = dist(this.w.geo, k.c, c); if (e < d) { d = e; b = k; } } return b; }
   citiesOf(n: number): City[] { const o: City[] = []; for (const c of this.cities.values()) if (c.n === n) o.push(c); return o; }
   bldCount(n: number, type: string): number { let k = 0; for (const b of this.bldsOf[n]) if (b.type === type) k++; return k; }
   has(n: number, type: string): boolean { for (const b of this.bldsOf[n]) if (b.type === type && b.prog >= 1) return true; return false; }
