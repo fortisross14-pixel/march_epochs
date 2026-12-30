@@ -68,7 +68,7 @@ export function turnTick(g: Game) {
 /** What is left of a farm's or hunter's yield. -1: nothing special, the season decides. */
 export function hunger(g: Game, n: Nation): number { const w = biting(g, n, 'winter'); if (w) return w.ans === 'pay' ? 1 : w.ans === 'fight' ? 0.5 : w.ans === 'share' ? 0.62 : 0.33; const d = biting(g, n, 'drought'); return d ? (d.ans === 'pay' ? 1 : d.ans === 'fight' ? 0.7 : d.ans === 'share' ? 0.72 : 0.38) : -1; }
 /** How well people work, trade and think while a later Turning Point lasts. */
-export const workK = (g: Game, n: Nation) => { const t = turnOf(n); if (!t?.hit) return 1; return t.id === 'strike' ? (t.ans === 'pay' || t.ans === 'fight' ? 1 : t.ans === 'share' ? 0.82 : 0.5) : t.id === 'crash' && t.ans === 'fight' ? 1.2 : 1; };
+export const workK = (g: Game, n: Nation) => { const t = turnOf(n); if (!t?.hit) return 1; return t.id === 'strike' ? (t.ans === 'pay' || t.ans === 'fight' ? 1 : t.ans === 'share' ? 0.82 : 0.5) : t.id === 'crash' && t.ans === 'fight' ? 1.3 : 1; };
 export const tradeK = (g: Game, n: Nation) => { const t = biting(g, n, 'crash'); return !t || t.ans === 'pay' ? 1 : t.ans === 'share' ? 0.5 : 0; };
 export const learnK = (g: Game, n: Nation) => (biting(g, n, 'faith')?.ans === 'fight' ? 0.5 : 1);
 export const openMind = (g: Game, n: Nation) => (biting(g, n, 'faith')?.ans === 'share' ? 1.25 : 1);

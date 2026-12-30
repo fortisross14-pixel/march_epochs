@@ -87,6 +87,8 @@ export class Game {
   get count() { return this.nations.length - 1; }
   get wild() { return this.nations.length - 1; }
   diff() { return DIFF[this.s.diff]; }
+  /** How fast rivals work. Chapters keep the pace they were written for. */
+  aiRate() { return this.mission ? { easy: 0.62, medium: 0.8, hard: 0.88 }[this.s.diff] : this.diff().aiRate; }
 
   /** Place the colonies. Separate from the constructor so a save can be loaded instead. */
   begin(): this {
@@ -626,10 +628,10 @@ export class Game {
     return b.up >= 0 ? workOf(d) * (b.lv === 1 ? 1.1 : 1.5) * (1 - b.up) : 0;
   }
   crewMax(b: Building) { return b.type === 'city' ? GROW_CREW : crewOf(BLD[b.type]); }
-  buildK(n: Nation) { return (1 + (n.mods.build_speed ?? 0)) * (n.human || !n.ai ? 1 : Math.sqrt(this.diff().aiRate)); }
+  buildK(n: Nation) { return (1 + (n.mods.build_speed ?? 0)) * (n.human || !n.ai ? 1 : Math.sqrt(this.aiRate())); }
   income(n: Nation, dt: number) {
     const id = n.id, rate = zeros(), m = (k: ModKey) => n.mods[k] ?? 0, D = this.diff();
-    const k = (n.human ? D.youRate : D.aiRate * (1 + (n.age - 1) * (this.s.diff === 'hard' ? 0.03 : 0))) * (n.pace ?? 1) * (this.s.span && !n.human ? SHORT_PACE[this.s.diff] : 1);
+    const k = (n.human ? D.youRate : this.aiRate() * (1 + (n.age - 1) * (this.s.diff === 'hard' ? (this.mission ? 0.03 : 0.025) : 0))) * (n.pace ?? 1) * (this.s.span && !n.human ? SHORT_PACE[this.s.diff] : 1);
     const hard = hunger(this, n), closed = shut(this, n), wk = workK(this, n), tk = tradeK(this, n);
     for (const b of this.bldsOf[id]) {
       if (!b.workers || b.prog < 1) continue;
@@ -708,7 +710,7 @@ export class Game {
       if (b.prog < 1 || n.starve || c.unrest > 0 || barrenTime(this, n)) continue;
       const born = n.pop < Math.floor(n.cap * CITIZEN_SHARE);
       if (room > 0 && (born || c.call)) {
-        c.grow += (c.call ? 1 / CALL_TIME : 0) + (!born ? 0 : 0.055 / (1 + c.pop * 0.055)) * G * (this.t - b.hit < 10 ? 0.2 : 1) * (n.human ? 1 : Math.sqrt(this.diff().aiRate));
+        c.grow += (c.call ? 1 / CALL_TIME : 0) + (!born ? 0 : 0.055 / (1 + c.pop * 0.055)) * G * (this.t - b.hit < 10 ? 0.2 : 1) * (n.human ? 1 : Math.sqrt(this.aiRate()));
         if (c.grow >= 1 && (c.call || n.res[FOOD] >= 12)) { c.grow = 0; c.pop++; if (c.call) c.call--; else n.res[FOOD] -= 12; this.ev.push({ k: 'grow', n: id, c: c.c }); }
       }
     }
