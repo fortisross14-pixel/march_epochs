@@ -2,13 +2,13 @@
 import { useEffect } from 'preact/hooks';
 import { AGES, RES_DEFS } from '../data/base';
 import { BUILDINGS } from '../data/buildings';
-import { MASTERY, MASTERIES } from '../data/mastery';
-import { TURNING, TURNINGS } from '../data/turning';
+import { MASTERY, MASTERIES, masteryArt } from '../data/mastery';
+import { TURNING, TURNINGS, answerArt, turningArt } from '../data/turning';
 import type { Session } from '../app/session';
 import { audio } from '../audio/audio';
 import { points, ranking } from '../sim/standing';
 import { masteryAt } from '../sim/mastery';
-import { Art, Bar, Btn, Emblem, Icon, Res } from './bits';
+import { Art, Bar, Btn, Emblem, FATE, Icon, Res } from './bits';
 const more = (v: number, one: string, many = `${one}s`) => (v > 0 ? `${v} ${v === 1 ? one : many}` : '');
 export const place = (i: number) => ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth'][i] ?? `${i + 1}th`;
 export function AgePage({ s, quit }: { s: Session; quit: () => void }) {
@@ -19,9 +19,9 @@ export function AgePage({ s, quit }: { s: Session; quit: () => void }) {
   const go = () => { s.agePage.value = null; audio.play('page'); s.bump(); };
   return <div class="veil dark agep"><section class="panel"><div class="aphead"><Art sheet="ages" i={p.a - 1} s={168} round /><div><em>The {was.name} is over, after {mins} {mins === 1 ? 'minute' : 'minutes'}</em><h1>{a.name}</h1><p>{a.line}</p></div></div>
     <div class="apcols"><div><h4>What you did</h4><ul class="apdid">{did.map((x) => <li key={x}>{x}</li>)}{!did.length && <li>You kept the fire burning</li>}</ul>
-      {M && <p class="apline"><Icon n={M.icon} s={26} /><span><b>{M.name}</b>{M.act} is yours for good</span></p>}{D && T!.hit && <p class="apline"><Icon n={D.icon} s={26} c={D.tone} /><span><b>{D.name}</b>{A ? A.name : 'You let it come'}</span></p>}</div>
+      {M && <p class="apline"><Art sheet="deeds" i={masteryArt(M.id)} s={46} /><span><b>{M.name}</b>{M.act} is yours for good</span></p>}{D && T!.hit && <p class="apline">{A ? <Art sheet="answers" i={answerArt(D.id, A.id)} s={46} /> : <Art sheet="turning" i={turningArt(D.id)} s={46} />}<span><b>{D.name}</b>{A ? A.name : 'You let it come'}</span></p>}</div>
       <div><h4>New now</h4><div class="apnew">{RES_DEFS.map((r, i) => r.age === p.a && <span key={r.id}><Res r={i} s={26} />{r.name}</span>)}{BUILDINGS.filter((d) => d.age === p.a && !d.tech && d.id !== 'city' && d.cat !== 'wall').slice(0, 5).map((d) => <span key={d.id}><Icon n={d.icon} s={21} />{d.name}</span>)}</div>
-        {can && <p class="apline"><Icon n="laurel-crown" s={26} c="#ffe08a" /><span><b>Three new Masteries</b>You can have one of them</span></p>}{next && <p class="apline"><Icon n={next.icon} s={26} c={next.tone} /><span><b>{next.name}</b>{next.line}</span></p>}{last && <p class="apline"><Icon n="hourglass" s={26} c="#ffe08a" /><span><b>This is the last age</b>Once somebody leaves it, the world is counted</span></p>}</div></div>
+        {can && <p class="apline"><span class="trio">{MASTERIES.filter((x) => x.age === p.a).map((x) => <Art key={x.id} sheet="deeds" i={masteryArt(x.id)} s={46} />)}</span><span><b>Three new Masteries</b>You can have one of them</span></p>}{next && <p class="apline"><Art sheet="turning" i={turningArt(next.id)} s={46} /><span><b>{next.name}</b>{next.line}</span></p>}{last && <p class="apline"><Art sheet="turning" i={FATE.count} s={46} /><span><b>This is the last age</b>Once somebody leaves it, the world is counted</span></p>}</div></div>
     <p class="aprank">{place(me)} of {R.length} in the world{sp ? `, standing ${R[me].v}${me ? `. The leader has ${R[0].v}` : ''}` : ''}</p>
     <div class="row ctr"><Btn class="gold big" onClick={go}>Into the {a.name}</Btn><Btn class="big" onClick={quit}>Stop here</Btn></div><p class="dim apsave">{p.saved === null ? 'Saving' : p.saved ? 'Your game is saved' : 'This browser did not let the game save'}</p></section></div>;
 }

@@ -32,6 +32,8 @@ export const MASTERIES: MasteryDef[] = [
   { id: 'orbit', age: 8, name: 'Star Marines', act: 'Drop from orbit', line: 'Three squads land anywhere on the planet.', how: 'Click any open ground you have seen.', cost: bag({ iron: 1600, oil: 700, know: 2900 }), icon: 'meteor-impact', use: 'cell', rest: 120 },
 ];
 export const MASTERY: Record<string, MasteryDef> = Object.fromEntries(MASTERIES.map((m) => [m.id, m]));
+/** Its place on the painted sheets. */
+export const masteryArt = (id: string) => MASTERIES.findIndex((m) => m.id === id);
 export const MASTERY_AGES = 8;
 /** The limits of each action, in one place. */
 export const TAME_MAX = 3, CAMP_MAX = 3, COLONY_MAX = 2, BURN_R = 2.2, CANAL_REACH = 2.2, TRIBUTE_TIME = 360, TRIBUTE_CUT = 0.2, COMPANY = 3, VASSAL_LEVY = 80, TEACH_REST = 110, COPY_REST = 85, CAMP_R = 4;

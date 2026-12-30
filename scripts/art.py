@@ -1,6 +1,6 @@
 """Cuts the painted grids in art-src/ into even sprite sheets in public/art/ (needs Pillow).
 Every output is a plain grid: no gutters, so the game can address tiles by column and row."""
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
 def patch(t, box, src, blur=5):
     """Covers a small area of a 700-unit tile with another area of the same tile, with soft edges."""
     k = t.width / 700; b = [round(v * k) for v in box]; w, h = b[2] - b[0], b[3] - b[1]; x, y = (round(v * k) for v in src)
@@ -44,6 +44,18 @@ o.paste(im.crop(tuple(round(v * k) for v in (30, 1690, 330, 1990))).resize((240,
 # the campaigns: wide scenes, and the people in them. The golden spike does not float
 for i in (1, 2, 3, 4): cut(f'story-{i}', 4, 4, 640, f'story-{i}', 0.006, 80, tall=360, fix={10: [(326, 166, 366, 236)]} if i == 3 else {})
 for i in (1, 2): cut(f'cast-{i}', 5, 4, 256, f'cast-{i}', 0.008)
+# Masteries, the answers to Turning Points, and one sheet for the events, Heirlooms and the rest. No cross on the church
+for n in ('masteries', 'answers'):
+    for i in (1, 2): cut(f'{n}-{i}', 4, 3, 288, f'{n}-{i}', 0.012)
+cut('turning', 4, 4, 256, 'turning', 0.012, fix={4: [(482, 36, 508, 69)]})
+# the same Masteries cut close, for small round buttons: x, y and size inside a 288-unit tile
+close = [(50, 65, 165), (75, 70, 155), (95, 105, 145), (110, 85, 150), (95, 35, 160), (75, 65, 165), (85, 70, 165), (60, 50, 190), (110, 50, 140), (45, 75, 165), (100, 40, 165), (60, 60, 170),
+         (50, 65, 150), (30, 90, 150), (50, 75, 150), (25, 80, 155), (60, 65, 175), (70, 65, 150), (70, 20, 185), (50, 20, 180), (110, 110, 150), (55, 50, 180), (85, 35, 160), (75, 60, 150)]
+o = Image.new('RGB', (6 * 128, 4 * 128))
+for i, (x, y, s) in enumerate(close):
+    im = Image.open(f'art-src/masteries-{i // 12 + 1}.jpg').convert('RGB'); T = im.width / 4; k = T / 288; X, Y = i % 4 * T, i % 12 // 4 * T
+    o.paste(im.crop(tuple(round(v) for v in (X + x * k, Y + y * k, X + (x + s) * k, Y + (y + s) * k))).resize((128, 128), Image.LANCZOS), (i % 6 * 128, i // 6 * 128))
+o = ImageEnhance.Contrast(ImageEnhance.Brightness(o).enhance(1.14)).enhance(1.06); o.save('public/art/deeds.webp', quality=86, method=6)
 # the app icon: the small planet with its first fire
 import os; os.makedirs('public/icons', exist_ok=True); im = Image.open('art-src/worlds.jpg').convert('RGB'); T = im.width // 4; cx, cy = T + T * 0.5, T + T * 0.5
 def icon(name, size, span, round_):

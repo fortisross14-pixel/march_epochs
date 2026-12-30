@@ -8,3 +8,5 @@ export const HEIRLOOMS: HeirloomDef[] = [
   { id: 'crown', name: 'The Broken Crown', icon: 'crown', tone: '#f29a86', how: 'Lose a match after the Medieval Age', get: 'An old commander joins you at once', lose: 'One rival remembers you, and not fondly' },
 ];
 export const HEIRLOOM = Object.fromEntries(HEIRLOOMS.map((h) => [h.id, h])) as Record<HeirloomId, HeirloomDef>;
+/** Its place on the painted sheet, after the eight events. */
+export const heirArt = (id: HeirloomId) => 8 + HEIRLOOMS.findIndex((h) => h.id === id);

@@ -44,3 +44,8 @@ export const TURNING: Record<string, TurningDef> = Object.fromEntries(TURNINGS.m
 export const NEWS = 150, WARNING = 120;
 /** A league: how long it lasts, how long the world rests afterwards. */
 export const LEAGUE_TIME = 420, LEAGUE_REST = 540;
+/** Places on the painted sheets: the event, and its three answers. */
+export const turningArt = (id: string) => TURNINGS.findIndex((t) => t.id === id);
+export const answerArt = (id: string, a: AnswerId) => turningArt(id) * 3 + ['pay', 'fight', 'share'].indexOf(a);
+/** Which part of an answer's picture shows on its wide card, from top (0) to bottom (100). */
+export const answerView = (i: number) => ({ 4: 42, 8: 60, 16: 85, 17: 65, 18: 40, 19: 70, 20: 45, 21: 45, 22: 34, 23: 72 } as Record<number, number>)[i] ?? 30;
