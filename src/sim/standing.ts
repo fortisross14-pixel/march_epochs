@@ -8,7 +8,7 @@ export const SPANS: [number, number][] = [[1, 3], [2, 4], [4, 6]];
 /** A Short game never runs longer than this many seconds. */
 export const SHORT_MAX = 2100;
 /** Rivals grow a little faster here, because there is less time for a lead to turn around. */
-export const SHORT_PACE = { easy: 1, medium: 1.17, hard: 1.16 };
+export const SHORT_PACE = { easy: 1, medium: 1.14, hard: 1.1 };
 export interface Point { id: string; name: string; v: number; }
 export function points(g: Game, n: number): Point[] {
   const N = g.nations[n], a0 = g.s.span?.[0] ?? 1; let know = 0, towns = 0, crowns = 0; TECHS.forEach((t, i) => { if (N.techs[i] && t.age >= a0) know++; });

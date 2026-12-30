@@ -169,6 +169,7 @@ No daily rewards, no streaks, nothing that punishes staying away.
 ## Building it, step by step
 
 Each step is played, balanced at the three levels and published before the next one starts.
+All six are in the game. One question is still open: is sending people fun by itself? Only playing can tell.
 
 | Step | What you get | Done when |
 |---|---|---|
