@@ -412,6 +412,8 @@ export class Game {
     return u;
   }
   setPos(u: Unit, c: number) { const p = this.w.geo.p; u.x = p[c * 3]; u.y = p[c * 3 + 1]; u.z = p[c * 3 + 2]; u.c = c; }
+  /** Soldiers go home for good. It makes room for others, and nobody counts it as a loss. */
+  dismiss(ids: number[]): number { let k = 0; for (const i of ids) { const u = this.units.get(i); if (!u || u.hero || u.load || u.in || u.sky) continue; this.units.delete(i); const l = this.byNation[u.n]; l.splice(l.indexOf(u), 1); k++; } if (k) { this.refresh(this.nations[this.me]); } return k; }
   kill(u: Unit, by = -1) {
     if (!this.units.delete(u.id)) return;
     const l = this.byNation[u.n], i = l.indexOf(u); if (i >= 0) l.splice(i, 1);
@@ -491,6 +493,7 @@ export class Game {
     if (ok < 12) return 'Not enough open land';
     if (w.rare[c] >= 0) return 'Leave the rare resource clear';
     if (!leave && !free && ruled(this, n) >= this.nations[n].cityLimit) return `City limit reached (${this.nations[n].cityLimit})`;
+    if (!leave && !free && n === this.me && this.mission?.lastPlace(c)) return 'Keep your last town for the marked place';
     return '';
   }
   foundCity(n: number, c: number, capital: boolean): City { // a colony starts as a Post, a capital as a Town
