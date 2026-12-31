@@ -17,7 +17,6 @@ const B: BuildingDef[] = [
   { id: 'farm', name: 'Farm', cat: 'economy', age: 1, cost: bag({ wood: 55 }), time: 11, hp: 260, line: 'Steady food. Best on green land.', icon: 'wheat', need: 'farm', res: 0, slots: 5, rate: 0.78, tech: 'farming', key: 'F' },
   { id: 'lumber', name: 'Lumber Camp', cat: 'economy', age: 1, cost: bag({ wood: 30 }), time: 9, hp: 260, line: 'Wood from nearby forest.', icon: 'wood-axe', need: 'forest', res: 1, slots: 5, rate: 0.68, key: 'L' },
   { id: 'quarry', name: 'Quarry', cat: 'economy', age: 1, cost: bag({ wood: 45 }), time: 11, hp: 320, line: 'Stone from rocky ground.', icon: 'mining', need: 'rock', res: 2, slots: 5, rate: 0.55, key: 'Q' },
-  { id: 'library', name: 'Library', cat: 'works', age: 2, cost: bag({ wood: 90, stone: 50 }), time: 18, hp: 400, line: 'Scholars gather knowledge.', icon: 'bookshelf', need: 'flat', res: 3, slots: 5, rate: 0.49, perCity: 2, key: 'K', lvl: 2 },
   { id: 'mine', name: 'Iron Mine', cat: 'economy', age: 3, cost: bag({ wood: 90, stone: 40 }), time: 16, hp: 380, line: 'Iron from ore veins in the hills.', icon: 'ore', need: 'ore', res: 4, slots: 5, rate: 0.55, key: 'I' },
   { id: 'oilwell', name: 'Oil Well', cat: 'economy', age: 6, cost: bag({ wood: 160, iron: 140 }), time: 20, hp: 420, line: 'Oil from seeps on land.', icon: 'oil-pump', need: 'oil', res: 5, slots: 5, rate: 0.65, key: 'O' },
   { id: 'market', name: 'Market', cat: 'economy', age: 2, cost: bag({ wood: 120, stone: 30 }), time: 18, hp: 420, line: 'Two trade routes, and an exchange.', icon: 'trade', need: 'flat', perCity: 1, eff: { routes: 2 }, key: 'M', lvl: 2 },
@@ -26,7 +25,8 @@ const B: BuildingDef[] = [
   { id: 'foundry', name: 'Foundry', cat: 'works', age: 4, cost: bag({ wood: 180, stone: 120 }), time: 22, hp: 480, line: '+12% wood, stone and iron. Studies better tools.', icon: 'anvil-impact', need: 'flat', perCity: 1, eff: { rate_wood: 0.12, rate_stone: 0.12, rate_iron: 0.12 }, tech: 'guilds', key: 'N', lvl: 2 },
   { id: 'refinery', name: 'Refinery', cat: 'works', age: 6, cost: bag({ stone: 220, iron: 260 }), time: 26, hp: 560, line: '+20% oil, +6% everything. Studies new materials.', icon: 'refinery', need: 'flat', perCity: 1, perNation: 3, eff: { rate_oil: 0.2, rate_all: 0.06 }, tech: 'petroleum', key: 'Y', lvl: 2 },
   { id: 'office', name: 'Office', cat: 'works', age: 2, cost: bag({ wood: 90, stone: 40 }), time: 16, hp: 380, line: 'Officials gather administration, and keep the army fed for less.', icon: 'quill-ink', need: 'flat', res: 6, slots: 4, rate: 0.08, trains: ['spy'], perCity: 1, tech: 'writing', key: 'J', lvl: 2 },
-  { id: 'university', name: 'University', cat: 'works', age: 3, cost: bag({ wood: 200, stone: 220, know: 120 }), time: 28, hp: 560, line: 'More knowledge, and studies of its own.', icon: 'graduate-cap', need: 'flat', res: 3, slots: 5, rate: 0.6, perCity: 1, tech: 'philosophy', key: 'U', lvl: 2 },
+  { id: 'university', name: 'University', cat: 'works', age: 2, cost: bag({ wood: 100, stone: 60 }), time: 18, hp: 480, line: 'Put scholars in it. They gather knowledge, and each one makes research faster.', icon: 'graduate-cap', need: 'flat', res: 3, slots: 5, rate: 0.5, perCity: 3, tech: 'writing', key: 'U', lvl: 2 },
+  { id: 'library', name: 'Library', cat: 'works', age: 3, cost: bag({ wood: 160, stone: 130, know: 60 }), time: 22, hp: 420, line: '+50% knowledge from the Universities of this city. Nobody works in it.', icon: 'bookshelf', need: 'flat', perCity: 1, tech: 'philosophy', key: 'K', lvl: 2 },
   { id: 'lab', name: 'Laboratory', cat: 'works', age: 6, cost: bag({ stone: 420, know: 700, iron: 420 }), time: 40, hp: 620, line: 'Secret projects: submarines, missiles, the atom, space.', icon: 'microscope', need: 'flat', trains: ['hack'], res: 3, slots: 4, rate: 0.8, perCity: 1, perNation: 2, tech: 'electricity', key: 'V', lvl: 3 },
   // City
   { id: 'house', name: 'Homes', cat: 'city', age: 1, cost: bag({ wood: 65 }), time: 11, hp: 260, line: 'Room for eight more people. They come by themselves while there is food.', icon: 'house', need: 'flat', popCap: 8, key: 'E' },
@@ -70,7 +70,7 @@ export const SPACE_FLIGHT = 100;
 
 export const LEVELS = [
   { name: 'Post', line: 'Gathers, guards and claims land.', cost: bag({}), time: 0, pop: 0, cap: 7, hp: 0.6, border: -0.6 },
-  { name: 'Town', line: 'Opens barracks, markets, temples and schools.', cost: bag({ wood: 140, stone: 50, admin: 25 }), time: 24, pop: 5, cap: 12, hp: 1, border: 0 },
+  { name: 'Town', line: 'Opens barracks, markets, temples and universities.', cost: bag({ wood: 140, stone: 50, admin: 25 }), time: 24, pop: 5, cap: 12, hp: 1, border: 0 },
   { name: 'City', line: 'Opens the palace, laboratories and wonders.', cost: bag({ wood: 320, stone: 240, admin: 60 }), time: 40, pop: 12, cap: 20, hp: 1.3, border: 0.8 },
 ] as const;
 export const BUILD_K = 2.6;

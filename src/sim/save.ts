@@ -16,7 +16,7 @@ const r4 = (_: string, v: unknown) => (typeof v === 'number' && !Number.isIntege
 export interface SaveMeta { mission?: string; name: string; civ: string; age: number; t: number; at: number; diff: string; size: string; }
 export function toSave(g: Game): string {
   return JSON.stringify({
-    v: SAVE_VERSION, s: { ...g.s, civs: g.nations.slice(0, g.count).map((n) => n.civ) }, t: g.t, tick: g.tick, id: g.nextId, rng: g.rng.s, n: g.nations, u: [...g.units.values()], b: [...g.blds.values()], c: [...g.cities.values()],
+    v: SAVE_VERSION, sc: 1, s: { ...g.s, civs: g.nations.slice(0, g.count).map((n) => n.civ) }, t: g.t, tick: g.tick, id: g.nextId, rng: g.rng.s, n: g.nations, u: [...g.units.values()], b: [...g.blds.values()], c: [...g.cities.values()],
     p: g.pairs, op: g.op, gr: g.grudge, of: g.offers, un: g.un, win: g.win, uq: g.uniq, l: g.lairs, ex: g.explored.map(rle), f: rle(g.w.feat), rd: g.roads, cut: [...g.cutAt], ho: g.hoards, ch: g.choices, gp: g.groups, fw: [...g.field.values()], dg: g.digs, ms: g.mission?.s, so: rle(g.soil), tr: g.tributes, le: g.league, lt: g.leagueT, ca: g.countAt, st: g.storms,
   }, r4);
 }
@@ -26,6 +26,11 @@ interface Old { n: Record<string, unknown>[]; b: { type: string; n: number }[]; 
 function old1(d: Old) {
   for (const n of d.n) { for (const k of ['res', 'rate', 'gross', 'jobs', 'slots', 'trade', 'weight'] as const) (n[k] as number[]).push(k === 'res' ? 80 : k === 'weight' ? 2 : 0); Object.assign(n, { builders: 0, proj: {}, gov: 'chiefdom', govT: 0, dec: '', decT: 0, councilT: 0 }); const t = n.tiers as Record<string, number>; if (t.inf > 1) t.sword = t.inf; if (t.cav >= 3) t.light = t.cav; if (t.ship >= 5) t.capital = t.ship; if (t.fighter) t.carrier = t.fighter; if ((n.space as number) > 0 || d.b.some((b) => b.type === 'space' && b.n === n.id)) (n.proj as Record<string, boolean>).spaceflight = true; }
   for (const b of d.b) Object.assign(b, { lv: 1, up: -1, pj: '', pp: 0, ms: 0 }); for (const c of d.c) Object.assign(c, { lvl: c.pop >= 16 || (c.cap && c.pop >= 12) ? 3 : 2, up: -1 }); for (const u of d.u) Object.assign(u, { home: 0, fuel: 0, down: false });
+}
+/** Matches from when scholars worked in Libraries: those become Universities, and a city keeps one as its Library where it already had a University. */
+function schools(g: Game) {
+  for (const c of g.cities.values()) { const own = [...g.blds.values()].filter((b) => b.city === c.id), had = own.some((b) => b.type === 'university'); let kept = false;
+    for (const b of own) if (b.type === 'library') { if (b.pj) { b.pj = ''; b.pp = 0; } if (had && !kept && b.prog >= 1) { kept = true; b.workers = 0; } else b.type = 'university'; } }
 }
 export function fromSave(text: string): Game {
   const d = JSON.parse(text); if (d.v === 1) old1(d); else if (d.v !== SAVE_VERSION) throw new Error('This save is from another version.');
@@ -40,6 +45,7 @@ export function fromSave(text: string): Game {
   for (const c of d.c) { c.wl ??= 0; c.gap ??= 0; c.job ??= ''; c.jp ??= 0; c.jl ??= 0; c.show ??= ''; c.blk ??= 0; c.ash ??= 0; c.ashBy ??= -1; g.cities.set(c.id, c); }
   for (const f of d.fw ?? []) { g.field.set(f.c, f); g.fk[f.c] = FIELD_IX[f.k as FieldKind]; } g.digs = d.dg ?? []; if (d.so) unrle(d.so, g.soil); g.tributes = d.tr ?? []; g.league = d.le ?? null; g.leagueT = d.lt ?? 0; g.countAt = d.ca ?? 0; g.storms = d.st ?? [];
   g.roads = d.rd ?? []; g.cutAt = new Map(d.cut ?? []); g.choices = d.ch ?? []; if (d.gp) g.groups = d.gp; if (g.roads.length) g.redoRoads();
+  if (!d.sc) schools(g);
   g.territory();
   // generals from before commanders had names, and a planet that had no treasures yet
   for (const n of g.nations.slice(0, g.count)) { for (const h of n.heroes) tally(h); for (const u of [...g.byNation[n.id]]) if (u.line === 'general' && !u.hero) { if (n.heroes.length < 3) enlist(g, n.id, ['shield', 'siege', 'riders'][n.heroes.length], u.c, u); else g.kill(u); } }

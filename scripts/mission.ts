@@ -14,6 +14,7 @@ import { whyNotField, startDig } from '../src/sim/field';
 import { disc, dist } from '../src/sim/geo';
 import { TECH_IX } from '../src/data/techs';
 import { fromSave, toSave } from '../src/sim/save';
+import { ideas, needs } from '../src/sim/grow';
 void [startDig, bestSpec];
 /** How the coach works towards goals that only the story can tick off. */
 const HOW: Record<string, unknown[]> = {
@@ -36,7 +37,7 @@ export function coach(g: Game, G: Goal) {
     case 'people': for (const c of cities) if (!g.whyNotCall(c) && n.res[0] > g.callCost(c)[0] * 1.5) g.callCitizen(c); if (n.pop + n.army >= n.cap - 2) put('house'); break;
     case 'tech': for (const x of G.know) g.research(me, TECH_IX[x], true); break;
     case 'age': case 'techs': if (!g.whyNotAge(me)) g.advance(me); break;
-    case 'towns': for (const c of cities) if (!g.whyNotLevel(c)) g.levelUp(c); break;
+    case 'towns': for (const c of cities) { if (!g.whyNotLevel(c)) g.levelUp(c); else if (c.lvl < (G.lvl ?? 1) && needs(g, c).have < needs(g, c).need) { const t = ideas(g, c)[0]; if (t) put(t, c.c); else if (!g.knows(me, 'taming')) g.research(me, TECH_IX.taming); } } break;
     case 'found': { const s = mine.find((u) => u.line === 'settler' && u.o.k === 'idle'), at = m.at(G.at); if (s) { const c = disc(g.w.geo, at, G.r ?? 6).find((x) => !g.whyNotCity(me, x)); if (c !== undefined) g.order([s.id], 'found', c); } else if (!mine.some((u) => u.line === 'settler')) train('settler'); break; }
     case 'see': { const s = mine.find((u) => u.line === 'scout') ?? mine.find((u) => u.line === 'ship') ?? foot[0], c = G.at.map((x) => m.at(x)).find((x) => !g.explored[me][x]); if (s && c !== undefined && (s.o.k === 'explore' || s.o.k === 'idle')) g.order([s.id], 'move', LINES[s.line].domain === 'sea' ? disc(g.w.geo, c, 6).find((x) => g.w.land[x] < 0) ?? c : c); else if (!s) train('scout'); break; }
     case 'explore': for (const s of mine) if (s.line === 'scout' && s.o.k === 'idle') g.order([s.id], 'explore', s.c); if (!mine.some((u) => u.line === 'scout')) train('scout'); break;

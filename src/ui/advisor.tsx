@@ -3,7 +3,7 @@ import { openAge, ruled, whyNotMaster } from '../sim/mastery';
 import { loot } from '../sim/spies';
 // First steps. One goal at a time, then short reminders when something is clearly missing.
 import { AGES } from '../data/base';
-import { TECHS_PER_AGE } from '../data/techs';
+import { TECHS, TECH_IX, techsFor } from '../data/techs';
 import { settings, setSetting } from '../app/store';
 import { FOOT, RIDERS } from '../data/units';
 import type { Session } from '../app/session';
@@ -16,19 +16,20 @@ const GOALS: Goal[] = [
   { id: 'work', t: 'Put people to work', line: 'Right-click a building to send someone, or press + under Food at the top.', done: (s) => s.n.jobs[0] > 1 || s.n.auto },
   { id: 'wood', t: 'Bring in wood', line: 'Place a Lumber Camp by the trees, then right-click it to send people.', done: (s) => s.n.jobs[1] > 0, tab: 'economy' },
   { id: 'scout', t: 'Send your scout', line: 'Click the scout, then choose Explore.', done: (s) => s.g.byNation[s.g.me].some((u) => u.line === 'scout' && u.o.k === 'explore') || s.g.explored[s.g.me].reduce((a, b) => a + b, 0) > 1100 },
-  { id: 'tech', t: 'Learn something', line: 'Open Research and pick a technology.', done: (s) => s.n.tech >= 0 || s.n.techs.some(Boolean) },
+  { id: 'tech', t: 'Learn something', line: 'Pick a technology in Research. It takes minutes, so carry on meanwhile.', done: (s) => s.n.tech >= 0 || s.n.techs.some(Boolean) },
   { id: 'home', t: 'Make room to grow', line: 'Build Homes, under the City tab. People move in by themselves while there is food.', done: (s) => has(s, 'house'), tab: 'city' },
   { id: 'army', t: 'Raise a guard', line: 'Build Barracks, select them, train spears.', done: (s) => s.g.byNation[s.g.me].filter((u) => FOOT.includes(u.line)).length > 2 || s.n.age > 1, tab: 'military' },
   { id: 'stone', t: 'Cut some stone', line: 'The next age asks for it. Place a Quarry by rocks.', done: (s) => has(s, 'quarry') || s.n.age > 1, tab: 'economy' },
-  { id: 'age', t: 'Reach the Bronze Age', line: `Learn ${TECHS_PER_AGE} technologies, then press Advance.`, done: (s) => s.n.age > 1 || s.n.ageP >= 0 },
-  { id: 'know', t: 'Gather knowledge', line: 'Libraries feed every later discovery.', done: (s) => has(s, 'library'), tab: 'works' },
+  { id: 'age', t: 'Reach the Bronze Age', line: `Learn ${techsFor(1)} technologies, then press Advance.`, done: (s) => s.n.age > 1 || s.n.ageP >= 0 },
+  { id: 'know', t: 'Open a University', line: 'Learn Writing first. Then put people in it, as in a farm.', done: (s) => has(s, 'university') || s.n.age > 4, tab: 'works' },
   { id: 'city2', t: 'Found a second city', line: 'Train Settlers in your city and send them out.', done: (s) => s.n.cities > 1 || s.n.age > 3 },
-  { id: 'town', t: 'Grow a Post into a Town', line: 'Select your new Post. It needs 5 citizens and some administration.', done: (s) => [...s.g.cities.values()].filter((c) => c.n === s.g.me && c.lvl > 1).length > 1 || s.n.age > 4 },
+  { id: 'town', t: 'Grow a Post into a Town', line: 'Select your new Post. It needs 5 citizens, 2 Homes and some administration.', done: (s) => [...s.g.cities.values()].filter((c) => c.n === s.g.me && c.lvl > 1).length > 1 || s.n.age > 4 },
   { id: 'office', t: 'Set up an Office', line: 'Learn Writing first. Officials gather administration.', done: (s) => has(s, 'office') || s.n.age > 4, tab: 'works' },
   { id: 'court', t: 'Build a Palace', line: 'Your capital must be a City. Then pick a government.', done: (s) => has(s, 'palace') || s.n.age > 5, tab: 'city' },
   { id: 'wall', t: 'Wall in your capital', line: 'Select the city and order a Palisade. Your people use the gates.', done: (s) => [...s.g.cities.values()].some((c) => c.n === s.g.me && (c.wl > 0 || c.job === 'wall')) || s.n.age > 4 },
   { id: 'hero', t: 'Choose a commander', line: 'Press J. It costs administration, and squads can join them.', done: (s) => s.n.heroes.length > 0 || s.n.age > 5 },
   { id: 'group', t: 'Number your troops', line: 'Select some, press Shift + 1. After that, 1 selects them.', done: (s) => s.groups.some((x) => x.length > 0) || s.n.age > 5 },
+  { id: 'shelf', t: 'Build a Library', line: 'Learn Philosophy. One Library helps every University in its city.', done: (s) => has(s, 'library') || s.n.age > 5, tab: 'works' },
   { id: 'trade', t: 'Open a market', line: 'Then offer trade to a neighbour under Nations.', done: (s) => has(s, 'market'), tab: 'economy' },
 ];
 const passed = new WeakMap<object, Set<string>>();
@@ -37,6 +38,8 @@ const NEXT = (s: Session): [string, string] | null => {
   if (!g.free(n) && g.sites(g.me).length) return ['Nobody is free to build', 'Press − on a job at the top to free someone.'];
   const open = n.jobs.findIndex((j, i) => j < n.slots[i]); if (!n.auto && n.idle > 3 && open >= 0) return [`${n.idle} citizens have nothing to do`, 'Right-click a workplace to send them, or press + at the top.'];
   if (n.pop + n.army >= n.cap - 1 && n.cap < 150) return ['Your cities are full', 'Build Homes so people keep coming.'];
+  if (n.tech < 0 && !n.techQ.length && TECHS.some((_, i) => !g.whyNotTech(g.me, i) && g.can(g.me, g.techCost(g.me, i)))) return ['Nobody is studying', 'Press T and pick a technology. Click more to line them up.'];
+  if (n.age >= 3 && n.techs[TECH_IX.writing] && n.slots[3] && !n.jobs[3] && !n.auto) return ['Your Universities are empty', 'Right-click one to send people.'];
   if (n.age >= 3 && !has(s, 'mine') && n.rate[4] < 2) return ['No iron yet', 'Place an Iron Mine near ore.']; if (n.age >= 6 && !has(s, 'oilwell') && n.rate[5] < 2) return ['No oil yet', 'Oil Wells go on black seeps.'];
   if (n.age >= 3 && !g.byNation[g.me].some((u) => FOOT.includes(u.line) || RIDERS.includes(u.line))) return ['You have no army', 'Neighbours notice that sort of thing.'];
   if (n.age >= 6 && !g.digs.length && ![...g.field.values()].some((f) => f.n === g.me) && g.nations.some((o) => o.id < g.count && o.id !== g.me && o.alive && g.pair(g.me, o.id).war)) return ['Walls no longer hold', 'Open the Front tab and draw a trench facing the enemy.'];

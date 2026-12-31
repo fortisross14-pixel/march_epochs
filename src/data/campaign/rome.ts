@@ -20,7 +20,7 @@ const hills: Chapter = {
     { id: 'wall', t: 'Raise a wall around Rome', k: 'wall', at: 'Rome', lvl: 1, after: 'found', point: '.c-wall' },
     { id: 'sab', t: 'Make one people out of two: ally with the Sabines', k: 'treaty', with: [1], pact: 'ally', after: 'found', point: '.nav-nations', hint: 'They have every reason not to like you. Gifts, trade, patience.' },
     { id: 'veii', t: 'Take Veii', k: 'take', at: ['Veii'], ally: true, mark: 'Veii', after: 'sab', hint: 'Ask your new allies along.' },
-    { id: 'age', t: 'Reach the Classical Age', k: 'age', n: 3, after: 'folk', point: '.advance', hint: 'Four Bronze Age technologies, then Advance.' },
+    { id: 'age', t: 'Reach the Classical Age', k: 'age', n: 3, after: 'folk', point: '.advance', hint: 'Three Bronze Age technologies, then Advance.' },
     { id: 'alba', t: 'Stay friends with grandfather in Alba Longa', k: 'treaty', with: [2], pact: 'ally', bonus: true },
   ],
   beats: [

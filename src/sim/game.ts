@@ -3,7 +3,9 @@ import { ADMIN, AGES, NRES, OIL, RARES, RES, RES_DEFS, FOOD, WOOD, KNOW, zeros, 
 import { AIR_ROOM, BLD, BUILDINGS, BUILD_K, CARRIER_ROOM, GROW_CREW, LEVELS, SETTLERS, crewOf, workOf, SPACE_FLIGHT, SPACE_PARTS, type BuildingDef } from '../data/buildings';
 import { COUNCIL_NEED, DECREE, DECREE_TIME, GOV, GOV_TIME, PROJ, councilCost, decreeCost, govCost, type ProjectDef } from '../data/policy';
 import { CIVS } from '../data/civs';
-import { TECHS, TECHS_PER_AGE } from '../data/techs';
+import { TECHS, techsFor } from '../data/techs';
+import { libraries, studyTime } from './schools';
+import { needs } from './grow';
 import { AGED, AIR_REACH, FAMILY, FOOT, LINES, LINE_AGE, MISSILE_REACH, NAVY, TIER_NAMES, TIER_POWER, UPGRADABLE, unitBaseCost, type Line } from '../data/units';
 import { aiFate, aiInit, aiThink, findSpot } from './ai';
 import { combatTick, beastsTick } from './combat';
@@ -17,7 +19,7 @@ import { blockades, openSea, sacked } from './raid';
 import { canHide, leaveB } from './hide';
 import { inherit } from './heirloom';
 import { SHORT_PACE, mark, shortTick } from './standing';
-import { barrenTime, deepWinter, hunger, learnK, openMind, tradeK, workK, leagueTick, shut, turnTick } from './turning';
+import { barrenTime, deepWinter, hunger, openMind, tradeK, workK, leagueTick, shut, turnTick } from './turning';
 import { dues, fertile, masteryTick, ruled } from './mastery';
 import { digTick, dropField, fieldToll, passFields, vehicle } from './field';
 import { DIG_CREW, FIELD } from '../data/field';
@@ -110,7 +112,7 @@ export class Game {
   private jump(i: number, age: number) {
     const n = this.nations[i], c = this.capital(i)!; n.age = age; c.pop = 5 + age * 4; c.lvl = age >= 4 ? 3 : 2; n.res = [180, 170, 100, 60, age > 2 ? 90 : 0, age > 5 ? 200 : 0, 14].map((v) => Math.round(v * (1 + (age - 1) * 0.8)));
     TECHS.forEach((t, x) => { if (t.age < age) { n.techs[x] = true; for (const l of t.tiers ?? []) n.tiers[l] = Math.max(n.tiers[l] ?? 0, t.age); } }); this.refresh(n); this.territory();
-    const L = ['farm', 'lumber', 'quarry', ...Array(age).fill('house'), 'farm', 'barracks', 'library', ...(age > 2 ? ['lumber', 'mine', 'farm', 'market', 'granary', 'house'] : []), ...(age > 3 ? ['university', 'office', 'library', 'mine', 'quarry', 'house', 'house'] : [])];
+    const L = ['farm', 'lumber', 'quarry', ...Array(age).fill('house'), 'farm', 'barracks', 'university', ...(age > 2 ? ['library', 'lumber', 'mine', 'farm', 'market', 'granary', 'house'] : []), ...(age > 3 ? ['university', 'office', 'mine', 'quarry', 'house', 'house'] : [])];
     for (const t of L) { const at = findSpot(this, i, t, c); if (at >= 0) this.place(i, t, at, c.id, true, true); }
     const b = this.blds.get(c.b)!; b.age = age; b.mhp = this.hpOf(b); b.hp = b.mhp; for (const u of this.byNation[i]) { u.tier = Math.max(1, this.tierOf(i, u.line)); u.uq = this.uniqueFor(i, u.line, u.tier); this.stats(u); u.hp = u.mhp; } for (const x of disc(this.w.geo, c.c, 9)) this.explored[i][x] = 1; this.refresh(n);
   }
@@ -295,8 +297,8 @@ export class Game {
   }
   whyNotAge(n: number): string {
     const N = this.nations[n]; if (N.age >= 8) return 'This is the last age'; if (this.mission && N.age >= this.mission.maxAge) return 'This chapter stays in its age'; if (N.ageP >= 0) return 'Already under way';
-    const k = this.techsInAge(n); if (k < TECHS_PER_AGE) return `Learn ${TECHS_PER_AGE - k} more ${AGES[N.age - 1].name} ${TECHS_PER_AGE - k === 1 ? 'technology' : 'technologies'}`;
-    return this.can(n, this.ageCost(n)!) ? '' : 'Not enough resources';
+    const k = techsFor(N.age) - this.techsInAge(n); if (k > 0) return `Learn ${k} more ${AGES[N.age - 1].name} ${k === 1 ? 'technology' : 'technologies'}`;
+    const c = this.ageCost(n)!; if (N.res[KNOW] < c[KNOW] && !N.slots[KNOW]) return N.techs[IX.writing] ? 'Needs knowledge. Build a University' : 'Needs knowledge. Learn Writing, then build a University'; return this.can(n, c) ? '' : 'Not enough resources';
   }
   advance(n: number): boolean { if (this.whyNotAge(n)) return false; this.pay(n, this.ageCost(n)!); this.nations[n].ageP = 0; return true; }
 
@@ -632,13 +634,13 @@ export class Game {
   income(n: Nation, dt: number) {
     const id = n.id, rate = zeros(), m = (k: ModKey) => n.mods[k] ?? 0, D = this.diff();
     const k = (n.human ? D.youRate : this.aiRate() * (1 + (n.age - 1) * (this.s.diff === 'hard' ? (this.mission ? 0.03 : 0.025) : 0))) * (n.pace ?? 1) * (this.s.span && !n.human ? SHORT_PACE[this.s.diff] : 1);
-    const hard = hunger(this, n), closed = shut(this, n), wk = workK(this, n), tk = tradeK(this, n);
+    const hard = hunger(this, n), closed = shut(this, n), wk = workK(this, n), tk = tradeK(this, n), books = libraries(this, id);
     for (const b of this.bldsOf[id]) {
       if (!b.workers || b.prog < 1) continue;
       const d = BLD[b.type], r = d.res!, city = this.cities.get(b.city);
       let v = b.workers * d.rate! * (1 + (b.lv - 1) * 0.18) * b.rich * wk * Math.max(0.2, 1 + m('rate_all') + m(`rate_${RES[r]}` as ModKey));
       if (r === FOOD && b.type !== 'dock') v *= hard >= 0 ? hard : 1 - this.winterAt(b.c) * 0.45 * Math.max(0, 1 - m('winter'));
-      if (r === KNOW) v *= openMind(this, n); if (city && city.unrest > 0) v *= 0.4;
+      if (r === KNOW) v *= openMind(this, n) * (b.type === 'university' ? 1 + (books.get(b.city) ?? 0) : 1); if (city && city.unrest > 0) v *= 0.4;
       if (sacked(this, b) || (b.type === 'dock' && city?.blk)) continue; if (this.t - b.hit < 8) v *= 0.5;
       rate[r] += v * k;
     }
@@ -722,7 +724,7 @@ export class Game {
     for (const b of this.bldsOf[id]) if (b.pj) { b.pp += (1 + this.mod(id, 'research_speed') * 0.5 + (b.lv - 1) * 0.25) / this.pjTime(b.pj); if (b.pp >= 1) this.gainProject(n, b); }
     // research
     if (n.tech >= 0) {
-      n.techP += (learnK(this, n) * (1 + this.mod(id, 'research_speed'))) / TECHS[n.tech].time;
+      n.techP += 1 / studyTime(this, id, n.tech);
       if (n.techP >= 1) this.gainTech(n, n.tech);
     }
     if (n.tech < 0 && n.techQ.length) { const q = n.techQ[0]; if (this.whyNotTech(id, q)) n.techQ.shift(); else this.research(id, q); }
@@ -790,7 +792,7 @@ export class Game {
   levelCost(n: number, city: City): Bag | null { const L = LEVELS[city.lvl]; if (!L) return null; const k = (1 + (this.nations[n].age - 1) * 0.3) * this.costK(n) * Math.max(0.5, 1 + this.mod(n, 'upgrade_cost')); return L.cost.map((v, i) => Math.round((v * (i === ADMIN ? 1 : k)) / 5) * 5); }
   whyNotLevel(city: City): string {
     const L = LEVELS[city.lvl]; if (city.free) return 'They rule themselves'; if (city.move) return 'The town is moving'; if (!L) return 'Fully grown'; if (city.up >= 0) return 'Already growing'; if (city.job) return city.job === 'wall' ? 'Builders are on the walls' : 'Builders are on the road'; if (this.blds.get(city.b)!.prog < 1) return 'Still being founded'; if (city.unrest > 0) return 'Unrest';
-    if (city.pop < L.pop) return `Needs ${L.pop} citizens`; return this.can(city.n, this.levelCost(city.n, city)!) ? '' : 'Not enough resources';
+    if (city.pop < L.pop) return `Needs ${L.pop} citizens`; const N = needs(this, city), k = N.need - N.have; if (k > 0) return city.lvl === 1 ? `Needs ${k} more ${k === 1 ? 'building' : 'buildings'} that ${k === 1 ? 'is' : 'are'} not for gathering, like Homes` : `Needs ${k} more ${k === 1 ? 'kind' : 'kinds'} of Town building`; return this.can(city.n, this.levelCost(city.n, city)!) ? '' : 'Not enough resources';
   }
   levelUp(city: City): boolean { if (this.whyNotLevel(city)) return false; this.pay(city.n, this.levelCost(city.n, city)!); city.up = 0; return true; }
   maxLv(b: Building): number { const d = BLD[b.type]; return b.type === 'city' || d.cat === 'wonder' || b.type === 'palace' || b.type === 'post' ? 1 : 3; }

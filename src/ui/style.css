@@ -219,3 +219,5 @@ kbd { font: 800 .74em/1 var(--sans); background: #fbf0d8; color: #37302a; paddin
 @media (max-width: 1240px) { .cgrid { grid-template-columns: 226px 1fr 310px; gap: 16px; } .camp { grid-template-columns: 46px 1fr auto; gap: 9px; padding-right: 9px; } .camp .cthumb { width: 46px; height: 46px; } .camp b { font-size: 15px; } .camp em { font-size: 12.5px; } .cpips i { width: 10px; } }
 @media (max-height: 680px) { .camp { padding-top: 2px; padding-bottom: 2px; } .clist { gap: 4px; } .cmid .chead.big { height: 128px; } .stop { min-height: 42px; } .ember { width: 34px; height: 34px; } .trail li:not(:last-child)::after { left: 22px; top: 38px; } .cbrief .btn.big { min-height: 42px; padding-top: 8px; padding-bottom: 9px; } }
 .lodge > div { max-width: 190px; } .lodge > div > span { display: block; line-height: 1.2; white-space: normal; }
+.pacek { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: var(--gold); white-space: nowrap; }
+.lvlt { display: grid; text-align: left; line-height: 1.15; } .lvlt small { font-weight: 600; font-size: 12.5px; opacity: .85; }

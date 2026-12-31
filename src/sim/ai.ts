@@ -1,10 +1,11 @@
 // Rival leaders. They play by the player's rules and commands; difficulty only changes how fast
 // they think, how much they gather and how large an army they keep.
+import { civic, ideas, needs } from './grow';
 import { ADMIN, AGES, FOOD, IRON, KNOW, NRES, OIL, STONE, WOOD, zeros, type Bag } from '../data/base';
 import { BLD, BUILDINGS } from '../data/buildings';
 import { DECREES, GOVS, PROJECTS } from '../data/policy';
 import { CIVS } from '../data/civs';
-import { TECHS, TECHS_PER_AGE } from '../data/techs';
+import { TECHS, techsFor } from '../data/techs';
 import { AIR_REACH, LINES, NAVY, counter, type Line } from '../data/units';
 import { declareWar, propose, setTreaty, ballot } from './diplomacy';
 import { loot, scorch, whyNotScorch, whyNotSpy } from './spies';
@@ -64,21 +65,21 @@ function priorities(g: Game, n: Nation) {
 /** Research and ages. Returns the bag being saved up, if any. */
 function progress(g: Game, n: Nation): Bag | null {
   const id = n.id, ai = n.ai!;
-  if (n.age < 8 && n.ageP < 0 && g.techsInAge(id) >= TECHS_PER_AGE) { if (g.advance(id)) return null; }
+  if (n.age < 8 && n.ageP < 0 && g.techsInAge(id) >= techsFor(n.age)) { if (g.advance(id)) return null; }
   if (n.tech < 0) {
     let best = -1, bv = -1e9;
     TECHS.forEach((t, i) => {
       if (n.techs[i] || t.age > n.age) return;
       const c = g.techCost(id, i); if (!g.can(id, c)) return;
       let v = { war: 0.8 + ai.aggr, civics: 1 + ai.exp * 0.4, economy: 1.15 + ai.tradeK * 0.3, science: 0.9 + ai.sci * 0.6 }[t.branch] * 10 + g.rng.next() * 3 - total(c) / (40 + n.age * n.age * 22);
-      if (t.age === n.age) v += 4; if (t.id === 'farming') v += 30; if (t.id === 'writing') v += 8; if (t.id === 'kingship' || t.unlock?.includes('lab') || t.unlock?.includes('university')) v += 5; if (t.eff?.city_limit) v += 7 * ai.exp + 2; if (t.unlock?.includes('stock') || t.unlock?.includes('un')) v += 14; if (t.tiers?.includes('inf')) v += 4 + (g.t - ai.threat < 60 ? 10 : 0);
+      if (t.age === n.age) v += 4; if (t.id === 'farming') v += 30; if (t.id === 'writing') v += 40; if (t.id === 'kingship' || t.unlock?.includes('lab') || t.unlock?.includes('library')) v += 5; if (t.eff?.city_limit) v += 7 * ai.exp + 2; if (t.unlock?.includes('stock') || t.unlock?.includes('un')) v += 14; if (t.tiers?.includes('inf')) v += 4 + (g.t - ai.threat < 60 ? 10 : 0);
       if (t.id === 'sailing' || t.id === 'navigation') v += 3;
       if (v > bv) { bv = v; best = i; }
     });
-    const ready = g.techsInAge(id) >= TECHS_PER_AGE && n.age < 8;
+    const ready = g.techsInAge(id) >= techsFor(n.age) && n.age < 8;
     if (best >= 0 && (!ready || g.rng.next() < 0.25)) g.research(id, best);
   }
-  return n.age < 8 && n.ageP < 0 && g.techsInAge(id) >= TECHS_PER_AGE ? g.ageCost(id) : null;
+  return n.age < 8 && n.ageP < 0 && g.techsInAge(id) >= techsFor(n.age) ? g.ageCost(id) : null;
 }
 /** Towns, upgrades, studies and the palace: where administration goes. */
 function govern(g: Game, n: Nation, cities: City[]) {
@@ -140,22 +141,24 @@ function economy(g: Game, n: Nation, cities: City[], save: Bag | null) {
   if (!have.lumber) { if (tryBuild(g, n, 'lumber', null)) return; }
   if (!have.hunt && !have.farm) { if (tryBuild(g, n, 'hunt', null)) return; }
   if ((n.cap * 0.68 - n.pop < 3 || n.cap - n.pop - n.army < 3) && !pend('house') && n.cap < 150) { if (tryBuild(g, n, 'house', null)) return; }
+  // what a settlement still lacks to grow
+  for (const c of cities) { if (c.lvl > 2 || c.up >= 0 || c.free || c.pop < (c.lvl === 1 ? 4 : 9)) continue; const N = needs(g, c), way = B.filter((b) => b.city === c.id && b.prog < 1 && !isWall(b.type) && (c.lvl === 1 || (civic(b.type) && !N.kinds.includes(b.type)))).length; if (N.have + way < N.need) for (const t of ideas(g, c)) if (tryBuild(g, n, t, c.cap ? null : save, 1, c)) return; }
   // workplaces: enough slots for everybody, in good proportion
   const slots = zeros(); for (const b of B) { const d = BLD[b.type]; if (d.res !== undefined) slots[d.res] += g.slotsOf(b); }
   const want = [n.pop * 0.4 + 2, n.pop * 0.24 + 2, n.pop * 0.13 + (n.age > 1 ? 1 : 0), n.age >= 2 ? n.pop * (n.weight[KNOW] < 2 ? 0.1 : 0.2) + 1 : 0, n.age >= 3 ? n.pop * 0.18 + 1 : 0, n.age >= 6 ? n.pop * 0.14 + 2 : 0, n.techs[IX.writing] ? n.pop * 0.08 + 2 : 0];
   if (n.rate[FOOD] < 0.3 + n.age * 0.1) want[FOOD] += 4;
   if (slots.reduce((a, b) => a + b, 0) < n.pop + 5) {
-    const by: string[][] = [['farm', 'hunt', 'dock'], ['lumber'], ['quarry'], ['university', 'library'], ['mine'], ['oilwell'], ['office']];
+    const by: string[][] = [['farm', 'hunt', 'dock'], ['lumber'], ['quarry'], ['university'], ['mine'], ['oilwell'], ['office']];
     const order = want.map((w, r) => ({ r, k: w - slots[r] })).filter((x) => x.k > 0).sort((a, b) => b.k - a.k);
     for (const o of order) for (const t of o.r === FOOD && !n.techs[IX.farming] ? ['hunt'] : by[o.r]) if (tryBuild(g, n, t, null)) return;
-  } else for (const [r, t] of [[KNOW, 'library'], [IRON, 'mine'], [OIL, 'oilwell'], [STONE, 'quarry'], [ADMIN, 'office']] as const) if (want[r] > 0 && slots[r] === 0 && tryBuild(g, n, t, null)) return;
+  } else for (const [r, t] of [[KNOW, 'university'], [IRON, 'mine'], [OIL, 'oilwell'], [STONE, 'quarry'], [ADMIN, 'office']] as const) if (want[r] > 0 && slots[r] === 0 && tryBuild(g, n, t, null)) return;
   if (g.t < 200 && (have.lumber ?? 0) < 1) { tryBuild(g, n, 'lumber', null); return; }
   if (g.t > 60 && !have.barracks && tryBuild(g, n, 'barracks', null)) return;
   if (!have.palace && n.age >= 2 && tryBuild(g, n, 'palace', save, 0.6)) return;
   if (!have.lab && n.age >= 6 && tryBuild(g, n, 'lab', save, 0.8)) return;
   if (tryBuild(g, n, 'post', save, 0.4)) return;
-  for (const c of cities) { const loc = (t: string) => B.some((b) => b.type === t && b.city === c.id); for (const t of ['granary', 'market', 'temple', 'office', 'university', 'foundry', 'refinery']) if (!loc(t) && tryBuild(g, n, t, save, 0.7, c)) return; }
-  if (n.weight[KNOW] > 1 && (have.library ?? 0) < cities.length * 2 && n.age >= 3 && tryBuild(g, n, 'library', save, 1)) return;
+  for (const c of cities) { const loc = (t: string) => B.some((b) => b.type === t && b.city === c.id); for (const t of ['university', 'granary', 'market', 'library', 'temple', 'office', 'foundry', 'refinery']) if (!loc(t) && tryBuild(g, n, t, save, 0.7, c)) return; }
+  if (n.weight[KNOW] > 1 && (have.university ?? 0) < cities.length * 2 && n.age >= 3 && tryBuild(g, n, 'university', save, 1)) return;
   if (!have.stable && n.age >= 2 && tryBuild(g, n, 'stable', save)) return;
   if (!have.siegeworks && n.age >= 3 && tryBuild(g, n, 'siegeworks', save)) return;
   if ((have.barracks ?? 0) < Math.min(cities.length, 1 + Math.floor(n.age / 3)) && tryBuild(g, n, 'barracks', save)) return;

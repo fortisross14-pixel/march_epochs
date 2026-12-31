@@ -5,16 +5,17 @@ export type Branch = 'war' | 'civics' | 'economy' | 'science';
 export interface TechDef {
   id: string; name: string; age: number; branch: Branch; icon: string; line: string;
   eff?: Eff; tiers?: Line[]; unlock?: string[]; cost: Bag; time: number; req?: string;
-  /** What it changes besides numbers. Campaigns keep the older rules. */ rule?: string;
+  /** What it changes besides numbers. Campaigns keep the older rules. */ rule?: string; /** The same, for everybody. */ note?: string;
 }
 const W = 'war', C = 'civics', E = 'economy', S = 'science';
 // Cost of an average tech in each age: food, wood, stone, knowledge, iron, oil.
 const COST: Bag[] = [
-  [], [75, 65, 15, 0, 0, 0], [140, 110, 45, 50, 0, 0], [230, 170, 90, 150, 50, 0], [430, 280, 170, 390, 200, 0],
+  [], [75, 65, 15, 0, 0, 0], [170, 130, 55, 0, 0, 0], [230, 170, 90, 150, 50, 0], [430, 280, 170, 390, 200, 0],
   [940, 540, 350, 1080, 520, 0], [1650, 860, 590, 2300, 1100, 200], [2400, 1000, 850, 4000, 1850, 900], [3200, 1050, 1200, 6200, 2700, 1800],
 ];
-const TIME = [0, 18, 24, 30, 36, 44, 52, 58, 62];
-type Row = [id: string, name: string, branch: Branch, icon: string, line: string, k: number, eff: Eff, extra?: { tiers?: Line[]; unlock?: string[]; req?: string; rule?: string }];
+// Seconds with nobody studying. The first ages are slow on purpose: pick one, and carry on. Scholars, writing and printing speed it up.
+const TIME = [0, 140, 160, 165, 165, 165, 155, 145, 135];
+type Row = [id: string, name: string, branch: Branch, icon: string, line: string, k: number, eff: Eff, extra?: { tiers?: Line[]; unlock?: string[]; req?: string; rule?: string; note?: string }];
 const T: Row[][] = [
   [],
   [
@@ -29,7 +30,7 @@ const T: Row[][] = [
   [
     ['bronze', 'Bronze Arms', W, 'spear-hook', 'New infantry and archers.', 1.1, {}, { tiers: ['inf', 'sword', 'ranged'] }],
     ['chariots', 'War Carts', W, 'chariot', 'Chariots, and rams for walls.', 1.1, {}, { tiers: ['cav', 'siege'], unlock: ['siegeworks'] }],
-    ['writing', 'Writing', S, 'stone-tablet', 'What is learned stays learned.', 0.8, { rate_know: 0.2, rate_admin: 0.1 }, { unlock: ['office'] }],
+    ['writing', 'Writing', S, 'stone-tablet', 'What is learned stays learned.', 0.8, { research_speed: 0.15, rate_admin: 0.1 }, { unlock: ['university', 'office'] }],
     ['wheel', 'The Wheel', E, 'stone-wheel', 'Carts roll between cities.', 0.9, { build_speed: 0.1, routes: 1, trade: 0.1 }],
     ['irrigation', 'Irrigation', E, 'water-drop', 'Rivers, politely redirected.', 1, { rate_food: 0.18 }],
     ['masonry', 'Masonry', C, 'stone-wall', 'Walls that outlast their builders.', 1, { city_hp: 0.25, rate_stone: 0.15 }, { unlock: ['tower'] }],
@@ -40,7 +41,7 @@ const T: Row[][] = [
     ['ironwork', 'Iron Working', W, 'anvil', 'New infantry and archers.', 1.1, {}, { tiers: ['inf', 'sword', 'ranged'] }],
     ['cavalry', 'Horsemanship', W, 'cavalry', 'Heavy and light riders, and catapults.', 1.1, {}, { tiers: ['cav', 'light', 'siege'] }],
     ['sailing', 'Sailing', S, 'trireme', 'Armies may cross coastal waters.', 1, { sight: 1 }, { tiers: ['ship'] }],
-    ['philosophy', 'Philosophy', S, 'greek-temple', 'Asking better questions.', 1, { research_cost: -0.08, rate_know: 0.12 }, { unlock: ['university'] }],
+    ['philosophy', 'Philosophy', S, 'greek-temple', 'Asking better questions.', 1, { research_cost: -0.08, rate_know: 0.12 }, { unlock: ['library'] }],
     ['laws', 'Code of Laws', C, 'scales', 'Order at home, trust abroad.', 1.2, { city_limit: 1, relations: 5 }],
     ['coinage', 'Coinage', E, 'coins', 'Trade without the bartering.', 1, { trade: 0.25, routes: 1 }],
     ['engineering', 'Engineering', E, 'stone-bridge', 'Roads, arches and aqueducts.', 1, { build_speed: 0.2, speed_all: 0.08 }],
@@ -60,7 +61,7 @@ const T: Row[][] = [
     ['gunpowder', 'Gunpowder', W, 'powder', 'New infantry and gunners.', 1.1, {}, { tiers: ['inf', 'sword', 'ranged'] }],
     ['ballistics', 'Ballistics', W, 'cannon', 'Cuirassiers and bombards.', 1.1, {}, { tiers: ['cav', 'light', 'siege'] }],
     ['navigation', 'Ocean Navigation', S, 'galleon', 'The deep sea is open. Carracks and galleons.', 1, { speed_ship: 0.1, sight: 1 }, { tiers: ['ship', 'capital'] }],
-    ['printing', 'Printing Press', S, 'gear-stick-pattern', 'Ideas at the speed of ink.', 1, { rate_know: 0.2, research_cost: -0.06 }],
+    ['printing', 'Printing Press', S, 'gear-stick-pattern', 'Ideas at the speed of ink.', 1, { research_speed: 0.3, rate_know: 0.1 }, { note: 'Every Library is worth twice as much' }],
     ['banking', 'Banking', E, 'bank', 'Money that works while you sleep.', 1, { trade: 0.3, routes: 1, exchange: 0.15 }],
     ['nations', 'Nation States', C, 'flying-flag', 'A people, a border, a flag.', 1.2, { city_limit: 1, border: 1 }],
     ['embassies', 'Embassies', C, 'shaking-hands', 'Talk first. Talk often.', 0.9, { relations: 10, votes: 0.1 }],
@@ -104,5 +105,6 @@ export const TECHS: TechDef[] = T.flatMap((rows, age) =>
   })),
 );
 export const TECH_IX: Record<string, number> = Object.fromEntries(TECHS.map((t, i) => [t.id, i]));
-export const TECHS_PER_AGE = 4;
+/** Technologies of an age that open the next one. Fewer at first, when each takes minutes. */
+export const techsFor = (age: number) => (age < 3 ? 3 : 4);
 export { bag };

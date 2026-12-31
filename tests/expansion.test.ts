@@ -30,7 +30,7 @@ describe('settlements', () => {
     const spots = [...Array(g.w.geo.n).keys()].filter((c) => g.ownCity[c] === cap.id && g.owner[c] === 0), why = (t: string) => new Set(spots.map((c) => g.whyNotBuild(0, t, c)));
     expect([...why('university')]).toContain(''); expect([...why('palace')]).not.toContain(''); expect([...why('lab')]).not.toContain(''); cap.lvl = 1; expect([...why('university')]).not.toContain(''); cap.lvl = 3; expect([...why('palace')]).toContain('');
   });
-  it('grows a Town into a City for a price', () => { const g = game(), cap = g.capital(0)!; expect(g.whyNotLevel(cap)).not.toBe(''); cap.pop = 20; rich(g); const was = g.nations[0].res[6]; expect(g.levelUp(cap)).toBe(true); expect(g.nations[0].res[6]).toBeLessThan(was); run(g, 90); expect(cap.lvl).toBe(3); });
+  it('grows a Town into a City for a price', () => { const g = game(), cap = g.capital(0)!; expect(g.whyNotLevel(cap)).not.toBe(''); cap.pop = 20; rich(g); expect(g.whyNotLevel(cap)).toContain('Town building'); put(g, 0, 'barracks'); put(g, 0, 'stable'); if (g.nations[0].age > 1) { put(g, 0, 'market'); put(g, 0, 'temple'); } rich(g); const was = g.nations[0].res[6]; expect(g.levelUp(cap)).toBe(true); expect(g.nations[0].res[6]).toBeLessThan(was); run(g, 90); expect(cap.lvl).toBe(3); });
   it('improves a workplace', () => { const g = game(); rich(g); g.nations[0].age = 3; const b = put(g, 0, 'lumber'), s = g.slotsOf(b); expect(g.upgrade(b)).toBe(true); run(g, 90); expect(b.lv).toBe(2); expect(g.slotsOf(b)).toBe(s + 1); });
 });
 describe('administration', () => {
