@@ -13,6 +13,9 @@ void kvGet<Progress>('campaign').then((p) => { if (p?.done && Object.keys(p.done
 if (new URLSearchParams(location.search).get('campaign') === 'all') keep({ ...progress.value, all: true });
 export const setDiff = (diff: Difficulty) => keep({ ...progress.value, diff });
 export const openAll = (all: boolean) => keep({ ...progress.value, all });
+/** One crown for Settler, two for Ruler, three for Legend. The best win counts. */
+export const crownsFor = (d: Difficulty) => RANK[d] + 1;
+export const crowns = (id: string, p: Progress = progress.value) => { const o = p.done[id]; return o ? crownsFor(o.d) : 0; };
 export function finished(id: string, d: Difficulty, t: number) { const o = progress.value.done[id]; keep({ ...progress.value, done: { ...progress.value.done, [id]: o ? { d: RANK[d] > RANK[o.d] ? d : o.d, t: Math.min(t, o.t) } : { d, t } } }); }
 /** Chapters open one after the other, and a campaign opens when the one before it is finished. */
 export function unlocked(id: string): boolean { if (progress.value.all) return true; let prev = ''; for (const c of CHAPTERS()) for (const ch of c.chapters) { if (ch.id === id) return !prev || !!progress.value.done[prev] || !!progress.value.done[id]; prev = ch.id; } return false; }
