@@ -11,6 +11,7 @@ import { sacked } from '../sim/raid';
 import { SPEC } from '../data/heroes';
 import { cellDir } from '../render/view';
 import type { Session } from './session';
+import { beds, lodging } from '../sim/homes';
 import { ICONS } from '../ui/icons.gen';
 const P2 = new Map<string, Path2D>();
 export function iconPath(n: string): Path2D { let p = P2.get(n); if (!p) { p = new Path2D(); const s = ICONS[n] ?? ICONS['person'] ?? ''; for (const m of s.matchAll(/ d="([^"]+)"/g)) p.addPath(new Path2D(m[1])); P2.set(n, p); } return p; }
@@ -44,6 +45,9 @@ export class Overlay {
       if (b.prog < 1 && !wall) { const none = b.n === me && !b.crew; this.ring(p.x, p.y, 11, b.prog, none ? '#ff8a6a' : '#ffd36b', b.n === me ? (none ? 'sleepy' : 'hammer-nails') : ''); } else if (b.hp < b.mhp * 0.98) this.bar(p.x - 21, p.y, 42, b.hp / b.mhp, b.n === me ? '#9fe07a' : '#ff8a6a');
       if (b.n === me && b.prog >= 1) { if (q) this.making(p.x, p.y - 12, q.p, LINES[q.line].icon, b.q.length); else if (b.pj) this.making(p.x, p.y - 12, b.pp, 'book-cover', 1, '#ffd36b'); }
     }
+    // homes: how full the one that is filling is, and the one you picked
+    if (!far) { const m = lodging(g, me), low = new Map<number, [number, number]>(); for (const b of g.bldsOf[me]) { const all = beds(g, b), f = (m.get(b.id) ?? 0) / all, x = low.get(b.city); if (b.type !== 'city' && all && f < (x?.[1] ?? 1)) low.set(b.city, [b.id, f]); }
+      for (const b of g.bldsOf[me]) { const n = BLD[b.type].popCap; if (!n || b.type === 'city' || b.prog < 1 || b.up >= 0) continue; const k = m.get(b.id) ?? 0, all = beds(g, b), town = g.cities.get(b.city); if (s.selB !== b.id && !(low.get(b.city)?.[0] === b.id && town && typeof g.nextCitizen(town) === 'number')) continue; const p = v.project(v.cellPos(b.c, 1.05)); if (p && p.x > -50 && p.x < W + 50 && p.y > -50 && p.y < H + 50) this.beds(p.x, p.y - (b.hp < b.mhp * 0.98 ? 16 : 0), k, all); } }
     // who hides where
     const holes = new Map<number, number>(); for (const u of g.byNation[me]) if (u.in) holes.set(u.in, (holes.get(u.in) ?? 0) + 1);
     if (!far) for (const b of g.blds.values()) { const own = holes.get(b.id) ?? 0, sus = !own && suspect(g, b) && (b.n === me || g.seen[b.c]); if (!own && !sus) continue; const p = v.project(v.cellPos(b.c, 1.35)); if (!p || p.x < -30 || p.x > W + 30 || p.y < -30 || p.y > H + 30) continue; const on = own && g.byNation[me].some((u) => u.in === b.id && s.sel.has(u.id)); c.fillStyle = on ? '#fff3cf' : 'rgba(24,22,24,.9)'; c.beginPath(); c.arc(p.x, p.y, 14, 0, 7); c.fill(); c.strokeStyle = own ? '#9fe07a' : `rgba(255,122,92,${0.6 + 0.4 * Math.sin(this.t * 6)})`; c.lineWidth = 2.5; c.stroke(); this.icon('hooded-figure', p.x, p.y, 18, on ? '#37302a' : own ? '#fff8e6' : '#ff9a7c'); if (own > 1) { c.fillStyle = '#fbf0d8'; c.font = `800 12px ${F}`; c.textAlign = 'center'; c.fillText(String(own), p.x + 13, p.y - 11); } }
@@ -95,5 +99,7 @@ export class Overlay {
     c.fillStyle = k >= 1 ? '#ff8a6a' : col; c.beginPath(); c.roundRect(X + 4, y - 3.5, Math.max(7, (w - 4) * Math.min(1, k)), 7, 3.5); c.fill(); c.fillStyle = 'rgba(24,26,28,.96)'; c.beginPath(); c.arc(X - 4, y, 11, 0, 7); c.fill(); c.strokeStyle = k >= 1 ? '#ff8a6a' : col; c.lineWidth = 1.5; c.stroke(); this.icon(icon, X - 4, y, 15, '#fbf0d8');
     if (n > 1) { c.font = `800 13px ${F}`; c.textAlign = 'left'; const t = `×${n}`; c.lineWidth = 3.5; c.strokeStyle = 'rgba(24,26,28,.9)'; c.strokeText(t, X + w + 7, y + 0.5); c.fillStyle = '#fbf0d8'; c.fillText(t, X + w + 7, y + 0.5); }
   }
+  /** A little sign over a home: people in it, of the room there is. */
+  private beds(x: number, y: number, k: number, all: number) { const c = this.x, t = `${k}/${all}`; c.font = `800 13px ${F}`; const w = c.measureText(t).width + 30; c.fillStyle = 'rgba(24,26,28,.92)'; c.beginPath(); c.roundRect(x - w / 2, y - 10, w, 20, 10); c.fill(); this.icon('person', x - w / 2 + 12, y, 13, '#ffd36b'); c.textAlign = 'left'; c.fillStyle = '#fbf0d8'; c.fillText(t, x - w / 2 + 21, y + 0.5); }
   private ring(x: number, y: number, r: number, k: number, col: string, icon: string) { const c = this.x; c.fillStyle = 'rgba(30,32,34,.92)'; c.beginPath(); c.arc(x, y, r + 2, 0, 7); c.fill(); c.strokeStyle = 'rgba(255,255,255,.14)'; c.lineWidth = 3; c.beginPath(); c.arc(x, y, r, 0, 7); c.stroke(); c.strokeStyle = col; c.beginPath(); c.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + Math.min(1, k) * Math.PI * 2); c.stroke(); if (icon) this.icon(icon, x, y, r * 1.2, '#fbf0d8'); }
 }

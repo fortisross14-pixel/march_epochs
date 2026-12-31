@@ -29,7 +29,7 @@ const B: BuildingDef[] = [
   { id: 'university', name: 'University', cat: 'works', age: 3, cost: bag({ wood: 200, stone: 220, know: 120 }), time: 28, hp: 560, line: 'More knowledge, and studies of its own.', icon: 'graduate-cap', need: 'flat', res: 3, slots: 5, rate: 0.6, perCity: 1, tech: 'philosophy', key: 'U', lvl: 2 },
   { id: 'lab', name: 'Laboratory', cat: 'works', age: 6, cost: bag({ stone: 420, know: 700, iron: 420 }), time: 40, hp: 620, line: 'Secret projects: submarines, missiles, the atom, space.', icon: 'microscope', need: 'flat', trains: ['hack'], res: 3, slots: 4, rate: 0.8, perCity: 1, perNation: 2, tech: 'electricity', key: 'V', lvl: 3 },
   // City
-  { id: 'house', name: 'Homes', cat: 'city', age: 1, cost: bag({ wood: 65 }), time: 11, hp: 260, line: 'Room for eight more people.', icon: 'house', need: 'flat', popCap: 8, key: 'E' },
+  { id: 'house', name: 'Homes', cat: 'city', age: 1, cost: bag({ wood: 65 }), time: 11, hp: 260, line: 'Room for eight more people. They come by themselves while there is food.', icon: 'house', need: 'flat', popCap: 8, key: 'E' },
   { id: 'temple', name: 'Temple', cat: 'city', age: 2, cost: bag({ wood: 80, stone: 90 }), time: 20, hp: 520, line: 'Wider borders, faster growth.', icon: 'temple-gate', need: 'flat', perCity: 1, border: 2, eff: { pop_growth: 0.1, morale: 0.02 }, key: 'T', lvl: 2 },
   { id: 'palace', name: 'Palace', cat: 'city', age: 2, cost: bag({ wood: 220, stone: 260, admin: 40 }), time: 38, hp: 1100, line: 'Choose a government, issue decrees, call a council.', icon: 'throne-king', need: 'flat', perNation: 1, border: 1, eff: { rate_admin: 0.15, relations: 3 }, tech: 'kingship', key: 'P', lvl: 3, capital: true },
   // Military

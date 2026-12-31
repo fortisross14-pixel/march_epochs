@@ -17,7 +17,7 @@ const GOALS: Goal[] = [
   { id: 'wood', t: 'Bring in wood', line: 'Place a Lumber Camp by the trees, then right-click it to send people.', done: (s) => s.n.jobs[1] > 0, tab: 'economy' },
   { id: 'scout', t: 'Send your scout', line: 'Click the scout, then choose Explore.', done: (s) => s.g.byNation[s.g.me].some((u) => u.line === 'scout' && u.o.k === 'explore') || s.g.explored[s.g.me].reduce((a, b) => a + b, 0) > 1100 },
   { id: 'tech', t: 'Learn something', line: 'Open Research and pick a technology.', done: (s) => s.n.tech >= 0 || s.n.techs.some(Boolean) },
-  { id: 'home', t: 'Make room to grow', line: 'Homes are under the City tab.', done: (s) => has(s, 'house'), tab: 'city' },
+  { id: 'home', t: 'Make room to grow', line: 'Build Homes, under the City tab. People move in by themselves while there is food.', done: (s) => has(s, 'house'), tab: 'city' },
   { id: 'army', t: 'Raise a guard', line: 'Build Barracks, select them, train spears.', done: (s) => s.g.byNation[s.g.me].filter((u) => FOOT.includes(u.line)).length > 2 || s.n.age > 1, tab: 'military' },
   { id: 'stone', t: 'Cut some stone', line: 'The next age asks for it. Place a Quarry by rocks.', done: (s) => has(s, 'quarry') || s.n.age > 1, tab: 'economy' },
   { id: 'age', t: 'Reach the Bronze Age', line: `Learn ${TECHS_PER_AGE} technologies, then press Advance.`, done: (s) => s.n.age > 1 || s.n.ageP >= 0 },

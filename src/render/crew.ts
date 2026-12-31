@@ -22,9 +22,22 @@ const WALK = 1.5, wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 export class Crews {
   private gangs = new Map<number, Gang>(); private first = true;
   constructor(private v: View) {}
+  /** Newcomers on the road: from the open country to the door of their new home. */
+  private road: { from: THREE.Vector3; to: number; t: number; L: number; i: number; done: () => void }[] = []; private came = 0;
+  arrive(home: number, done: () => void, town = -1, late = 0) {
+    const g = this.v.g, D = cellDir(g, home); if (this.v.rig.dist >= 36) return done(); let from = town, best = -1;
+    if (town < 0) for (let k = 0; k < 14; k++) { const a = this.came * 1.9 + k * 2.4, r = 6 - (k % 3); this.mid = null; this.basis(home, -1); this.at(home, a, r); const o = nearest(g.w.geo, P.x, P.y, P.z, home); let open = 0; for (let q = 0; q < 6; q++) { T.copy(P).lerp(D, q / 6).normalize(); const c = nearest(g.w.geo, T.x, T.y, T.z, home); if (g.w.land[c] < 0 || g.w.rough[c] === 2) { open = -1; break; } if (!g.bAt[c]) open++; } if (open > best) { best = open; from = o; } }
+    this.came++; if (from < 0) return done(); this.road.push({ from: cellDir(g, from).clone(), to: home, t: -late, L: dist(g.w.geo, from, home), i: this.came % 8, done });
+  }
+  private walkIn(dt: number, inView: (p: THREE.Vector3, r?: number) => boolean) {
+    const g = this.v.g; for (const x of this.road) { x.t += dt * WALK; const B = cellDir(g, x.to), k = x.t / Math.max(0.1, x.L - 0.45); if (x.t < 0) continue; if (k >= 1) { x.done(); if (inView(this.v.cellPos(x.to), 2)) this.v.fx.puff(this.v.cellPos(x.to, 0.35), { n: 5, c: '#ffe9b0', s: 0.07, v: 0.7, up: 0.7, life: 0.6 }); x.L = -1; continue; }
+      if (!inView(this.v.cellPos(x.to), 8)) continue; P.copy(x.from).lerp(B, (k * (x.L - 0.45)) / x.L).normalize(); H.copy(B).sub(P).normalize(); this.draw(nearest(g.w.geo, P.x, P.y, P.z, x.to), g.me, -2, x.t * 6 + x.i, 1, 0, x.i); }
+    this.road = this.road.filter((x) => x.L >= 0);
+  }
   update(dt: number, inView: (p: THREE.Vector3, r?: number) => boolean) {
     const g = this.v.g, near = this.v.rig.dist < 36, sp = Math.min(3, this.v.speed), fresh = this.first; this.first = false;
-    if (!near) { this.gangs.clear(); this.first = true; return; }
+    if (!near) { this.gangs.clear(); this.first = true; for (const x of this.road) x.done(); this.road = []; return; }
+    this.walkIn(Math.min(dt * sp, 0.4), inView);
     const digs: Site[] = g.digs.filter((d) => d.crew > 0 && d.at < d.cells.length).map((d) => ({ id: d.id, n: d.n, c: d.cells[d.at], city: g.ownCity[d.cells[d.at]], type: 'dig-' + d.k, crew: d.crew, workers: 0, prog: 1 }));
     for (const id of this.gangs.keys()) if (!g.blds.has(id) && !digs.some((d) => d.id === id)) this.gangs.delete(id);
     for (const b of [...g.blds.values(), ...digs] as Site[]) {
