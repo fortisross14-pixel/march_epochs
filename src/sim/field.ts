@@ -5,6 +5,8 @@ import { LINES, FOOT, type Line } from '../data/units';
 import { WALL_R } from '../data/heroes';
 import { disc, dist } from './geo';
 import { ringOf } from './works';
+import { isWallKind, WALL_LINE, type WallKind } from '../data/walls';
+import { levelAt, putWall, wallCells, wallLineCost, whyNotStep, workOfWall } from './ramparts';
 import type { Game } from './game';
 import type { City, Dig, Field, Unit } from './types';
 import { mastered, water, wetNext } from './mastery';
@@ -31,7 +33,7 @@ export function whyNotField(g: Game, n: number, k: FieldKind, c: number): string
   const o = g.owner[c]; if (o !== n) { if (o >= 0 && !g.hostile(n, o) && !friend(g, n, o)) return 'Not your land'; if (k === 'canal') return 'Outside your borders'; if (!engineer(g, n, c, ENG_REACH)) return 'Outside your borders. Bring Engineers'; }
   return '';
 }
-export const fieldsOf = (g: Game, n: number) => { let k = 0; for (const f of g.field.values()) if (f.n === n) k++; for (const d of g.digs) if (d.n === n) k += d.cells.length - d.at; return k; };
+export const fieldsOf = (g: Game, n: number) => { let k = 0; for (const f of g.field.values()) if (f.n === n) k++; for (const d of g.digs) if (d.n === n && !isWallKind(d.k)) k += d.cells.length - d.at; return k; };
 /** The part of a drawn line that can really be dug. */
 export const digCells = (g: Game, n: number, k: FieldKind, cells: number[]) => { let o = cells.filter((c, i) => cells.indexOf(c) === i && !whyNotField(g, n, k, c)); if (k === 'canal') { const wet: number[] = []; for (const c of o) if (wetNext(g, c, wet)) wet.push(c); o = wet; } return o.slice(0, Math.min(LINE_MAX, Math.max(0, FIELD_MAX - fieldsOf(g, n)))); };
 export function startDig(g: Game, n: number, k: FieldKind, line: number[]): Dig | string {
@@ -39,7 +41,13 @@ export function startDig(g: Game, n: number, k: FieldKind, line: number[]): Dig 
   const cost = fieldCost(g, n, k, cells.length); if (!g.can(n, cost)) return 'Not enough resources'; g.pay(n, cost);
   const d: Dig = { id: g.nextId++, n, k, cells, at: 0, p: 0, crew: 0 }; g.digs.push(d); g.assign(g.nations[n]); return d;
 }
-export function stopDig(g: Game, d: Dig) { const c = fieldCost(g, d.n, d.k, d.cells.length - d.at); c.forEach((v, i) => (g.nations[d.n].res[i] += v * 0.8)); g.digs = g.digs.filter((x) => x !== d); g.assign(g.nations[d.n]); }
+/** Mark a line of wall, a gate or a tower. Citizens do the rest. */
+export function startLine(g: Game, n: number, k: WallKind, line: number[]): Dig | string {
+  let cells = wallCells(g, n, k, line).slice(0, WALL_LINE); if (!cells.length) return line.length ? whyNotStep(g, n, k, line[line.length - 1]) || whyNotStep(g, n, k, line[0]) : 'Nothing to build'; if (k === 'wgate' || k === 'wtower') cells = cells.slice(-1);
+  const cost = wallLineCost(g, n, k, cells); if (!g.can(n, cost)) return 'Not enough resources'; g.pay(n, cost);
+  const d: Dig = { id: g.nextId++, n, k, cells, at: 0, p: 0, crew: 0 }; g.digs.push(d); g.assign(g.nations[n]); return d;
+}
+export function stopDig(g: Game, d: Dig) { const c = isWallKind(d.k) ? wallLineCost(g, d.n, d.k, d.cells.slice(d.at)) : fieldCost(g, d.n, d.k, d.cells.length - d.at); c.forEach((v, i) => (g.nations[d.n].res[i] += v * 0.8)); g.digs = g.digs.filter((x) => x !== d); g.assign(g.nations[d.n]); }
 export function putField(g: Game, n: number, k: FieldKind, c: number): Field {
   const hp = fieldHp(g, n, k), F: Field = { c, n, k, hp, mhp: hp, sp: 0 }; g.field.set(c, F); g.fk[c] = FIELD_IX[k]; if ([F_TREES, F_ROCK, F_GAME].includes(g.w.feat[c])) g.w.feat[c] = F_NONE; g.ev.push({ k: 'field', c, n, f: k, on: true, boom: false }); if (k === 'canal') water(g); return F;
 }
@@ -52,8 +60,8 @@ export function digTick(g: Game, pace: number[], dt: number) {
   for (const d of [...g.digs]) {
     const c = d.cells[d.at]; if (c === undefined || !g.nations[d.n].alive) { g.digs = g.digs.filter((x) => x !== d); continue; }
     let k = g.owner[c] === d.n ? d.crew : 0; if (g.tick % 5 === 0) { let e = 0; for (const u of g.byNation[d.n]) if (u.line === 'eng' && u.rout <= 0 && dist(g.w.geo, u.c, c) <= ENG_REACH) { e++; u.dig = g.t; } d.eng = e; if (e === 0 && g.owner[c] !== d.n) d.lost = (d.lost ?? 0) + dt * 5; else d.lost = 0; if ((d.lost ?? 0) > 60) { stopDig(g, d); continue; } }
-    k += (d.eng ?? 0) * ENGINEER; if (!k) continue; d.p += (k * pace[d.n] * dt) / FIELD[d.k].work; if (d.p < 1) continue;
-    d.p = 0; d.at++; if (!g.bAt[c] && !g.field.has(c) && !g.road[c]) putField(g, d.n, d.k, c);
+    k += (d.eng ?? 0) * ENGINEER; if (!k) continue; d.p += (k * pace[d.n] * dt) / (isWallKind(d.k) ? workOfWall(d.k) * (0.6 + 0.4 * levelAt(g, d.n, d.k, c)) : FIELD[d.k].work); if (d.p < 1) continue;
+    d.p = 0; d.at++; if (isWallKind(d.k)) putWall(g, d.n, d.k, c); else if (!g.bAt[c] && !g.field.has(c) && !g.road[c]) putField(g, d.n, d.k, c);
     if (d.at >= d.cells.length) { g.digs = g.digs.filter((x) => x !== d); g.ev.push({ k: 'dug', n: d.n, f: d.k, c, m: d.cells.length }); g.assign(g.nations[d.n]); }
   }
 }

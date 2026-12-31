@@ -7,6 +7,7 @@ import { dropField } from './field';
 import { mastered, takeTribute } from './mastery';
 import { makePeace } from './diplomacy';
 import type { Game } from './game';
+import { enclose } from './ramparts';
 import { disc, dist } from './geo';
 import type { Building, City, Road } from './types';
 import { F_NONE, F_ROCK, F_TREES } from './world';
@@ -18,11 +19,11 @@ export function ringOf(g: Game, c: number, r = WALL_R): number[] {
   return cur;
 }
 /** Where a wall is still missing around this city. Mountains, water and houses already close the ring. */
-export const wallGaps = (g: Game, city: City) => ringOf(g, city.c).filter((x) => g.w.land[x] >= 0 && g.w.rough[x] < 2 && !g.bAt[x] && g.owner[x] === city.n);
+export const wallGaps = (g: Game, city: City) => city.own ? [] : ringOf(g, city.c).filter((x) => g.w.land[x] >= 0 && g.w.rough[x] < 2 && !g.bAt[x] && g.owner[x] === city.n);
 export const wallsOf = (g: Game, city: City): Building[] => g.bldsOf[city.n].filter((b) => b.city === city.id && isWall(b.type));
-export const isWall = (t: string) => t === 'wall' || t === 'gate';
+export const isWall = (t: string) => t === 'wall' || t === 'gate' || t === 'wtower';
 /** Inside the walls of its own side: 0, or how good those walls are. */
-export function shelter(g: Game, n: number, c: number): number { const x = g.cities.get(g.ownCity[c]); return x && x.wl && x.job !== 'wall' && (x.n === n || (n < g.count && g.pair(x.n, n).ally)) && dist(g.w.geo, x.c, c) < WALL_R + 0.6 ? x.wl : 0; }
+export function shelter(g: Game, n: number, c: number): number { const x = g.cities.get(g.ownCity[c]); return x && x.wl && x.job !== 'wall' && (x.n === n || (n < g.count && g.pair(x.n, n).ally)) && (x.own ? g.inside.get(x.id)?.has(c) : dist(g.w.geo, x.c, c) < WALL_R + 0.6) ? x.wl : 0; }
 
 /** The next wall: a better one, or the same one repaired. */
 export function wallNext(g: Game, city: City): { lvl: number; repair: boolean } | null {
@@ -65,7 +66,7 @@ export function townWork(g: Game, city: City, crewPace: number, dt: number) {
   }
 }
 /** A piece of wall is gone. */
-export function wallLost(g: Game, b: Building) { const c = g.cities.get(b.city); if (c) { c.gap++; if (!wallsOf(g, c).length) { c.wl = 0; c.gap = 0; if (c.job === 'wall') { c.job = ''; c.jp = 0; } } } }
+export function wallLost(g: Game, b: Building) { const c = g.cities.get(b.city); if (c) { if (c.own) return enclose(g, c); c.gap++; if (!wallsOf(g, c).length) { c.wl = 0; c.gap = 0; if (c.job === 'wall') { c.job = ''; c.jp = 0; } } } }
 
 // ───────────── roads
 export const roadOpen = (g: Game, r: Road) => r.k >= 1 && !r.cells.some((c) => g.road[c] === 2) && !!g.cities.get(r.a) && !!g.cities.get(r.b);

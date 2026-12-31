@@ -21,7 +21,9 @@ import { jobAt, risk, scorch, whyNotScorch, whyNotSpy } from '../sim/spies';
 import { canSquare, canVolley } from '../sim/future';
 import { JUMP_REACH, boarding, jump, whyNotJump } from '../sim/raid';
 import { ROOM, canHide, hideout, leaveB } from '../sim/hide';
-import { digCells, dropField, fieldCost, fieldsOf, startDig, whyNotField } from '../sim/field';
+import { digCells, dropField, fieldCost, fieldsOf, startDig, startLine, whyNotField } from '../sim/field';
+import { dropWall, wallCells, wallLineCost, whyNotStep } from '../sim/ramparts';
+import { isWallKind, WALL_LINE, WALL_TOOL, type WallKind } from '../data/walls';
 import { owned, record } from './chronicle';
 import type { HeirloomId } from '../data/heirlooms';
 import { cityAt, landPrice, siteAt } from '../sim/late';
@@ -41,7 +43,7 @@ import { beds, lodging, newHome } from '../sim/homes';
 export interface Fix { text: string; label?: string; act?: () => void; t: number; }
 export interface Toast { id: number; text: string; icon: string; tone: 'info' | 'good' | 'bad'; c: number; at: number; n?: number; art?: [string, number]; }
 export type Panel = '' | 'tech' | 'nations' | 'economy' | 'victory' | 'court' | 'heroes' | 'mastery' | 'menu';
-export type Mode = { k: 'none' } | { k: 'build'; type: string } | { k: 'amove' } | { k: 'found' } | { k: 'nuke'; b: number } | { k: 'missile'; b: number } | { k: 'jump' } | { k: 'dig'; f: FieldKind | 'fill' } | { k: 'verb'; id: string };
+export type Mode = { k: 'none' } | { k: 'build'; type: string } | { k: 'amove' } | { k: 'found' } | { k: 'nuke'; b: number } | { k: 'missile'; b: number } | { k: 'jump' } | { k: 'dig'; f: FieldKind | WallKind | 'fill' | 'raze' } | { k: 'verb'; id: string };
 const YOU = 'You';
 /** News about what a Mastery did carries its picture. */
 const DEEDS: Record<string, string> = { prayer: 'pilgrim', 'two-coins': 'hire', spyglass: 'explore', 'scroll-unfurled': 'buy', 'rally-the-troops': 'callup', 'radio-tower': 'radio', 'robot-golem': 'print', 'meteor-impact': 'orbit', 'cargo-crate': 'aid', 'pirate-flag': 'pirate', 'lightning-storm': 'storm', 'burning-tree': 'burn', 'old-wagon': 'pack', 'coins-pile': 'tribute', 'scroll-quill': 'selltech', teacher: 'school', kneeling: 'vassal' };
@@ -57,7 +59,7 @@ export class Session {
   fix = signal<Fix | null>(null);
   /** Campaign: the briefing is open, someone speaks, the goal being explained. */
   story = signal(false); said = signal<{ who: string; text: string; t: number } | null>(null); private lines: { who: string; text: string }[] = []; private saidT = 0; log: { who: string; text: string }[] = []; goal = '';
-  tab = signal<BCat>('economy'); armed = signal(false); focusN = signal(-1); over = signal(false);
+  tab = signal<BCat | 'walls'>('economy'); armed = signal(false); focusN = signal(-1); over = signal(false);
   v: View; ov: Overlay; sel = new Set<number>(); selB = 0; look = 0; // look: a rival unit being inspected
   speed = 1; paused = false; alertC = -1; private acc = 0; private last = 0; private raf = 0; private uiT = 0; private ovT = 0; private tid = 1; private autoT = 0; private slow = 0; private off: (() => void)[] = [];
   mouse = { x: -1, y: -1, in: false }; box: { x0: number; y0: number; x1: number; y1: number } | null = null; private down: { x: number; y: number; b: number; t: number; shift: boolean } | null = null; private keys = new Set<string>(); private lastClick = { t: 0, line: '' }; hoverC = -1; hoverId = 0; private lastWarn = 0; private hurtAt = new Map<string, number>(); moved = 0; zoomed = 0; idleI = 0;
@@ -152,7 +154,8 @@ export class Session {
       case 'jump': if (e.n !== me && g.hostile(me, e.n) && g.owner[e.c] === me) { this.toast('Enemy paratroopers are coming down in your land', 'parachute', 'bad', e.c, undefined, way('jump')); this.alertC = e.c; this.ov.pulse(e.c); audio.play('alert'); } break;
       case 'hint': if (e.n === me) { this.toast(`Shots from inside your ${g.bName(me, g.blds.get(e.id)?.type ?? 'house')}. Someone is hiding there`, 'hooded-figure', 'bad', e.c, undefined, way('guer')); this.alertC = e.c; this.ov.pulse(e.c); audio.play('alert'); } break;
       case 'ambush': if (e.from === me) this.alert('ambush', e.c); else if (e.n === me) this.ov.float(e.c, 'Ambush!', '#ffcf6a'); break;
-      case 'dug': if (e.n === me && e.m > 1) this.toast(`${FIELD[e.f].name} finished`, FIELD[e.f].icon, 'good', e.c, undefined, e.f === 'canal' ? undefined : way(e.f)); break;
+      case 'nogate': if (e.n === me) this.toast(`${g.cities.get(e.city)?.name ?? 'Your town'} is closed in. Add a gate so your people can get out`, 'medieval-gate', 'bad', g.cities.get(e.city)?.c ?? -1); break;
+      case 'dug': if (isWallKind(e.f)) { if (e.n === me && (e.m > 1 || e.f === 'wtower')) this.toast(`${WALL_TOOL[e.f].name} finished`, e.f === 'wtower' ? 'watchtower' : 'stone-wall', 'good', e.c); } else if (e.n === me && e.m > 1) this.toast(`${FIELD[e.f].name} finished`, FIELD[e.f].icon, 'good', e.c, undefined, e.f === 'canal' ? undefined : way(e.f)); break;
       case 'shield': if (e.n === me && !e.on) { this.toast('Your energy shield is empty. It needs a quiet moment to fill up', 'energy-shield', 'bad', e.c, undefined, way('shield')); audio.play('alert'); } break;
       case 'jam': { const u = g.units.get(e.id), b = g.blds.get(e.id); if (e.n !== me && (u ?? b)?.n === me && g.t > this.jamT) { this.jamT = g.t + 25; this.toast(`Enemy hackers froze your ${u ? g.unitName(me, u.line, u.tier, u.uq) : g.bName(me, b!.type)}`, 'virus', 'bad', e.c, undefined, way('jam')); } break; }
       case 'field': if (e.boom && e.f === 'mine' && e.n === me && g.seen[e.c]) this.toast('One of your mines went off', 'mine-explosion', 'good', e.c); else if (e.boom && e.f === 'mine' && e.n !== me && g.byNation[me].some((u) => dist(g.w.geo, u.c, e.c) < 1.3)) this.alert('mine', e.c); break;
@@ -218,17 +221,18 @@ export class Session {
   line: number[] = [];
   /** Follows the pointer from cell to cell. Going back along the line takes it back. */
   private trace(c: number) {
-    if (c < 0) return; const L = this.line, g = this.g, back = L.indexOf(c); if (back >= 0) { L.length = back + 1; return this.showLine(); } let at = L[L.length - 1] ?? c; if (!L.length) L.push(c);
-    for (let k = 0; at !== c && k < 40 && L.length < LINE_MAX; k++) { let b = -1, bv = 1e9; for (let i = 0; i < 6; i++) { const m = g.w.geo.nb[at * 6 + i]; if (m < 0) continue; const d = dist(g.w.geo, m, c); if (d < bv) { bv = d; b = m; } } if (b < 0) break; at = b; if (!L.includes(b)) L.push(b); } this.showLine();
+    if (c < 0) return; const L = this.line, g = this.g, M = this.mode.value, wall = M.k === 'dig' && (isWallKind(M.f) || M.f === 'raze'), max = wall ? WALL_LINE : LINE_MAX, back = L.indexOf(c); if (M.k === 'dig' && (M.f === 'wgate' || M.f === 'wtower')) { this.line = [c]; return this.showLine(); } if (wall && back === 0 && L.length > 8) return this.showLine(); if (back >= 0) { L.length = back + 1; return this.showLine(); } let at = L[L.length - 1] ?? c; if (!L.length) L.push(c);
+    for (let k = 0; at !== c && k < 40 && L.length < max; k++) { let b = -1, bv = 1e9; for (let i = 0; i < 6; i++) { const m = g.w.geo.nb[at * 6 + i]; if (m < 0) continue; const d = dist(g.w.geo, m, c); if (d < bv) { bv = d; b = m; } } if (b < 0) break; at = b; if (!L.includes(b)) L.push(b); } this.showLine();
   }
-  private digOk(c: number) { const M = this.mode.value; if (M.k !== 'dig') return false; return M.f === 'fill' ? this.g.field.get(c)?.n === this.g.me || this.g.digs.some((d) => d.n === this.g.me && d.cells.indexOf(c) >= d.at) : !whyNotField(this.g, this.g.me, M.f, c); }
+  private digOk(c: number) { const M = this.mode.value; if (M.k !== 'dig') return false; if (M.f === 'raze') { const b = this.g.blds.get(this.g.bAt[c]); return !!b && b.n === this.g.me && isWall(b.type) || this.g.digs.some((d) => d.n === this.g.me && isWallKind(d.k) && d.cells.indexOf(c) >= d.at); } if (isWallKind(M.f)) return !whyNotStep(this.g, this.g.me, M.f, c); return M.f === 'fill' ? this.g.field.get(c)?.n === this.g.me || this.g.digs.some((d) => d.n === this.g.me && d.cells.indexOf(c) >= d.at) : !whyNotField(this.g, this.g.me, M.f, c); }
   private showLine() { this.v.marks = this.line.map((c) => ({ c, col: this.digOk(c) ? '#c8ff9a' : '#ff7a62', r: 0.4 })); }
   private digLine(more: boolean) {
     const M = this.mode.value, g = this.g; if (M.k !== 'dig') return; const L = this.line; this.line = []; this.v.marks = []; if (!L.length) return;
     if (M.f === 'fill') { let k = 0; for (const c of L) if (this.digOk(c)) { k++; dropField(g, c); for (const d of g.digs) if (d.n === g.me) d.cells = d.cells.filter((x, i) => i < d.at || x !== c); } if (!k) return this.warn('Nothing of yours to fill in here'); audio.play('place'); if (!more) this.setMode({ k: 'none' }); return this.bump(); }
-    const r = startDig(g, g.me, M.f, L); if (typeof r === 'string') return this.warn(r); audio.play('place'); if (!r.crew && !r.eng && g.owner[r.cells[0]] === g.me && !g.byNation[g.me].some((u) => u.line === 'eng')) this.warn(g.free(this.n) ? 'Diggers will come when another site is done' : 'Marked, but nobody is free to dig'); if (!more) this.setMode({ k: 'none' }); this.bump();
+    if (M.f === 'raze') { let k = 0; for (const c of L) { if (dropWall(g, g.me, c)) k++; for (const d of [...g.digs]) if (d.n === g.me && isWallKind(d.k) && d.cells.indexOf(c) >= d.at) { k++; wallLineCost(g, g.me, d.k, [c]).forEach((v, i) => (this.n.res[i] += v * 0.8)); d.cells = d.cells.filter((x) => x !== c); if (d.at >= d.cells.length) g.digs = g.digs.filter((x) => x !== d); } } if (!k) return this.warn('No wall of yours here'); audio.play('place'); if (!more) this.setMode({ k: 'none' }); return this.bump(); }
+    const r = isWallKind(M.f) ? startLine(g, g.me, M.f, L) : startDig(g, g.me, M.f, L); if (typeof r === 'string') { if (r === 'Not enough resources' && isWallKind(M.f)) return this.short(wallLineCost(g, g.me, M.f, wallCells(g, g.me, M.f, L)), WALL_TOOL[M.f].name); return this.warn(r); } audio.play('place'); if (!r.crew && !r.eng && g.owner[r.cells[0]] === g.me && !g.byNation[g.me].some((u) => u.line === 'eng')) this.warn(g.free(this.n) ? isWallKind(r.k) ? 'Builders will come when another site is done' : 'Diggers will come when another site is done' : isWallKind(r.k) ? 'Marked, but nobody is free to build' : 'Marked, but nobody is free to dig'); if (!more) this.setMode({ k: 'none' }); this.bump();
   }
-  setDig(f: FieldKind | 'fill') { const M = this.mode.value; if (M.k === 'dig' && M.f === f) return this.setMode({ k: 'none' }); this.setMode({ k: 'dig', f }); if (!this.army().some((u) => u.line === 'eng')) this.sel.clear(); this.selB = 0; audio.play('click'); this.bump(); }
+  setDig(f: FieldKind | WallKind | 'fill' | 'raze') { const M = this.mode.value; if (M.k === 'dig' && M.f === f) return this.setMode({ k: 'none' }); this.setMode({ k: 'dig', f }); if (!this.army().some((u) => u.line === 'eng')) this.sel.clear(); this.selB = 0; audio.play('click'); this.bump(); }
   private drag(dx: number, dy: number) { const k = (this.v.rig.dist * 0.72) / innerHeight; this.v.rig.pan(-dx * k, dy * k * 1.15); this.moved++; }
   private camera() {
     const K = this.keys, has = (...c: string[]) => c.some((x) => K.has(x)), typing = this.armed.value; let x = 0, y = 0;
@@ -331,6 +335,8 @@ export class Session {
   private price() { const x = this.hoverC >= 0 ? cityAt(this.g, this.hoverC, (y) => y.n !== this.g.me) : null; return x ? `Buy ${x.name} for ${landPrice(this.g, this.g.me, x).map((v, r) => (v ? `${v} ${RES_DEFS[r].name.toLowerCase()}` : '')).filter(Boolean).join(', ')}` : ''; }
   why(): string { const M = this.mode.value, g = this.g; if (M.k === 'verb') return (this.hoverC >= 0 && whyNotUse(g, g.me, M.id, this.hoverC)) || (M.id === 'buy' && this.price()) || MASTERY[M.id].act;
     if (M.k === 'dig') {
+      if (M.f === 'raze') return 'Drag over your own wall to take it down';
+      if (isWallKind(M.f)) { const one = M.f === 'wgate' || M.f === 'wtower', at = this.line.length ? this.line : one && this.hoverC >= 0 ? [this.hoverC] : []; if (!at.length) return (this.hoverC >= 0 && whyNotStep(g, g.me, M.f, this.hoverC)) || 'Press and drag to draw the wall. Go all the way round to close it'; const cs = wallCells(g, g.me, M.f, at); if (!cs.length) return whyNotStep(g, g.me, M.f, at[at.length - 1]); const c = wallLineCost(g, g.me, M.f, cs); return `${WALL_TOOL[M.f].name}${one ? '' : `, ${cs.length} step${cs.length > 1 ? 's' : ''}`}: ${c.map((v, i) => (v ? `${v} ${RES_DEFS[i].name.toLowerCase()}` : '')).filter(Boolean).join(', ')}${g.can(g.me, c) ? '' : '. Too expensive'}`; }
       if (M.f === 'fill') return 'Drag over your own works to fill them in'; if (!this.line.length) return (this.hoverC >= 0 && whyNotField(g, g.me, M.f, this.hoverC)) || 'Press and drag to draw the line';
       const k = digCells(g, g.me, M.f, this.line).length; if (!k) return fieldsOf(g, g.me) >= FIELD_MAX ? `${FIELD_MAX} works is all you can look after` : whyNotField(g, g.me, M.f, this.line[0]); const c = fieldCost(g, g.me, M.f, k); return `${FIELD[M.f].name}, ${k} step${k > 1 ? 's' : ''}: ${c.map((v, i) => (v ? `${v} ${RES_DEFS[i].name.toLowerCase()}` : '')).filter(Boolean).join(', ')}${g.can(g.me, c) ? '' : '. Too expensive'}`;
     } if (M.k === 'build' && this.v.ghost) { const w = g.whyNotBuild(g.me, M.type, this.v.ghost.c); if (w) return w; if (!g.can(g.me, g.buildCost(g.me, M.type))) return 'Not enough resources'; const d = BLD[M.type]; if (d.need === 'rare') { const r = RARES[g.w.rare[this.v.ghost.c]]; return r ? `Claims ${r.name}` : ''; } return d.res !== undefined && d.need !== 'flat' && d.need !== 'coast' && d.need !== 'oil' ? `Yield ${Math.round(g.richness(g.me, d, this.v.ghost.c) * 100)}%` : ''; } if (M.k === 'found' && this.v.ghost) return g.whyNotCity(g.me, this.v.ghost.c) || 'Found a city here'; if (M.k === 'jump') { const u = this.units().find((x) => x.line === 'para' && !x.sky && boarding(g, x) >= 0); return u ? whyNotJump(g, u, this.hoverC) || 'Drop them here' : ''; } if (M.k === 'amove') return 'Attack toward…'; if (M.k === 'nuke' || M.k === 'missile') return 'Choose a target'; return this.what(); }
@@ -362,7 +368,7 @@ export class Session {
     if (u && u.n === g.me) { const now = performance.now(), dbl = now - this.lastClick.t < 360 && this.lastClick.line === u.line; this.lastClick = { t: now, line: u.line }; if (dbl || ctrl) return this.select(g.byNation[g.me].filter((o) => o.line === u.line && this.v.units.get(o.id)?.vis).map((o) => o.id), shift); if (shift && this.sel.has(u.id)) { this.sel.delete(u.id); return this.bump(); } return u.hero && !shift ? this.pickHero(heroOf(g, g.me, u.hero)!) : this.select([u.id], shift); }
     if (touch && this.sel.size) return this.command(x, y, c, false);
     if (u) { this.clear(); this.look = u.id; return this.bump(); }
-    const bl = this.bldAt(c); if (bl && this.known(bl)) { if (bl.n === g.me) return this.selectB(isWall(bl.type) ? g.cities.get(bl.city)?.b ?? bl.id : bl.id); this.clear(); this.look = bl.id; return this.bump(); }
+    const bl = this.bldAt(c); if (bl && this.known(bl)) { if (bl.n === g.me) return this.selectB(bl.id); this.clear(); this.look = bl.id; return this.bump(); }
     this.clear();
   }
   /** A place of ours that people can be sent to. */

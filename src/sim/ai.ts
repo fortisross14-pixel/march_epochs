@@ -13,10 +13,11 @@ import { canSquare, canVolley } from './future';
 import { JUMP_REACH, boarding, harbours, jump, lootable } from './raid';
 import { hideout, suspect } from './hide';
 import { F_TREES } from './world';
-import { front, nextLine, startDig, fieldCost } from './field';
+import { front, nextLine, startDig, startLine, fieldCost } from './field';
+import { towerSpot, wallStep } from './ramparts';
 import { armyOf, bestSpec, craft, give, guards, heroUnit, hire, join, whyNotCraft, whyNotGive, whyNotHire } from './heroes';
 import { ITEMS, isTreasure, itemSlots } from '../data/heroes';
-import { decide, freeTo, isWall, roadCost, roadTo, startRoad, startWall, wallCost, wallNext, whyNotRoad, whyNotWall, type Fate } from './works';
+import { decide, freeTo, isWall, roadCost, roadTo, startRoad, startWall, wallCost, wallNext, wallsOf, whyNotRoad, whyNotWall, type Fate } from './works';
 import { aiFateMore, aiMastery } from './aimastery';
 import { aiTurn, inLeague } from './turning';
 import { ruled } from './mastery';
@@ -175,6 +176,10 @@ function economy(g: Game, n: Nation, cities: City[], save: Bag | null) {
 function defend(g: Game, n: Nation, cities: City[], save: Bag | null, have: Record<string, number>): boolean {
   if (!have.barracks || g.t < 240) return false; const ai = n.ai!, foes = wars(g, n.id).length > 0, k = ai.aggr < 0.5 || foes ? 0.7 : 1;
   for (const c of [...cities].sort((a, b) => +b.cap - +a.cap)) { const w = wallNext(g, c); if (!w || (w.lvl === 3 && n.age >= 6) || whyNotWall(g, c)) continue; if (affordable(g, n, wallCost(g, c), w.repair || foes ? null : save, k) && (w.repair || g.rng.next() < 0.35)) return startWall(g, c); }
+  if (!g.mission && n.age < 7 && g.rng.next() < 0.2 && !g.digs.some((d) => d.n === n.id)) for (const c of cities) { // archers on the wall, beside the gates
+    if (!c.wl || c.job || c.gap || wallsOf(g, c).filter((b) => b.type === 'wtower').length >= (n.human ? 2 : g.s.diff === 'easy' ? 1 : g.s.diff === 'medium' ? 2 : 3)) continue; const at = towerSpot(g, c); if (at < 0) continue;
+    if (affordable(g, n, wallStep(g, n.id, 'wtower', at), save, k)) return typeof startLine(g, n.id, 'wtower', [at]) !== 'string';
+  }
   if (g.rng.next() < 0.12) for (const c of cities) { if (whyNotRoad(g, c)) continue; const to = roadTo(g, c)!; if (roadCost(g, c, to).every((v, r) => n.res[r] > v * 2.2) && affordable(g, n, roadCost(g, c, to), save)) return startRoad(g, c); }
   return false;
 }

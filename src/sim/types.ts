@@ -3,6 +3,7 @@ import type { Bag, ModKey } from '../data/base';
 import type { ArmyEff } from '../data/heroes';
 import type { Line } from '../data/units';
 import type { FieldKind } from '../data/field';
+import type { WallKind } from '../data/walls';
 import type { MapId, SizeId } from './world';
 
 export type Difficulty = 'easy' | 'medium' | 'hard';
@@ -29,7 +30,7 @@ export interface Unit {
   hired?: boolean;                        // a free company: wants wages, takes no room
 }
 export interface Field { c: number; n: number; k: FieldKind; hp: number; mhp: number; sp: number; } // sp: nations that found this mine, as bits
-export interface Dig { id: number; n: number; k: FieldKind; cells: number[]; at: number; p: number; crew: number; eng?: number; lost?: number; }
+export interface Dig { id: number; n: number; k: FieldKind | WallKind; cells: number[]; at: number; p: number; crew: number; eng?: number; lost?: number; }
 export interface Hero { id: number; name: string; spec: string; xp: number; lv: number; items: string[]; u: number; back: number; wins: number; s: ArmyEff; }
 export interface Hoard { c: number; item: string; guard: number; }
 export interface Road { a: number; b: number; cells: number[]; k: number; }
@@ -49,7 +50,7 @@ export interface Building {
 export interface City {
   free?: 'colony' | 'vassal';             // rules itself: no workers, no orders, but it sends goods
   move?: number; levy?: number;           // the settlers on their way to its new place; seconds since the last squad
-  wl: number; gap: number;                // walls: level 0-3, and pieces missing
+  wl: number; gap: number; own?: boolean; // walls: level 0-3, and pieces missing; drawn by hand instead of ordered as a ring
   job: '' | 'wall' | 'road'; jp: number; jl: number; // what the whole town is building, its progress, the wall level it will be
   show: string;                           // treasure on display
   lvl: number; up: number;  id: number; b: number; n: number; name: string; c: number; pop: number; grow: number; first: number; was?: number; blk: number; ash: number; ashBy: number; call?: number; /* citizens sent for */ cap: boolean; capBy: number; capT: number; unrest: number; }
@@ -121,7 +122,7 @@ export type Ev =
   | { k: 'spy'; n: number; from: number; id: number; type: string; c: number; what: 'tech' | 'know' | 'sabotage' | 'unrest' | 'caught'; tech: number; amt: number } | { k: 'sniffed'; n: number; id: number; c: number } | { k: 'scorch'; n: number; city: number; c: number } | { k: 'shield'; id: number; n: number; c: number; on: boolean } | { k: 'jam'; id: number; n: number; c: number }
   | { k: 'raid'; n: number; from: number; id: number; type: string; c: number; res: number; amt: number } | { k: 'blockade'; n: number; from: number; city: number; c: number; on: boolean } | { k: 'jump'; n: number; id: number; c: number } | { k: 'landed'; n: number; id: number; c: number }
   | { k: 'hid'; id: number; n: number; c: number; on: boolean } | { k: 'hint'; id: number; n: number; by: number; c: number } | { k: 'ambush'; n: number; from: number; c: number }
-  | { k: 'field'; c: number; n: number; f: FieldKind; on: boolean; boom: boolean } | { k: 'dug'; n: number; f: FieldKind; c: number; m: number }
+  | { k: 'field'; c: number; n: number; f: FieldKind; on: boolean; boom: boolean } | { k: 'dug'; n: number; f: FieldKind | WallKind; c: number; m: number } | { k: 'wallbit'; c: number; n: number } | { k: 'nogate'; n: number; city: number }
   | { k: 'hero'; n: number; id: number; what: 'hired' | 'level' | 'fell' | 'back'; by: number; c: number }
   | { k: 'item'; n: number; item: string; how: 'found' | 'made' | 'taken' | 'lost'; c: number; from: number }
   | { k: 'say'; who: string; text: string } | { k: 'goal'; id: string; what: 'new' | 'done' | 'missed' }

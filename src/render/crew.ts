@@ -44,7 +44,7 @@ export class Crews {
       const dig = b.type.startsWith('dig-'), tool = dig ? (b.type === 'dig-trench' || b.type === 'dig-mine' ? -5 : -3) : b.crew ? -3 : b.prog >= 1 ? TOOL[b.type] ?? 0 : 0, want = b.crew ? Math.min(8, b.crew) : tool ? Math.min(3, b.workers) : 0; let G = this.gangs.get(b.id);
       if ((!want && !G) || !(g.seen[b.c] || b.n === g.me || this.v.all)) continue;
       if (!G) this.gangs.set(b.id, (G = { hands: [], tool, r: 0.7, beat: 0 }));
-      if (want && tool !== G.tool) G.tool = tool; if (dig) { const t = cellDir(g, b.c); if (!G.mid) G.mid = t.clone(); else G.mid.lerp(t, Math.min(1, dt * sp * 1.6)).normalize(); } this.mid = G.mid ?? null; G.r = dig ? 0.62 : b.type === 'city' ? (this.job(b) === 'wall' ? 3.45 : this.job(b) === 'road' ? 0.32 : 1.2) : G.tool === -6 ? 0.4 : 0.7;
+      if (want && tool !== G.tool) G.tool = tool; if (dig) { const t = cellDir(g, b.c); if (!G.mid) G.mid = t.clone(); else G.mid.lerp(t, Math.min(1, dt * sp * 1.6)).normalize(); } this.mid = G.mid ?? null; G.r = dig ? 0.62 : b.type === 'city' ? (this.job(b) === 'wall' ? 3.45 : this.job(b) === 'road' ? 0.32 : 1.2) : G.tool === -6 ? 0.4 : 0.78;
       const city = g.cities.get(b.city), from = b.type === 'city' || !city ? -1 : city.c, L = from < 0 ? 0 : dist(g.w.geo, from, b.c), on = G.hands.filter((x) => x.s === 'go' || x.s === 'work'); let sent = 0;
       // finished: everybody on the job is glad about it
       if (!want && G.tool === -3 && !dig && b.prog >= 1 && (b.up ?? -1) < 0 && !this.job(b) && on.length) { let one = true; for (const x of on) if (x.s === 'work') { x.s = 'cheer'; x.t = -x.i * 0.05; if (one && b.n === g.me && inView(this.v.cellPos(b.c), 2)) this.v.onSound('cheer', this.v.cellPos(b.c), 0.8); one = false; } }

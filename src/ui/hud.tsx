@@ -12,13 +12,15 @@ import type { Building, City, Unit } from '../sim/types';
 import { CIVS } from '../data/civs';
 import { Session } from '../app/session';
 import { Minimap } from '../app/minimap';
-import { bldPic, portrait, unitPic } from '../app/portrait';
+import { bldPic, portrait, unitPic, wallPic } from '../app/portrait';
 import { WAYS, FIELDS, FIELD_MAX, type FieldDef } from '../data/field';
 import { canSquare, canVolley, charge, jammed } from '../sim/future';
 import { whyNotScorch } from '../sim/spies';
 import { sacked } from '../sim/raid';
 import { insideOf, suspect } from '../sim/hide';
-import { fieldCost, fieldsOf } from '../sim/field';
+import { fieldCost, fieldsOf, startLine } from '../sim/field';
+import { bestWall, wallBag, wallStep, whyNotStep, whyNotTool } from '../sim/ramparts';
+import { WALL_TOOLS, type WallKind, type WallTool } from '../data/walls';
 import { audio } from '../audio/audio';
 import { Advisor } from './advisor';
 import { Briefing, Goals, Speech } from './campaign';
@@ -26,7 +28,7 @@ import { TurnBox, TurnPills } from './turning';
 import { MasteryBar, lessonText } from './mastery';
 import { dues, ruled } from '../sim/mastery';
 import { CityWorks, CraftB, FateBox, Groups, HeroBar, crafts } from './heroes';
-import { ARMY_MAX, ITEM, SPEC, WAR, itemArt } from '../data/heroes';
+import { ARMY_MAX, ITEM, SPEC, WALLS, WAR, itemArt } from '../data/heroes';
 import { armyOf, canJoin, heroOf } from '../sim/heroes';
 import { isWall } from '../sim/works';
 import { beds, lodging, nextAnywhere } from '../sim/homes';
@@ -91,7 +93,7 @@ function Nav({ s }: P) { void s.tick.value;
 }
 
 // ───────────── bottom deck
-const CATS: [BCat, string, string][] = [['economy', 'Gathering', 'wheat'], ['works', 'Works', 'book-cover'], ['city', 'City', 'village'], ['military', 'Military', 'crossed-swords'], ['front', 'Front', 'trench-spade'], ['wonder', 'Wonders', 'great-pyramid']];
+const CATS: [BCat | 'walls', string, string][] = [['economy', 'Gathering', 'wheat'], ['works', 'Works', 'book-cover'], ['city', 'City', 'village'], ['military', 'Military', 'crossed-swords'], ['walls', 'Walls', 'stone-wall'], ['front', 'Front', 'trench-spade'], ['wonder', 'Wonders', 'great-pyramid']];
 const NEED: Record<string, string> = { forest: 'Place near forest.', rock: 'Place near rocks.', ore: 'Place near ore.', game: 'Place near deer or woods.', oil: 'Place on an oil seep.', coast: 'Place on the shore.', rare: 'Place on a rare resource.', farm: 'Best on green land.' };
 function BuildCard({ s, d }: { s: Session; d: BuildingDef }) { void s.tick.value;
   const { g, n } = s, c = g.buildCost(g.me, d.id), taken = d.unique && g.uniq[d.id] !== undefined, full = !!d.perNation && g.bldCount(g.me, d.id) >= d.perNation, lv = d.lvl ?? 1, small = lv > (d.capital ? g.capital(g.me)?.lvl ?? 1 : g.topLevel(g.me)), own = g.civ(g.me).ub, mine = own.base === d.id, nm = g.bName(g.me, d.id), ok = g.can(g.me, c), M = s.mode.value, on = M.k === 'build' && M.type === d.id, pic = bldPic(n.civ, d.id, Math.max(n.age, d.age)), hands = Math.min(g.free(n), crewOf(d)), eta = workOf(d) / Math.max(1, hands) / g.buildK(n);
@@ -103,10 +105,23 @@ function DigCard({ s, d }: { s: Session; d: FieldDef }) { void s.tick.value;
   const { g, n } = s, locked = n.age < d.age, c = fieldCost(g, g.me, d.id), M = s.mode.value;
   return <Btn class={`card ${g.can(g.me, c) ? '' : 'poor'}`} on={M.k === 'dig' && M.f === d.id} disabled={locked} onClick={() => s.setDig(d.id)} tip={() => <Tip t={d.name} line={d.line}><p class="kv"><span>Good against</span><b class="good">{d.good}</b></p><p class="kv"><span>Beaten by</span><b class="bad">{d.bad}</b></p><Cost c={c} have={n.res} /><p class="dim">{locked ? `From the ${AGES[d.age - 1].name}` : 'For each step. Press on the ground and drag to draw the line.'}</p></Tip>}><span class="pic painted"><Art sheet="ways" i={WAYS[d.id as keyof typeof WAYS]} s="100%" /></span><b>{d.name}</b><Cost c={c} have={n.res} s={14} /></Btn>;
 }
+/** A line of wall, a gate or a tower: drawn on the map too. */
+function WallCard({ s, d }: { s: Session; d: WallTool }) { void s.tick.value;
+  const { g, n } = s, locked = whyNotTool(g, g.me, d.id), lv = d.lv || Math.max(1, bestWall(g, g.me)), c = d.lv ? wallStep(g, g.me, d.id, 0) : wallBag(g, g.me, d.id, lv), M = s.mode.value, pic = wallPic(n.civ, d.id === 'wgate' ? 'gate' : d.id === 'wtower' ? 'wtower' : 'wall', lv);
+  return <Btn class={`card w-${d.id} ${g.can(g.me, c) ? '' : 'poor'}`} on={M.k === 'dig' && M.f === d.id} disabled={!!locked} onClick={() => s.setDig(d.id)} tip={() => <Tip t={d.name} line={d.line}><Cost c={c} have={n.res} /><p class="dim">{locked || d.how}</p>{!d.lv && <p class="dim">The price follows the wall it stands in.</p>}</Tip>}><span class="pic" style={{ backgroundImage: pic ? `url(${pic})` : '' }}>{!pic && <Icon n="stone-wall" s={30} />}</span><b>{d.name}</b><Cost c={c} have={n.res} s={14} /></Btn>;
+}
+/** One piece of your wall. */
+function WallDeck({ s, b }: { s: Session; b: Building }) { void s.tick.value;
+  const { g, n } = s, city = g.cities.get(b.city), name = `${WALLS[b.lv - 1].name}${b.type === 'gate' ? ' gate' : b.type === 'wtower' ? ' tower' : ''}`, up = b.lv < bestWall(g, g.me) ? (`w${b.lv + 1}` as WallKind) : b.hp < b.mhp * 0.95 ? (`w${b.lv}` as WallKind) : null;
+  const one = (k: WallKind, nm: string, icon: string, line: string) => { const why = whyNotStep(g, g.me, k, b.c), c = wallStep(g, g.me, k, b.c); return <Btn class="small" disabled={!!why} onClick={() => { const r = startLine(g, g.me, k, [b.c]); if (typeof r === 'string') s.warn(r); else audio.play('place'); s.bump(); }} tip={() => <Tip t={nm} line={line}><Cost c={c} have={n.res} />{why && <p class="bad">{why}</p>}</Tip>}><Icon n={icon} s={20} /> {nm}</Btn>; };
+  return <section class="deck unit"><div class="face"><img src={wallPic(n.civ, b.type, b.lv)} alt="" /></div><div class="info"><b class="name">{name}</b><p class="dim">{city?.wl ? `${city.name} is safe behind its walls.` : 'The line has an opening. Close it all the way round to protect the town.'}</p><div class="stats"><span title="Health"><Icon n="hearts" s={15} c="#ff9a86" />{Math.round((b.hp / b.mhp) * 100)}%</span>{b.type === 'wtower' && <span class="dim">Shoots at enemies close by</span>}</div></div>
+    <div class="ups row wacts">{b.type === 'wall' && one('wtower', 'Put a tower here', 'watchtower', 'Half the price of a Watchtower, and nobody walks past it.')}{b.type === 'wall' && one('wgate', 'Make it a gate', 'medieval-gate', 'Your people and friends can pass. It is weaker than the wall.')}{up && one(up, b.hp < b.mhp * 0.95 && up === `w${b.lv}` ? 'Repair' : WALLS[Number(up[1]) - 1].name, 'hammer-nails', 'Only this piece. Draw over the wall to do more at once.')}{city && <Btn class="small" onClick={() => s.selectB(city.b)}>Go to {city.name}</Btn>}</div>
+    <OrderB i={14} name="Tear down" line="You get a third of the cost back." k="Del" onClick={() => { g.demolish(b.id); s.selB = 0; s.bump(); }} /></section>;
+}
 function BuildDeck({ s }: P) { void s.tick.value;
-  const { g } = s, tab = s.tab.value, list = BUILDINGS.filter((d) => d.cat === tab && d.id !== 'city' && g.unlocked(g.me, d)), next = BUILDINGS.find((d) => d.cat === tab && d.id !== 'city' && !g.unlocked(g.me, d));
-  return <section class={`deck build ${s.armed.value ? 'armed' : ''}`}><div class="tabs">{CATS.filter(([k]) => k !== 'front' || s.n.age >= 6).map(([k, name, ic]) => <Btn key={k} class={`tab tab-${k}`} on={tab === k} onClick={() => { s.tab.value = k; audio.play('click'); }}><Icon n={ic} s={17} />{name}</Btn>)}<span class="hint">{s.armed.value ? 'Press a letter to choose' : <>Press <kbd>B</kbd> for shortcuts</>}</span></div>
-    <div class="cards">{tab === 'front' && FIELDS.map((d) => <DigCard key={d.id} s={s} d={d} />)}{list.map((d) => <BuildCard key={d.id} s={s} d={d} />)}{next && <div class="card ghost" {...withTip(() => <Tip t={next.name} line={next.line}><p class="dim">{next.age > s.n.age ? `From the ${AGES[next.age - 1].name}` : next.proj && !s.n.proj[next.proj] ? `Needs ${PROJ[next.proj].name}, from a Laboratory` : `Needs ${TECHS.find((t) => t.id === next.tech)?.name}`}</p></Tip>)}><span class="pic"><Icon n={next.icon} s={30} /></span><b>{next.name}</b><span class="cost"><Icon n="padlock" s={13} /></span></div>}{tab === 'front' && fieldsOf(g, g.me) > 0 && <Btn class="card fill" on={s.mode.value.k === 'dig' && s.mode.value.f === 'fill'} onClick={() => s.setDig('fill')} tip={() => <Tip t="Fill in" line="Drag over your own works to clear the ground."><p class="kv"><span>In use</span><b>{fieldsOf(g, g.me)} of {FIELD_MAX}</b></p></Tip>}><span class="pic"><Icon n="dig-dug" s={34} /></span><b>Fill in</b><span class="cost">{fieldsOf(g, g.me)}/{FIELD_MAX}</span></Btn>}</div></section>;
+  const { g } = s, tab = s.tab.value, list = BUILDINGS.filter((d) => (d.cat === tab || (tab === 'walls' && (d.id === 'tower' || d.id === 'fort'))) && d.id !== 'city' && g.unlocked(g.me, d)), next = tab === 'walls' ? undefined : BUILDINGS.find((d) => d.cat === tab && d.id !== 'city' && !g.unlocked(g.me, d));
+  return <section class={`deck build ${s.armed.value ? 'armed' : ''}`}><div class="tabs">{CATS.filter(([k]) => (k !== 'front' || s.n.age >= 6) && (k !== 'walls' || s.n.age < 7 || g.bldsOf[g.me].some((b) => isWall(b.type)))).map(([k, name, ic]) => <Btn key={k} class={`tab tab-${k}`} on={tab === k} onClick={() => { s.tab.value = k; audio.play('click'); }}><Icon n={ic} s={17} />{name}</Btn>)}<span class="hint">{s.armed.value ? 'Press a letter to choose' : <>Press <kbd>B</kbd> for shortcuts</>}</span></div>
+    <div class="cards">{tab === 'front' && FIELDS.map((d) => <DigCard key={d.id} s={s} d={d} />)}{tab === 'walls' && WALL_TOOLS.map((d) => <WallCard key={d.id} s={s} d={d} />)}{list.map((d) => <BuildCard key={d.id} s={s} d={d} />)}{next && <div class="card ghost" {...withTip(() => <Tip t={next.name} line={next.line}><p class="dim">{next.age > s.n.age ? `From the ${AGES[next.age - 1].name}` : next.proj && !s.n.proj[next.proj] ? `Needs ${PROJ[next.proj].name}, from a Laboratory` : `Needs ${TECHS.find((t) => t.id === next.tech)?.name}`}</p></Tip>)}><span class="pic"><Icon n={next.icon} s={30} /></span><b>{next.name}</b><span class="cost"><Icon n="padlock" s={13} /></span></div>}{tab === 'walls' && g.bldsOf[g.me].some((b) => isWall(b.type)) && <Btn class="card fill" on={s.mode.value.k === 'dig' && s.mode.value.f === 'raze'} onClick={() => s.setDig('raze')} tip={() => <Tip t="Take down" line="Drag over your own wall to remove it. A third of the cost comes back." />}><span class="pic"><Icon n="dig-dug" s={34} /></span><b>Take down</b></Btn>}{tab === 'front' && fieldsOf(g, g.me) > 0 && <Btn class="card fill" on={s.mode.value.k === 'dig' && s.mode.value.f === 'fill'} onClick={() => s.setDig('fill')} tip={() => <Tip t="Fill in" line="Drag over your own works to clear the ground."><p class="kv"><span>In use</span><b>{fieldsOf(g, g.me)} of {FIELD_MAX}</b></p></Tip>}><span class="pic"><Icon n="dig-dug" s={34} /></span><b>Fill in</b><span class="cost">{fieldsOf(g, g.me)}/{FIELD_MAX}</span></Btn>}</div></section>;
 }
 const STANCE: [string, string, number][] = [['Aggressive', 'Chases anyone in sight.', 3], ['Defensive', 'Fights what comes near, then returns.', 4], ['Hold', 'Never leaves its place.', 2]], FORM: [string, string, number][] = [['Standard order', 'A bit of everything.', 5], ['Loose order', 'Less harm from siege and bombs.', 6], ['Tight order', 'Steadier, better against cavalry.', 5], ['Pike squares and volleys', 'Pikes stop riders from every side but walk slowly and fear cannon. Muskets fire all at once.', 5]];
 const vs = (l: Line[]) => l.map((x) => LINES[x].name.toLowerCase()).join(', ');
@@ -199,7 +214,7 @@ function LookDeck({ s }: P) { void s.tick.value;
   const g = s.g, u = g.units.get(s.look), b = g.blds.get(s.look), o = u ?? b; if (!o) return null; const wild = o.n === g.wild, civ = wild ? null : g.civ(o.n), p = wild ? null : g.pair(g.me, o.n), city = b?.type === 'city' ? [...g.cities.values()].find((c) => c.b === b.id) : null;
   return <section class="deck unit look"><div class="face">{!wild && u?.hero && heroOf(g, u.n, u.hero) ? <Face civ={g.nations[u.n].civ} name={heroOf(g, u.n, u.hero)!.name} s="100%" /> : !wild && <img src={u ? unitPic(g.nations[u.n].civ, u.line, u.tier, u.uq) : bldPic(g.nations[b!.n].civ, b!.type, Math.max(g.nations[b!.n].age, BLD[b!.type].age))} alt="" />}</div><div class="info"><b class="name">{u ? (wild ? (u.guard ? 'Treasure guardian' : u.mhp > 260 ? 'Mammoth' : 'Wolves') : u.hero ? heroOf(g, u.n, u.hero)?.name ?? 'Commander' : g.unitName(u.n, u.line, u.tier, u.uq)) : city ? city.name : g.bName(b!.n, b!.type)}</b><p class="dim">{wild ? (u?.guard ? 'Will not leave the treasure' : 'Wild and hungry') : u?.hero ? `${SPEC[heroOf(g, u.n, u.hero)?.spec ?? 'shield'].name}, level ${heroOf(g, u.n, u.hero)?.lv ?? 1} · ${civ!.name}` : `${civ!.name}${p!.war ? ' · at war with you' : p!.ally ? ' · your ally' : ''}`}</p><div class="stats"><span><Icon n="hearts" s={15} c="#ff9a86" />{Math.round((o.hp / o.mhp) * 100)}%</span>{city && <span>{LEVELS[city.lvl - 1].name} of {city.pop}</span>}</div></div>{!wild && p!.met && <Btn class="small gold" onClick={() => { s.focusN.value = o.n; s.panel.value = 'nations'; }}>Talk to {mid(civ!.name)}</Btn>}</section>;
 }
-function Deck({ s }: P) { void s.tick.value; const us = s.units(); if (us.length) return <UnitDeck s={s} us={us} />; const b = s.selB ? s.g.blds.get(s.selB) : null; if (b) return <BuildingDeck s={s} b={b} />; if (s.look) return <LookDeck s={s} />; return <BuildDeck s={s} />; }
+function Deck({ s }: P) { void s.tick.value; const us = s.units(); if (us.length) return <UnitDeck s={s} us={us} />; const b = s.selB ? s.g.blds.get(s.selB) : null; if (b && isWall(b.type)) return <WallDeck s={s} b={b} />; if (b) return <BuildingDeck s={s} b={b} />; if (s.look) return <LookDeck s={s} />; return <BuildDeck s={s} />; }
 
 function Banner({ s }: P) { void s.tick.value;
   const b = s.banner.value; if (!b) return null; const g = s.g;

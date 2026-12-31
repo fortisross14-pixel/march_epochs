@@ -14,7 +14,7 @@ import type { Game } from './game';
 import { disc, dist } from './geo';
 import { enlist, hideTreasures } from './heroes';
 import { ruled } from './mastery';
-import { raise } from './works';
+import { isWall, raise } from './works';
 import type { City, Settings, Treaty, Unit } from './types';
 import type { World } from './world';
 
@@ -96,7 +96,7 @@ export class Mission {
   town(n: number, T: Town, cap = false): City {
     const g = this.g, N = g.nations[n], c = g.foundCity(n, this.at(T.at), cap); c.name = T.name ?? T.at; c.lvl = T.lvl ?? 2; c.pop = T.pop ?? [4, 8, 14][c.lvl - 1]; const b = g.blds.get(c.b)!; b.prog = 1; b.mhp = g.hpOf(b); b.hp = b.mhp; if (N.cities === 1) N.alive = true; g.territory();
     for (const w of (T.b ?? '').split(' ').filter(Boolean)) { const [type, k] = w.split('*'); for (let i = 0; i < +(k ?? 1); i++) { const at = findSpot(g, n, type, c); if (at < 0) { if (g.headless) console.log(`${this.def.id}: no room for ${type} in ${c.name}`); continue; } g.place(n, type, at, c.id, true, true); if (BLD[type].border) g.territory(); } }
-    if (T.wall) { raise(g, c, 1); for (const x of g.bldsOf[n]) if (x.city === c.id && (x.type === 'wall' || x.type === 'gate')) { x.lv = T.wall; x.mhp = g.hpOf(x); x.hp = x.mhp; } c.wl = T.wall; c.gap = 0; }
+    if (T.wall) { raise(g, c, 1); for (const x of g.bldsOf[n]) if (x.city === c.id && isWall(x.type)) { x.lv = T.wall; x.mhp = g.hpOf(x); x.hp = x.mhp; } c.wl = T.wall; c.gap = 0; }
     g.refresh(N); return c;
   }
   put(n: number, line: Line, k: number, at: string | number, tag?: string): Unit[] {

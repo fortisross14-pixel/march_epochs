@@ -26,7 +26,7 @@ const GOALS: Goal[] = [
   { id: 'town', t: 'Grow a Post into a Town', line: 'Select your new Post. It needs 5 citizens, 2 Homes and some administration.', done: (s) => [...s.g.cities.values()].filter((c) => c.n === s.g.me && c.lvl > 1).length > 1 || s.n.age > 4 },
   { id: 'office', t: 'Set up an Office', line: 'Learn Writing first. Officials gather administration.', done: (s) => has(s, 'office') || s.n.age > 4, tab: 'works' },
   { id: 'court', t: 'Build a Palace', line: 'Your capital must be a City. Then pick a government.', done: (s) => has(s, 'palace') || s.n.age > 5, tab: 'city' },
-  { id: 'wall', t: 'Wall in your capital', line: 'Select the city and order a Palisade. Your people use the gates.', done: (s) => [...s.g.cities.values()].some((c) => c.n === s.g.me && (c.wl > 0 || c.job === 'wall')) || s.n.age > 4 },
+  { id: 'wall', t: 'Wall in your capital', line: 'Open the Walls tab and draw a palisade with a gate, or let the city build the whole ring.', done: (s) => [...s.g.cities.values()].some((c) => c.n === s.g.me && (c.wl > 0 || c.job === 'wall')) || s.n.age > 4 },
   { id: 'hero', t: 'Choose a commander', line: 'Press J. It costs administration, and squads can join them.', done: (s) => s.n.heroes.length > 0 || s.n.age > 5 },
   { id: 'group', t: 'Number your troops', line: 'Select some, press Shift + 1. After that, 1 selects them.', done: (s) => s.groups.some((x) => x.length > 0) || s.n.age > 5 },
   { id: 'shelf', t: 'Build a Library', line: 'Learn Philosophy. One Library helps every University in its city.', done: (s) => has(s, 'library') || s.n.age > 5, tab: 'works' },

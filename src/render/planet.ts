@@ -10,7 +10,7 @@ import { grass, cloud, lair, rare, rock, ruin, tree, type TreeKind } from './mod
 import type { MB } from './mb';
 
 /** Trunk or rock width by model, and tree sizes: a grown tree is about three times a man. */
-const BULK: Record<string, number> = { oak: 0.07, pine: 0.09, snowpine: 0.09, palm: 0.06, acacia: 0.06, cactus: 0.12, stone: 0.36, ore: 0.37, rare: 0.34, mt: 0.62, mtS: 0.62, lair: 0.45 };
+const BULK: Record<string, number> = { oak: 0.07, pine: 0.09, snowpine: 0.09, palm: 0.06, acacia: 0.06, cactus: 0.12, stone: 0.36, ore: 0.37, rare: 0.3, mt: 0.62, mtS: 0.62, lair: 0.45 };
 const TALL: Partial<Record<TreeKind, number>> = { oak: 1.25, pine: 1.2, snowpine: 1.15, palm: 1.12, acacia: 1.4, cactus: 1.2, bush: 0.85, fern: 0.95 };
 export const LIFT = 1; // elevation scale
 const COL: Record<number, string> = { [GRASS]: '#93a943', [WOODS]: '#7c9a3f', [JUNGLE]: '#5f9142', [SAVANNA]: '#bfa84c', [STEPPE]: '#b3ab5e', [DESERT]: '#e2bd78', [TAIGA]: '#86995a', [TUNDRA]: '#b3b093', [ICE]: '#eef3f6' };
@@ -123,9 +123,9 @@ export class Planet {
     const put = (key: string, mb: () => MB, c: number, dx: number, dz: number, s: number, ry: number, sink = 0, tall = 1) => { let l = lots.get(key); if (!l) lots.set(key, (l = { mb, by: new Map() })); const k = this.cellSeed[c]; let a = l.by.get(k); if (!a) l.by.set(k, (a = [])); a.push(c, dx, dz, s, ry, sink, tall); const bulk = BULK[/^[a-z]+S?/.exec(key)![0]]; if (bulk && w.land[c] >= 0) solid.push([c, dx, dz, bulk * s]); };
     for (let i = 0; i < w.n; i++) {
       const f = w.feat[i], b = w.biome[i], h = (k: number) => hash(i * 13 + k);
-      if (w.land[i] < 0) { if (w.rare[i] >= 0) { const r = w.rare[i]; put('rare' + r, () => rare(RARES[r].id), i, 0, 0, 1.25, h(3) * 6.28); } continue; }
+      if (w.land[i] < 0) { if (w.rare[i] >= 0) { const r = w.rare[i]; put('rare' + r, () => rare(RARES[r].id), i, 0, 0, 1.5, h(3) * 6.28); } continue; }
       if (w.rough[i] === 2) { if (h(1) < 0.8) { const snow = w.elev[i] > 1.35 || b === TAIGA || b === TUNDRA || b === ICE; const mv = Math.floor(h(9) * 3); put((snow ? 'mtS' : 'mt') + mv, () => rock(snow ? 'snowmountain' : 'mountain', mv), i, (h(2) - 0.5) * 0.35, (h(3) - 0.5) * 0.35, 0.9 + h(4) * 0.36, h(5) * 6.28, 0.12, 1.6 + h(6) * 0.35); } continue; }
-      if (w.rare[i] >= 0) { const r = w.rare[i]; put('rare' + r, () => rare(RARES[r].id), i, 0, 0, 1.25, h(3) * 6.28); continue; }
+      if (w.rare[i] >= 0) { const r = w.rare[i]; put('rare' + r, () => rare(RARES[r].id), i, 0, 0, 1.5, h(3) * 6.28); continue; }
       const kinds: TreeKind[] = b === JUNGLE ? ['palm', 'oak', 'fern'] : b === SAVANNA ? ['acacia', 'acacia', 'bush'] : b === DESERT ? ['palm', 'cactus'] : b === TAIGA ? ['pine', 'snowpine'] : b === TUNDRA || b === ICE ? ['snowpine'] : b === STEPPE ? ['oak', 'bush'] : ['oak', 'oak', 'pine'];
       if (f === F_TREES) { const k = b === SAVANNA || b === STEPPE ? 2 : 2 + (h(1) > 0.4 ? 1 : 0); for (let j = 0; j < k; j++) { const a = (j / k) * 6.283 + h(j) * 1.2, r = j === 0 ? 0.05 : 0.3 + h(j + 20) * 0.22, t = kinds[Math.floor(h(j + 40) * kinds.length)], v = h(j + 50) > 0.5 ? 1 : 0; put(t + (t === 'oak' || t === 'palm' ? v : ''), () => tree(t, v), i, Math.sin(a) * r, Math.cos(a) * r, TALL[t]! * (0.82 + h(j + 60) * 0.36), h(j + 70) * 6.28, 0, t === 'oak' || t === 'acacia' ? 1.18 : 1.1); } }
       else if (f === F_ROCK) put('stone', () => rock('stone'), i, 0, 0, 1.02 + h(2) * 0.3, h(3) * 6.28);
@@ -171,7 +171,7 @@ export class Planet {
         const dx = (P.x - x) * R, dy = (P.y - y) * R, dz = (P.z - z) * R, a = Math.abs((dx * H.x + dy * H.y + dz * H.z) / hl), side = (dx * sx + dy * sy + dz * sz) / sl + off, q = (r + wide) * 1.06, t = a / (q * 1.75); if (t >= 1) return;
         const need = q * (1 - t * t * (3 - 2 * t)); if (Math.abs(side) < need) off += (side < 0 ? -need : need) - side;
       };
-      if (g.bAt[m] > 0) { if (!g.wall[m] && houses && g.w.land[m] >= 0) { const b = g.blds.get(g.bAt[m]); if (b) push(p[m * 3], p[m * 3 + 1], p[m * 3 + 2], b.type === 'city' ? 1.12 : b.type === 'farm' ? 0.2 : 0.55); } continue; }
+      if (g.bAt[m] > 0) { if (!g.wall[m] && houses && g.w.land[m] >= 0) { const b = g.blds.get(g.bAt[m]); if (b) push(p[m * 3], p[m * 3 + 1], p[m * 3 + 2], b.type === 'city' ? 1.12 : b.type === 'farm' ? 0.2 : 0.6); } continue; }
       if (this.gone(m)) continue; const l = this.solids.get(m); if (l) for (let i = 0; i < l.length; i += 4) push(l[i], l[i + 1], l[i + 2], l[i + 3]);
     }
     return Math.max(-1.3, Math.min(1.3, off));

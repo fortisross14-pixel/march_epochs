@@ -1,4 +1,5 @@
 // The rules of the world. No drawing here: this runs the same in a browser, a test, or a simulated match.
+import { dropWall } from './ramparts';
 import { ADMIN, AGES, NRES, OIL, RARES, RES, RES_DEFS, FOOD, WOOD, KNOW, zeros, type Bag, type ModKey } from '../data/base';
 import { AIR_ROOM, BLD, BUILDINGS, BUILD_K, CARRIER_ROOM, GROW_CREW, LEVELS, SETTLERS, crewOf, workOf, SPACE_FLIGHT, SPACE_PARTS, type BuildingDef } from '../data/buildings';
 import { COUNCIL_NEED, DECREE, DECREE_TIME, GOV, GOV_TIME, PROJ, councilCost, decreeCost, govCost, type ProjectDef } from '../data/policy';
@@ -61,6 +62,7 @@ export class Game {
   field = new Map<number, Field>(); fk: Uint8Array; digs: Dig[] = []; // field works by cell, their kind for quick looks, and lines being dug
   /** Short game: when the world is counted. 0: not known yet. */ countAt = 0;
   league: League | null = null; leagueT = 0; cold = false; /* somewhere the long winter bites */ soil: Uint8Array; storms: Storm[] = []; tributes: Tribute[] = []; // burnt or watered ground, and who pays whom
+  inside = new Map<number, Set<number>>(); // the ground behind walls people drew, by city
   hoards: Hoard[] = []; choices: { city: number; from: number; t: number }[] = []; // treasures still out there; captured cities waiting for the player's word
   groups: number[][] = Array.from({ length: 10 }, () => []); // the player's numbered groups
   mission: Mission | null = null; // the campaign chapter being played, if any
@@ -363,7 +365,7 @@ export class Game {
   bldHp(n: number, type: string, lv = 1) { if (isWall(type)) { const W = WALLS[lv - 1]; return BLD[type].hp * W.hp * Math.pow(1.22, Math.min(this.nations[n].age, W.till) - 1) * (1 + this.mod(n, 'city_hp')); } const a = Math.pow(1.22, this.nations[n].age - 1), strong = type === 'city' || type === 'fort' || type === 'tower' || type === 'bunker'; return BLD[type].hp * a * (type === 'city' ? LEVELS[lv - 1].hp : 1 + (lv - 1) * 0.25) * (1 + (strong ? this.mod(n, 'city_hp') : 0)); }
   hpOf(b: Building) { return this.bldHp(b.n, b.type, b.type === 'city' ? this.cities.get(b.id)?.lvl ?? 1 : b.lv); }
   rehp(b: Building) { const f = b.hp / b.mhp; b.mhp = this.hpOf(b); b.hp = b.mhp * f; }
-  demolish(id: number) { const b = this.blds.get(id); if (!b || b.type === 'city') return; const c = this.buildCost(b.n, b.type); c.forEach((v, i) => (this.nations[b.n].res[i] += v * (b.prog < 1 ? 0.8 : 0.35))); this.removeB(b); this.refresh(this.nations[b.n]); this.assign(this.nations[b.n]); }
+  demolish(id: number) { const b = this.blds.get(id); if (!b || b.type === 'city') return; if (isWall(b.type)) { dropWall(this, b.n, b.c); return; } const c = this.buildCost(b.n, b.type); c.forEach((v, i) => (this.nations[b.n].res[i] += v * (b.prog < 1 ? 0.8 : 0.35))); this.removeB(b); this.refresh(this.nations[b.n]); this.assign(this.nations[b.n]); }
   removeB(b: Building) {
     this.blds.delete(b.id); this.bldsOf[b.n] = this.bldsOf[b.n].filter((x) => x !== b); this.bAt[b.c] = 0; this.blocked[b.c] = 0; if (this.wall[b.c]) { this.wall[b.c] = 0; wallLost(this, b); }
     if (this.uniq[b.type] === b.id) delete this.uniq[b.type];
@@ -890,7 +892,7 @@ export class Game {
     const g = this.w.geo; this.seen.fill(0);
     const eyes: number[][] = this.explored.map(() => []);
     for (const u of this.units.values()) if (u.n < this.count) eyes[u.n].push(u.c, LINES[u.line].sight + this.mod(u.n, 'sight') + (this.w.rough[u.c] ? 1 : 0));
-    for (const b of this.blds.values()) if (!isWall(b.type)) eyes[b.n].push(b.c, b.prog < 1 ? 2 : (b.type === 'city' ? 8 : b.type === 'tower' ? 9 : b.type === 'fort' ? 9 : 4 + b.lv - 1) + this.mod(b.n, 'sight') * 0.5);
+    for (const b of this.blds.values()) if (!isWall(b.type) || b.type === 'wtower') eyes[b.n].push(b.c, b.prog < 1 ? 2 : (b.type === 'city' ? 8 : b.type === 'tower' ? 9 : b.type === 'fort' ? 9 : b.type === 'wtower' ? 7 : 4 + b.lv - 1) + this.mod(b.n, 'sight') * 0.5);
     for (let n = 0; n < this.count; n++) {
       if (!this.nations[n].alive) continue;
       const me = n === this.me && !this.headless, ex = this.explored[n], e = eyes[n];
